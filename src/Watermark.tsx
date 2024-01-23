@@ -11,7 +11,6 @@ import ImageUploader from "./ImageUploader";
 import WatermarkEditor from "./WatermarkEditor";
 // import EmojiBg from './EmojiBg';
 import * as StackBlur from "stackblur-canvas";
-import ColorThief from "colorthief";
 import confetti from "canvas-confetti";
 import "./watermark.css";
 
@@ -54,9 +53,6 @@ const Watermark: React.FC = () => {
 
   // 图片质量
   const [quality, setQuality] = useState<number>(0.9);
-
-  // 是否添加模糊边框
-  const [frame, setFrame] = useState(false);
   // 水印背景模糊
   const [watermarkBlur, setWatermarkBlur] = useState<boolean>(true);
 
@@ -306,69 +302,6 @@ const Watermark: React.FC = () => {
     });
   }
 
-  function processBlurImage(file, watermarkImage, position) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const image = new Image();
-        image.onload = () => {
-          const colorThief = new ColorThief();
-          const dominantColor = colorThief.getColor(image);
-          const blurMargin = Math.floor(
-            Math.min(image.width, image.height) * 0.08,
-          );
-          const canvas = document.createElement("canvas");
-          const ctx = canvas.getContext("2d");
-          canvas.width = image.width + blurMargin * 2;
-          canvas.height = image.height + blurMargin * 2;
-
-          // 使用提取的颜色填充画布
-          ctx.fillStyle = `rgb(${dominantColor.join(",")})`;
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-          // 将原图先绘制在填充的背景上
-          ctx.globalCompositeOperation = "source-over";
-          ctx.drawImage(image, blurMargin, blurMargin);
-          // 添加水印
-          if (watermarkImage) {
-            const watermarkHeight = blurMargin - 20;
-            const watermarkWidth =
-              (watermarkImage.width / watermarkImage.height) * watermarkHeight;
-            // 水平居中水印
-            const watermarkX = (canvas.width - watermarkWidth) / 2;
-            // 置于底部边框内，水印的底部位于原始图片的底部
-            const watermarkY = canvas.height - watermarkHeight - 10;
-            ctx.drawImage(
-              watermarkImage,
-              watermarkX,
-              watermarkY,
-              watermarkWidth,
-              watermarkHeight,
-            );
-          }
-
-          // 导出处理后的图片
-          canvas.toBlob(
-            (blob) => {
-              if (blob) {
-                const url = URL.createObjectURL(blob);
-                resolve({ url, name: file.name });
-              } else {
-                reject(new Error("Canvas to Blob failed"));
-              }
-            },
-            "image/jpeg",
-            quality,
-          );
-        };
-        image.crossOrigin = "Anonymous";
-        image.src = event.target.result as string;
-      };
-      reader.onerror = () => reject(new Error("FileReader error"));
-      reader.readAsDataURL(file);
-    });
-  }
-
   async function downloadImagesWithWatermarkBatch(
     files,
     watermarkImage,
@@ -381,13 +314,9 @@ const Watermark: React.FC = () => {
 
     for (let i = 0; i < files.length; i += batchSize) {
       const batch = files.slice(i, i + batchSize);
-      const promises = batch.map((file) => {
-        if (frame) {
-          return processBlurImage(file, watermarkImage, position);
-        } else {
-          return processImage(file, watermarkImage, position);
-        }
-      });
+      const promises = batch.map((file) =>
+        processImage(file, watermarkImage, position),
+      );
       const imageBlobs = await Promise.all(promises);
 
       imageBlobs.forEach(({ url, name }, index) => {
@@ -553,22 +482,6 @@ const Watermark: React.FC = () => {
                   step={0.01}
                   value={quality}
                   onChange={(e: number) => setQuality(e)}
-                />
-              </div>
-              <div className="operation">
-                <div className="buttonText">
-                  边框水印
-                  <Tooltip
-                    title="开启边框水印后无须调整水印位置，边框水印默认添加在图片中下方"
-                    style={{ marginLeft: "6px" }}
-                  >
-                    <QuestionCircleFilled />
-                  </Tooltip>
-                </div>
-                <Switch
-                  checkedChildren="开启"
-                  unCheckedChildren="关闭"
-                  onChange={(checked) => setFrame(checked)}
                 />
               </div>
               <div className="operation">
