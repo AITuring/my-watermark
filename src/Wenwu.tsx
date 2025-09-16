@@ -38,7 +38,7 @@ import {
     MapPin,
     Calendar,
     Landmark,
-    Map as MapIcon,
+    X,
 } from "lucide-react";
 
 // 文物数据类型定义
@@ -162,7 +162,7 @@ const Wenwu: React.FC = () => {
     const [selectedType, setSelectedType] = useState<string>("all");
     const [selectedCollection, setSelectedCollection] = useState<string>("all");
     const [selectedEra, setSelectedEra] = useState<string>("all");
-    const [viewMode, setViewMode] = useState<"grid" | "list" | "map">("grid");
+    const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
     const [currentPage, setCurrentPage] = useState(1);
     const itemsPerPage = 12;
@@ -174,28 +174,38 @@ const Wenwu: React.FC = () => {
     >(new Map());
     const [isLoadingMap, setIsLoadingMap] = useState(false);
     const mapContainerRef = useRef<HTMLDivElement>(null);
+    const clustererRef = useRef<any>(null); // 新增：聚类实例
+    const resizeObserverRef = useRef<ResizeObserver | null>(null);
 
-    // 提取单个博物馆名称的函数
+    // 提取单个博物馆名称的函数（升级版：拆分/清洗/去括号/去冗余）
     const extractMuseumNames = (collectionLocation: string): string[] => {
         const museums = new Set<string>();
+        if (!collectionLocation) return [];
 
-        // 直接将collectionLocation作为博物馆名称添加到Set中
-        if (collectionLocation && collectionLocation.trim()) {
-            // TODO 这里可能有的严格
-            if (
-                collectionLocation ===
-                "原物为一对，一件藏于北京故宫博物院，另一件藏于河南博物院"
-            ) {
+        const raw = collectionLocation
+            .replace(/（[^）]*）/g, "") // 去中文括号内容
+            .replace(/\([^)]*\)/g, "") // 去英文括号内容
+            .replace(/各(馆|博物馆)?(收藏|收藏一半|分藏|各藏).*/g, "") // 去“各收藏…”后缀
+            .replace(/(等)?(单位|博物馆)?(共同)?(收藏|保管).*/g, ""); // 去“共同收藏…”后缀
+
+        const parts = raw
+            .split(/[、，,；;\/\|]|和|与|及/g) // 常见分隔符
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+        for (const p of parts) {
+            // 处理少数特殊描述
+            if (p === "原物为一对，一件藏于北京故宫博物院，另一件藏于河南博物院") {
                 museums.add("故宫博物院");
                 museums.add("河南博物院");
-            } else if (
-                collectionLocation === "上海博物馆、山西博物馆各收藏一半"
-            ) {
+                continue;
+            }
+            if (p === "上海博物馆、山西博物馆各收藏一半") {
                 museums.add("上海博物馆");
                 museums.add("山西博物馆");
-            } else {
-                museums.add(collectionLocation.trim());
+                continue;
             }
+            museums.add(p);
         }
 
         return Array.from(museums).sort();
@@ -228,17 +238,53 @@ const Wenwu: React.FC = () => {
         return uniqueEras.sort();
     }, [artifacts]);
 
+    // 摘要统计（当前筛选结果）
+    const filteredMuseumsCount = useMemo(() => {
+        const m = new Set<string>();
+        filteredArtifacts.forEach((a) => {
+            extractMuseumNames(a.collectionLocation).forEach((n) => m.add(n));
+        });
+        return m.size;
+    }, [filteredArtifacts]);
+
+    // 激活的筛选项（用于显示筛选chips）
+    const activeFilters = useMemo(() => {
+        const chips: Array<{ label: string; value: string }> = [];
+        if (searchTerm) chips.push({ label: "搜索", value: searchTerm });
+        if (selectedBatch !== "all")
+            chips.push({ label: "批次", value: selectedBatch });
+        if (selectedType !== "all")
+            chips.push({ label: "类别", value: selectedType });
+        if (selectedEra !== "all")
+            chips.push({ label: "时代", value: selectedEra });
+        if (selectedCollection !== "all")
+            chips.push({ label: "馆藏", value: selectedCollection });
+        return chips;
+    }, [
+        searchTerm,
+        selectedBatch,
+        selectedType,
+        selectedEra,
+        selectedCollection,
+    ]);
+
+    const handleRemoveFilter = (label: string) => {
+        if (label === "搜索") setSearchTerm("");
+        if (label === "批次") setSelectedBatch("all");
+        if (label === "类别") setSelectedType("all");
+        if (label === "时代") setSelectedEra("all");
+        if (label === "馆藏") setSelectedCollection("all");
+    };
+
     // 高德地图初始化
     useEffect(() => {
-        if (viewMode === "map" && !mapInstance) {
-            // 添加延迟确保DOM完全渲染
-            const timer = setTimeout(() => {
-                loadAMapScript();
-            }, 100);
+        // 添加延迟确保DOM完全渲染
+        const timer = setTimeout(() => {
+            loadAMapScript();
+        }, 100);
 
-            return () => clearTimeout(timer);
-        }
-    }, [viewMode]);
+        return () => clearTimeout(timer);
+    }, []);
 
     // 加载高德地图脚本
     const loadAMapScript = () => {
@@ -255,8 +301,9 @@ const Wenwu: React.FC = () => {
         };
 
         const script = document.createElement("script");
+        // 同时加载 Geocoder 和 PlaceSearch 插件，确保可以进行 POI 检索
         script.src =
-            "https://webapi.amap.com/maps?v=1.4.15&key=7a9513e700e06c00890363af1bd2d926&plugin=AMap.Geocoder";
+            "https://webapi.amap.com/maps?v=1.4.15&key=7a9513e700e06c00890363af1bd2d926&plugin=AMap.Geocoder,AMap.PlaceSearch,AMap.MarkerClusterer";
         script.async = true;
         script.onload = () => {
             initializeMap();
@@ -271,12 +318,7 @@ const Wenwu: React.FC = () => {
 
     // 初始化地图
     const initializeMap = () => {
-        console.log("开始初始化地图...");
-        console.log("mapContainerRef.current:", mapContainerRef.current);
-        console.log("window.AMap:", window.AMap);
-
         if (!mapContainerRef.current) {
-            console.error("地图容器未找到，尝试重新初始化...");
             setTimeout(() => {
                 if (mapContainerRef.current && window.AMap && !mapInstance) {
                     initializeMap();
@@ -293,38 +335,222 @@ const Wenwu: React.FC = () => {
         try {
             const map = new window.AMap.Map(mapContainerRef.current, {
                 zoom: 5,
-                center: [116.397428, 39.90923], // 北京坐标
-                mapStyle: "amap://styles/normal",
+                center: [116.397428, 39.90923],
+                mapStyle: "amap://styles/whitesmoke", // 改为更清爽的底图风格
             });
 
-            console.log("地图初始化成功:", map);
+            // 地图完成初始化后，触发一次 resize 和首轮标记渲染，避免初始错位
+            const onMapComplete = () => {
+                map.resize();
+                setTimeout(() => {
+                    map.resize();
+                    updateMapMarkers();
+                }, 0);
+            };
+            map.on("complete", onMapComplete);
+
+            // 监听窗口尺寸变化
+            const onWinResize = () => {
+                map.resize();
+            };
+            window.addEventListener("resize", onWinResize);
+
+            // 监听容器尺寸变化
+            if ("ResizeObserver" in window && mapContainerRef.current) {
+                const ro = new ResizeObserver(() => {
+                    map.resize();
+                });
+                ro.observe(mapContainerRef.current);
+                resizeObserverRef.current = ro;
+            }
+
             setMapInstance(map);
+
+            // 组件卸载清理
+            const cleanup = () => {
+                window.removeEventListener("resize", onWinResize);
+                if (typeof (map as any).off === "function") {
+                    (map as any).off("complete", onMapComplete);
+                }
+                if (resizeObserverRef.current) {
+                    resizeObserverRef.current.disconnect();
+                    resizeObserverRef.current = null;
+                }
+            };
+            (map as any).__wm_cleanup__ = cleanup;
         } catch (error) {
             console.error("地图初始化失败:", error);
         }
     };
 
-    // 地理编码函数
+    // 将简称或模糊名称规范为更易命中的检索词
+    const normalizeMuseumQuery = (name: string) => {
+        let q = (name || "").trim();
+
+        const aliases: Record<string, string> = {
+            故宫: "故宫博物院",
+            紫禁城: "故宫博物院",
+            国博: "中国国家博物馆",
+            国家博物馆: "中国国家博物馆",
+            中国国博: "中国国家博物馆",
+            上博: "上海博物馆",
+            上历博: "上海历史博物馆",
+            陕历博: "陕西历史博物馆",
+            山西博物馆: "山西博物院",
+            河南省博物馆: "河南博物院",
+            浙博: "浙江省博物馆",
+            天博: "天津博物馆",
+        };
+        if (aliases[q]) return aliases[q];
+
+        // 若不包含“博物”/“博物院”，补“博物馆”
+        if (!q.includes("博物") && !q.includes("博物院")) {
+            q = `${q} 博物馆`;
+        }
+        return q;
+    };
+
+    // 常见省份/直辖市/城市关键词（覆盖常见馆）
+    const COMMON_REGIONS = [
+        '北京','上海','天津','重庆',
+        '河南','郑州','山西','太原','陕西','西安','山东','济南','青岛',
+        '江苏','南京','苏州','无锡','浙江','杭州','宁波','绍兴','温州',
+        '广东','广州','深圳','佛山','东莞',
+        '湖北','武汉','湖南','长沙',
+        '四川','成都','江西','南昌','福建','福州','厦门',
+        '安徽','合肥','河北','石家庄','辽宁','沈阳','大连','吉林','长春','黑龙江','哈尔滨',
+        '云南','昆明','贵州','贵阳','甘肃','兰州','青海','西宁','宁夏','银川','新疆','乌鲁木齐',
+        '海南','海口','广西','南宁','内蒙古','呼和浩特','西藏','拉萨',
+        '香港','澳门','台湾'
+    ];
+
+    const deduceCityFromName = (name: string): string | null => {
+        const s = (name || '').trim();
+        for (const region of COMMON_REGIONS) {
+            if (s.includes(region)) return region;
+        }
+        return null;
+    };
+
+    const normalizeForCompare = (s: string) =>
+        (s || '').replace(/\\s+/g, '').replace(/博物院/g, '博物馆').toLowerCase();
+
+    const EXCLUDED_KEYWORDS = ['地铁', '站', '停车场', '酒店', '商场', '商店', '餐厅', '写字楼'];
+
+    const scorePoi = (poi: any, query: string, cityHint?: string) => {
+        const name = poi?.name || '';
+        const type = poi?.type || '';
+        const cityname = poi?.cityname || '';
+        const adname = poi?.adname || '';
+
+        // 负向过滤（明显不是馆）
+        for (const k of EXCLUDED_KEYWORDS) {
+            if (name.includes(k)) return -Infinity;
+        }
+
+        const qn = normalizeForCompare(query);
+        const pn = normalizeForCompare(name);
+
+        let score = 0;
+        if (pn === qn) score += 100;
+        else if (pn.includes(qn) || qn.includes(pn)) score += 60;
+
+        if (type.includes('博物馆') || type.includes('博物院')) score += 40;
+
+        if (cityHint && (cityname.includes(cityHint) || adname.includes(cityHint))) {
+            score += 25;
+        }
+
+        // 小加成：POI 的 name 中包含城市关键词
+        if (cityHint && name.includes(cityHint)) score += 10;
+
+        return score;
+    };
+
+    // 使用 PlaceSearch 通过名称检索 POI
+    const placeSearchByName = async (
+        name: string
+    ): Promise<LocationCoordinate | null> => {
+        if (!window.AMap || !window.AMap.PlaceSearch) return null;
+
+        const query = normalizeMuseumQuery(name);
+        const cityHint = deduceCityFromName(query) || deduceCityFromName(name) || null;
+
+        return new Promise((resolve) => {
+            const placeSearch = new window.AMap.PlaceSearch({
+                city: cityHint || "全国",
+                citylimit: !!cityHint,      // 有城市线索时收紧范围
+                pageSize: 5,               // 拿更多候选以便挑选最优
+                pageIndex: 1,
+                extensions: "all",
+            });
+
+            placeSearch.search(query, (status: string, result: any) => {
+                const pois = result?.poiList?.pois || [];
+                if (status === "complete" && pois.length > 0) {
+                    // 按自定义打分选出最佳候选
+                    let best = null as any;
+                    let bestScore = -Infinity;
+                    for (const poi of pois) {
+                        const s = scorePoi(poi, query, cityHint || undefined);
+                        if (s > bestScore) {
+                            bestScore = s;
+                            best = poi;
+                        }
+                    }
+                    const loc = best?.location || (best as any)?._location;
+                    if (loc) {
+                        const coordinate: LocationCoordinate = {
+                            lng: loc.lng,
+                            lat: loc.lat,
+                            address: best.name,
+                            artifacts: [],
+                        };
+                        resolve(coordinate);
+                        return;
+                    }
+                }
+                resolve(null);
+            });
+        });
+    };
+
+    // 地理编码函数（先 POI 检索，后回退 Geocoder）
     const geocodeLocation = async (
         address: string
     ): Promise<LocationCoordinate | null> => {
-        // 检查缓存
-        if (locationCache.has(address)) {
-            return locationCache.get(address)!;
+        const cityHint = deduceCityFromName(address) || null;
+        const normalized = normalizeMuseumQuery(address);
+        const cacheKey = `${normalized}__${cityHint || "全国"}`;
+
+        // 检查缓存（加入城市维度，避免同名异地混淆）
+        if (locationCache.has(cacheKey)) {
+            return locationCache.get(cacheKey)!;
         }
 
+        // 1) 先用 POI 搜索获取更精确的博物馆坐标
+        const poiResult = await placeSearchByName(address);
+        if (poiResult) {
+            setLocationCache((prev) => {
+                const next = new Map(prev);
+                next.set(cacheKey, poiResult);
+                return next;
+            });
+            return poiResult;
+        }
+
+        // 2) 回退到 Geocoder（带 cityHint 收敛范围）
         return new Promise((resolve) => {
             if (!window.AMap) {
                 resolve(null);
                 return;
             }
-
             const geocoder = new window.AMap.Geocoder({
-                city: "全国",
+                city: cityHint || "全国",
             });
 
-            geocoder.getLocation(address, (status: string, result: any) => {
-                if (status === "complete" && result.geocodes.length > 0) {
+            geocoder.getLocation(normalized, (status: string, result: any) => {
+                if (status === "complete" && result?.geocodes?.length > 0) {
                     const location = result.geocodes[0].location;
                     const coordinate: LocationCoordinate = {
                         lng: location.lng,
@@ -333,10 +559,11 @@ const Wenwu: React.FC = () => {
                         artifacts: [],
                     };
 
-                    // 缓存结果
-                    setLocationCache(
-                        (prev) => new Map(prev.set(address, coordinate))
-                    );
+                    setLocationCache((prev) => {
+                        const next = new Map(prev);
+                        next.set(cacheKey, coordinate);
+                        return next;
+                    });
                     resolve(coordinate);
                 } else {
                     resolve(null);
@@ -345,13 +572,9 @@ const Wenwu: React.FC = () => {
         });
     };
 
-    // 更新地图标记 - 显示所有博物馆地点
     // 更新地图标记 - 只显示当前筛选结果中的博物馆地点
     const updateMapMarkers = async () => {
         if (!mapInstance || !window.AMap) return;
-
-        // 清除现有标记
-        mapInstance.clearMap();
 
         const markers: any[] = [];
         const coordinates: [number, number][] = [];
@@ -363,16 +586,12 @@ const Wenwu: React.FC = () => {
             museums.forEach((museum) => filteredMuseums.add(museum));
         });
 
-        // 只遍历有筛选结果的博物馆地点
         for (const museum of Array.from(filteredMuseums)) {
-            // 获取该博物馆的筛选后文物
             const museumArtifacts = filteredArtifacts.filter((artifact) =>
                 artifact.collectionLocation.includes(museum)
             );
 
-            // 只有当该博物馆有筛选结果时才显示标记
             if (museumArtifacts.length > 0) {
-                // 获取该博物馆的所有文物（不考虑筛选，用于显示总数）
                 const allMuseumArtifacts = artifacts.filter((artifact) =>
                     artifact.collectionLocation.includes(museum)
                 );
@@ -382,72 +601,99 @@ const Wenwu: React.FC = () => {
                     coordinate.artifacts = museumArtifacts;
                     coordinates.push([coordinate.lng, coordinate.lat]);
 
-                    // 创建自定义标记
+                    // 单点标记：不显示数量，只显示一个优雅的圆点（保留脉冲可视效果）
                     const marker = new window.AMap.Marker({
                         position: [coordinate.lng, coordinate.lat],
+                        anchor: "center",
                         content: `
-                        <div class="custom-marker">
+                          <div class="custom-marker">
+                            <span class="marker-pulse"></span>
                             <div class="marker-content">
-                                <span class="marker-count">${museumArtifacts.length}</span>
+                              <!-- 不展示数量 -->
                             </div>
-                        </div>
-                    `,
-                        offset: new window.AMap.Pixel(-15, -30),
+                          </div>
+                        `,
+                        offset: new window.AMap.Pixel(0, 0),
                     });
 
-                    // 添加点击事件
                     marker.on("click", () => {
                         const infoWindow = new window.AMap.InfoWindow({
+                            isCustom: true,
                             content: `
-                            <div class="info-window">
-                                <h4>${museum}</h4>
-                                <p>当前筛选结果: ${museumArtifacts.length}件</p>
-                                <p>馆藏总数: ${allMuseumArtifacts.length}件</p>
-                                <div class="artifact-list">
-                                    <strong>当前显示的文物:</strong>
-                                    ${museumArtifacts
-                                        .slice(0, 3)
-                                        .map(
-                                            (artifact) =>
-                                                `<div class="artifact-item">${artifact.name}</div>`
-                                        )
-                                        .join("")}
-                                    ${
-                                        museumArtifacts.length > 3
-                                            ? `<div class="more-items">还有${
-                                                  museumArtifacts.length - 3
-                                              }件...</div>`
-                                            : ""
-                                    }
+                              <div class="info-window">
+                                <div class="info-header">
+                                  <span class="info-icon">🏛️</span>
+                                  <h4 class="info-title">${museum}</h4>
                                 </div>
-                            </div>
-                        `,
-                            offset: new window.AMap.Pixel(0, -30),
+                                <div class="info-stats">
+                                  <span class="chip chip-primary">当前显示 ${museumArtifacts.length}</span>
+                                  <span class="chip">馆藏总数 ${allMuseumArtifacts.length}</span>
+                                </div>
+                                <div class="artifact-list">
+                                  ${museumArtifacts
+                                      .slice(0, 5)
+                                      .map((artifact) => `<div class="artifact-item">${artifact.name}</div>`)
+                                      .join("")}
+                                  ${museumArtifacts.length > 5 ? `<div class="more-items">还有 ${museumArtifacts.length - 5} 件...</div>` : ""}
+                                </div>
+                              </div>
+                            `,
+                            offset: new window.AMap.Pixel(0, -28),
                         });
                         infoWindow.open(mapInstance, marker.getPosition());
                     });
 
                     markers.push(marker);
-                    mapInstance.add(marker);
                 }
             }
         }
 
-        // 调整地图视野以适应所有标记
-        if (coordinates.length > 0) {
-            mapInstance.setFitView(markers);
+        // 使用 MarkerClusterer 管理标记
+        if (!clustererRef.current) {
+            clustererRef.current = new window.AMap.MarkerClusterer(mapInstance, markers, {
+                gridSize: 80,
+                averageCenter: true,
+                // 自定义聚类气泡外观（显示聚类数量）
+                renderClusterMarker: (context: any) => {
+                    const count = context.count;
+                    const div = document.createElement("div");
+                    div.className = "cluster-marker";
+                    div.innerHTML = `<span class="cluster-count">${count}</span>`;
+                    context.marker.setOffset(new window.AMap.Pixel(-20, -20));
+                    context.marker.setContent(div);
+                },
+            });
         } else {
-            // 如果没有筛选结果，显示默认视图（中国地图）
+            // 更新聚类的标记集合
+            clustererRef.current.clearMarkers();
+            clustererRef.current.addMarkers(markers);
+        }
+
+        // 适配视野：有覆盖物则自动包裹全部（聚类存在时直接调用 setFitView 即可）
+        if (coordinates.length > 0) {
+            mapInstance.setFitView();
+        } else {
             mapInstance.setZoomAndCenter(5, [116.397428, 39.90923]);
         }
     };
 
     // 监听筛选变化，更新地图
     useEffect(() => {
-        if (viewMode === "map" && mapInstance) {
+        if (mapInstance) {
             updateMapMarkers();
         }
-    }, [filteredArtifacts, mapInstance, viewMode]);
+    }, [filteredArtifacts, mapInstance]);
+
+    // 地图与窗口/容器尺寸的清理（卸载时触发）
+    useEffect(() => {
+        return () => {
+            if (mapInstance && (mapInstance as any).__wm_cleanup__) {
+                try {
+                    (mapInstance as any).__wm_cleanup__();
+                } catch {}
+            }
+        };
+    }, [mapInstance]);
 
     // 筛选逻辑
     useEffect(() => {
@@ -583,22 +829,26 @@ const Wenwu: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4 md:p-6">
+        <div className="min-h-screen bg-gradient-to-br from-slate-50 to-stone-100 p-4 md:p-6">
             <div className="max-w-7xl mx-auto">
                 {/* 页面标题 */}
                 <div className="text-center mb-8">
-                    <h2 className="text-4xl md:text-5xl font-bold text-slate-800 mb-4">
+                    <h2 className="text-4xl md:text-5xl font-bold text-slate-800 mb-3 font-serif tracking-wide">
                         195件禁止出境文物
                     </h2>
+
                 </div>
 
                 {/* 搜索和筛选区域 */}
-                <Card className="mb-6">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
+                <Card className="mb-6 border-slate-200/70 shadow-sm">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-slate-800">
                             <Filter className="w-5 h-5" />
                             搜索与筛选
                         </CardTitle>
+                        <CardDescription className="text-slate-500">
+                            支持名称、描述、年代、出土/馆藏地点关键字检索
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <div className="space-y-4">
@@ -612,12 +862,12 @@ const Wenwu: React.FC = () => {
                                     onChange={(e) =>
                                         setSearchTerm(e.target.value)
                                     }
-                                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                    className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
                                 />
                             </div>
 
                             {/* 筛选器 */}
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
                                 <Select
                                     value={selectedBatch}
                                     onValueChange={setSelectedBatch}
@@ -708,6 +958,47 @@ const Wenwu: React.FC = () => {
                                     重置筛选
                                 </Button>
                             </div>
+
+                            {/* 激活筛选 chips */}
+                            {activeFilters.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <span className="text-sm text-slate-500">
+                                        已选：
+                                    </span>
+                                    {activeFilters.map((chip, idx) => (
+                                        <span
+                                            key={`${chip.label}-${chip.value}-${idx}`}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-sm border border-slate-300 bg-white text-slate-700"
+                                        >
+                                            <span className="text-slate-500">
+                                                {chip.label}：
+                                            </span>
+                                            <span className="font-medium">
+                                                {chip.value}
+                                            </span>
+                                            <button
+                                                aria-label="移除筛选"
+                                                className="ml-1 text-slate-400 hover:text-slate-600"
+                                                onClick={() =>
+                                                    handleRemoveFilter(
+                                                        chip.label
+                                                    )
+                                                }
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        </span>
+                                    ))}
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={resetFilters}
+                                        className="text-slate-600"
+                                    >
+                                        清除全部
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     </CardContent>
                 </Card>
@@ -720,6 +1011,12 @@ const Wenwu: React.FC = () => {
                             {filteredArtifacts.length}
                         </span>{" "}
                         件文物
+                        <span className="mx-2 text-slate-400">•</span>
+                        馆藏地{" "}
+                        <span className="font-semibold text-slate-800">
+                            {filteredMuseumsCount}
+                        </span>{" "}
+                        个
                     </div>
                     <div className="flex items-center gap-2">
                         <Button
@@ -728,6 +1025,7 @@ const Wenwu: React.FC = () => {
                             }
                             size="sm"
                             onClick={() => setViewMode("grid")}
+                            className="shadow-sm"
                         >
                             <Grid className="w-4 h-4" />
                         </Button>
@@ -737,220 +1035,24 @@ const Wenwu: React.FC = () => {
                             }
                             size="sm"
                             onClick={() => setViewMode("list")}
+                            className="shadow-sm"
                         >
                             <List className="w-4 h-4" />
-                        </Button>
-                        <Button
-                            variant={viewMode === "map" ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => setViewMode("map")}
-                        >
-                            <MapIcon className="w-4 h-4" />
                         </Button>
                     </div>
                 </div>
 
-                {/* 文物展示区域 */}
-                {viewMode === "map" ? (
-                    <div className="mb-8">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2">
-                                    <MapIcon className="w-5 h-5" />
-                                    文物地图分布
-                                </CardTitle>
-                                <CardDescription>
-                                    点击地图标记查看该位置的文物详情
-                                </CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                {isLoadingMap ? (
-                                    <div className="h-96 flex items-center justify-center bg-slate-50 rounded-lg">
-                                        <div className="text-center">
-                                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
-                                            <p className="text-slate-600">
-                                                正在加载地图...
-                                            </p>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div
-                                        ref={mapContainerRef}
-                                        className="h-96 w-full rounded-lg border"
-                                        style={{ minHeight: "400px" }}
-                                    />
-                                )}
-                                <div className="mt-4 text-sm text-slate-600">
-                                    <p>• 标记数字表示该位置的文物数量</p>
-                                    <p>• 点击标记可查看详细信息</p>
-                                    <p>• 地图会根据筛选条件实时更新</p>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
-                ) : viewMode === "grid" ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mb-8">
-                        {paginatedArtifacts.map((artifact) => (
-                            <Dialog key={artifact.id}>
-                                <DialogTrigger asChild>
-                                    <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 hover:scale-105">
-                                        <CardHeader className="pb-3">
-                                            <div className="flex justify-between items-start mb-2">
-                                                <Badge
-                                                    className={getBatchColor(
-                                                        artifact.batch
-                                                    )}
-                                                >
-                                                    {artifact.batch}
-                                                </Badge>
-                                                <Badge
-                                                    variant="secondary"
-                                                    className={getTypeColor(
-                                                        artifact.type
-                                                    )}
-                                                >
-                                                    {artifact.type}
-                                                </Badge>
-                                            </div>
-                                            <CardTitle className="text-lg leading-tight">
-                                                {artifact.name}
-                                            </CardTitle>
-                                            <CardDescription className="text-sm">
-                                               <Badge
-                                                    variant="outline"
-                                                    className={getEraColor(artifact.era)}
-                                                >
-                                                    {artifact.era}
-                                                </Badge>
-                                            </CardDescription>
-                                        </CardHeader>
-                                        <CardContent>
-                                            <div className="space-y-2 text-sm text-slate-600">
-                                                <div className="flex items-center gap-1">
-                                                    <MapPin className="w-3 h-3" />
-                                                    <span className="truncate">
-                                                        {
-                                                            artifact.excavationLocation
-                                                        }
-                                                    </span>
-                                                </div>
-                                                <div className="flex items-center gap-1">
-                                                    <Landmark className="w-3 h-3" />
-                                                    <span className="truncate">
-                                                        {
-                                                            artifact.collectionLocation
-                                                        }
-                                                    </span>
-                                                </div>
-                                                <p className="text-xs text-slate-500 line-clamp-2">
-                                                    <MarkdownContent
-                                                        content={artifact.desc}
-                                                        className="text-xs [&>p]:mb-0 [&>p]:leading-tight"
-                                                    />
-                                                </p>
-                                            </div>
-                                        </CardContent>
-                                    </Card>
-                                </DialogTrigger>
-                                <DialogContent className="max-w-2xl max-h-[80vh]">
-                                    <DialogHeader>
-                                        <DialogTitle className="text-xl">
-                                            {artifact.name}
-                                        </DialogTitle>
-
-                                    </DialogHeader>
-                                    <ScrollArea className="max-h-96">
-                                        <div className="space-y-4">
-                                            <div className="flex flex-wrap gap-2">
-                                              <Badge
-                                                    variant="outline"
-                                                    className={getEraColor(artifact.era)}
-                                                >
-                                                    {artifact.era}
-                                                </Badge>
-
-                                                <Badge
-                                                    variant="secondary"
-                                                    className={getTypeColor(
-                                                        artifact.type
-                                                    )}
-                                                >
-                                                    {artifact.type}
-                                                </Badge>
-                                                <Badge
-                                                    className={getBatchColor(
-                                                        artifact.batch
-                                                    )}
-                                                >
-                                                    {artifact.batch}
-                                                </Badge>
-                                            </div>
-
-                                            <Separator />
-
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                                                <div>
-                                                    <h4 className="font-semibold mb-1 flex items-center gap-1">
-                                                        <MapPin className="w-4 h-4" />
-                                                        出土地点
-                                                    </h4>
-                                                    <p className="text-slate-600">
-                                                        {
-                                                            artifact.excavationLocation
-                                                        }
-                                                    </p>
-                                                </div>
-                                                <div>
-                                                    <h4 className="font-semibold mb-1 flex items-center gap-1">
-                                                        <Calendar className="w-4 h-4" />
-                                                        出土时间
-                                                    </h4>
-                                                    <p className="text-slate-600">
-                                                        {
-                                                            artifact.excavationTime
-                                                        }
-                                                    </p>
-                                                </div>
-                                                <div className="md:col-span-2">
-                                                    <h4 className="font-semibold mb-1 flex items-center gap-1">
-                                                        <Landmark className="w-4 h-4" />
-                                                        馆藏地点
-                                                    </h4>
-                                                    <p className="text-slate-600">
-                                                        {
-                                                            artifact.collectionLocation
-                                                        }
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <Separator />
-
-                                            <div>
-                                                <h4 className="font-semibold mb-2">
-                                                    文物描述
-                                                </h4>
-                                                <MarkdownContent
-                                                    content={artifact.desc}
-                                                    className="text-slate-700"
-                                                />
-                                            </div>
-                                        </div>
-                                    </ScrollArea>
-                                </DialogContent>
-                            </Dialog>
-                        ))}
-                    </div>
-                ) : (
-                    <div className="space-y-4 mb-8">
-                        {paginatedArtifacts.map((artifact) => (
-                            <Dialog key={artifact.id}>
-                                <DialogTrigger asChild>
-                                    <Card className="cursor-pointer hover:shadow-md transition-all duration-300">
-                                        <CardContent className="p-6">
-                                            <div className="flex flex-col md:flex-row gap-4">
-                                                <div className="flex-1">
-                                                    <div className="flex flex-wrap gap-2 mb-3">
+                <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 mt-4">
+                    {/* 左侧：列表/网格 */}
+                    <div className="lg:col-span-3">
+                        {viewMode === "grid" ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mb-8">
+                                {paginatedArtifacts.map((artifact) => (
+                                    <Dialog key={artifact.id}>
+                                        <DialogTrigger asChild>
+                                            <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 hover:scale-[1.015] border-slate-200/70">
+                                                <CardHeader className="pb-3">
+                                                    <div className="flex justify-between items-start mb-2">
                                                         <Badge
                                                             className={getBatchColor(
                                                                 artifact.batch
@@ -967,198 +1069,410 @@ const Wenwu: React.FC = () => {
                                                             {artifact.type}
                                                         </Badge>
                                                     </div>
-                                                    <h3 className="text-xl font-semibold mb-2">
+                                                    <CardTitle className="text-lg leading-tight">
                                                         {artifact.name}
-                                                    </h3>
-                                                    <p className="text-slate-600 mb-3">
+                                                    </CardTitle>
+                                                    <CardDescription className="text-sm">
                                                         <Badge
-                                                    variant="outline"
-                                                    className={getEraColor(artifact.era)}
-                                                >
-                                                    {artifact.era}
-                                                </Badge>
-                                                    </p>
-                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-slate-600">
+                                                            variant="outline"
+                                                            className={getEraColor(
+                                                                artifact.era
+                                                            )}
+                                                        >
+                                                            {artifact.era}
+                                                        </Badge>
+                                                    </CardDescription>
+                                                </CardHeader>
+                                                <CardContent>
+                                                    <div className="space-y-2 text-sm text-slate-600">
                                                         <div className="flex items-center gap-1">
-                                                            <MapPin className="w-4 h-4" />
-                                                            {
-                                                                artifact.excavationLocation
-                                                            }
+                                                            <MapPin className="w-3 h-3" />
+                                                            <span className="truncate">
+                                                                {
+                                                                    artifact.excavationLocation
+                                                                }
+                                                            </span>
                                                         </div>
                                                         <div className="flex items-center gap-1">
-                                                            <Landmark className="w-4 h-4" />
-                                                            {
-                                                                artifact.collectionLocation
-                                                            }
+                                                            <Landmark className="w-3 h-3" />
+                                                            <span className="truncate">
+                                                                {
+                                                                    artifact.collectionLocation
+                                                                }
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-xs text-slate-500 line-clamp-2">
+                                                            <MarkdownContent
+                                                                content={
+                                                                    artifact.desc
+                                                                }
+                                                                className="text-xs [&>p]:mb-0 [&>p]:leading-tight"
+                                                            />
+                                                        </p>
+                                                    </div>
+                                                </CardContent>
+                                            </Card>
+                                        </DialogTrigger>
+                                        <DialogContent className="max-w-2xl max-h-[80vh]">
+                                            <DialogHeader>
+                                                <DialogTitle className="text-xl font-serif">
+                                                    {artifact.name}
+                                                </DialogTitle>
+                                            </DialogHeader>
+                                            <ScrollArea className="max-h-96">
+                                                <div className="space-y-4">
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <Badge
+                                                            variant="outline"
+                                                            className={getEraColor(
+                                                                artifact.era
+                                                            )}
+                                                        >
+                                                            {artifact.era}
+                                                        </Badge>
+
+                                                        <Badge
+                                                            variant="secondary"
+                                                            className={getTypeColor(
+                                                                artifact.type
+                                                            )}
+                                                        >
+                                                            {artifact.type}
+                                                        </Badge>
+                                                        <Badge
+                                                            className={getBatchColor(
+                                                                artifact.batch
+                                                            )}
+                                                        >
+                                                            {artifact.batch}
+                                                        </Badge>
+                                                    </div>
+
+                                                    <Separator />
+
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                                                        <div>
+                                                            <h4 className="font-semibold mb-1 flex items-center gap-1">
+                                                                <MapPin className="w-4 h-4" />
+                                                                出土地点
+                                                            </h4>
+                                                            <p className="text-slate-600">
+                                                                {
+                                                                    artifact.excavationLocation
+                                                                }
+                                                            </p>
+                                                        </div>
+                                                        <div>
+                                                            <h4 className="font-semibold mb-1 flex items-center gap-1">
+                                                                <Calendar className="w-4 h-4" />
+                                                                出土时间
+                                                            </h4>
+                                                            <p className="text-slate-600">
+                                                                {
+                                                                    artifact.excavationTime
+                                                                }
+                                                            </p>
+                                                        </div>
+                                                        <div className="md:col-span-2">
+                                                            <h4 className="font-semibold mb-1 flex items-center gap-1">
+                                                                <Landmark className="w-4 h-4" />
+                                                                馆藏地点
+                                                            </h4>
+                                                            <p className="text-slate-600">
+                                                                {
+                                                                    artifact.collectionLocation
+                                                                }
+                                                            </p>
                                                         </div>
                                                     </div>
-                                                </div>
-                                                <div className="md:w-1/3">
-                                                    <div className="text-sm text-slate-600 line-clamp-3">
+
+                                                    <Separator />
+
+                                                    <div>
+                                                        <h4 className="font-semibold mb-2">
+                                                            文物描述
+                                                        </h4>
                                                         <MarkdownContent
                                                             content={
                                                                 artifact.desc
                                                             }
-                                                            className="text-sm [&>p]:mb-0 [&>p]:leading-tight [&>h1]:text-sm [&>h2]:text-sm [&>h3]:text-sm"
+                                                            className="text-slate-700"
                                                         />
                                                     </div>
                                                 </div>
-                                            </div>
-                                        </CardContent>
-                                    </Card>
-                                </DialogTrigger>
-                                <DialogContent className="max-w-2xl max-h-[80vh]">
-                                    <DialogHeader>
-                                        <DialogTitle className="text-xl">
-                                            {artifact.name}
-                                        </DialogTitle>
-                                        <DialogDescription className="text-base">
-                                            {artifact.era} · {artifact.type}
-                                        </DialogDescription>
-                                    </DialogHeader>
-                                    <ScrollArea className="max-h-96">
-                                        <div className="space-y-4">
-                                            <div className="flex flex-wrap gap-2">
-                                                <Badge
-                                                    className={getBatchColor(
-                                                        artifact.batch
-                                                    )}
-                                                >
-                                                    {artifact.batch}
-                                                </Badge>
-                                                <Badge
-                                                    variant="secondary"
-                                                    className={getTypeColor(
-                                                        artifact.type
-                                                    )}
-                                                >
+                                            </ScrollArea>
+                                        </DialogContent>
+                                    </Dialog>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="space-y-4 mb-8">
+                                {paginatedArtifacts.map((artifact) => (
+                                    <Dialog key={artifact.id}>
+                                        <DialogTrigger asChild>
+                                            <Card className="cursor-pointer hover:shadow-md transition-all duration-300 border-slate-200/70">
+                                                <CardContent className="p-6">
+                                                    <div className="flex flex-col md:flex-row gap-4">
+                                                        <div className="flex-1">
+                                                            <div className="flex flex-wrap gap-2 mb-3">
+                                                                <Badge
+                                                                    className={getBatchColor(
+                                                                        artifact.batch
+                                                                    )}
+                                                                >
+                                                                    {
+                                                                        artifact.batch
+                                                                    }
+                                                                </Badge>
+                                                                <Badge
+                                                                    variant="secondary"
+                                                                    className={getTypeColor(
+                                                                        artifact.type
+                                                                    )}
+                                                                >
+                                                                    {
+                                                                        artifact.type
+                                                                    }
+                                                                </Badge>
+                                                            </div>
+                                                            <h3 className="text-xl font-semibold mb-2 font-serif">
+                                                                {artifact.name}
+                                                            </h3>
+                                                            <p className="text-slate-600 mb-3">
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    className={getEraColor(
+                                                                        artifact.era
+                                                                    )}
+                                                                >
+                                                                    {
+                                                                        artifact.era
+                                                                    }
+                                                                </Badge>
+                                                            </p>
+                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-slate-600">
+                                                                <div className="flex items-center gap-1">
+                                                                    <MapPin className="w-4 h-4" />
+                                                                    {
+                                                                        artifact.excavationLocation
+                                                                    }
+                                                                </div>
+                                                                <div className="flex items-center gap-1">
+                                                                    <Landmark className="w-4 h-4" />
+                                                                    {
+                                                                        artifact.collectionLocation
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <div className="md:w-1/3">
+                                                            <div className="text-sm text-slate-600 line-clamp-3">
+                                                                <MarkdownContent
+                                                                    content={
+                                                                        artifact.desc
+                                                                    }
+                                                                    className="text-sm [&>p]:mb-0 [&>p]:leading-tight [&>h1]:text-sm [&>h2]:text-sm [&>h3]:text-sm"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </CardContent>
+                                            </Card>
+                                        </DialogTrigger>
+                                        <DialogContent className="max-w-2xl max-h-[80vh]">
+                                            <DialogHeader>
+                                                <DialogTitle className="text-xl font-serif">
+                                                    {artifact.name}
+                                                </DialogTitle>
+                                                <DialogDescription className="text-base">
+                                                    {artifact.era} ·{" "}
                                                     {artifact.type}
-                                                </Badge>
-                                            </div>
+                                                </DialogDescription>
+                                            </DialogHeader>
+                                            <ScrollArea className="max-h-96">
+                                                <div className="space-y-4">
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <Badge
+                                                            className={getBatchColor(
+                                                                artifact.batch
+                                                            )}
+                                                        >
+                                                            {artifact.batch}
+                                                        </Badge>
+                                                        <Badge
+                                                            variant="secondary"
+                                                            className={getTypeColor(
+                                                                artifact.type
+                                                            )}
+                                                        >
+                                                            {artifact.type}
+                                                        </Badge>
+                                                    </div>
 
-                                            <Separator />
+                                                    <Separator />
 
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                                                <div>
-                                                    <h4 className="font-semibold mb-1 flex items-center gap-1">
-                                                        <MapPin className="w-4 h-4" />
-                                                        出土地点
-                                                    </h4>
-                                                    <p className="text-slate-600">
-                                                        {
-                                                            artifact.excavationLocation
-                                                        }
-                                                    </p>
+                                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                                                        <div>
+                                                            <h4 className="font-semibold mb-1 flex items-center gap-1">
+                                                                <MapPin className="w-4 h-4" />
+                                                                出土地点
+                                                            </h4>
+                                                            <p className="text-slate-600">
+                                                                {
+                                                                    artifact.excavationLocation
+                                                                }
+                                                            </p>
+                                                        </div>
+                                                        <div>
+                                                            <h4 className="font-semibold mb-1 flex items-center gap-1">
+                                                                <Calendar className="w-4 h-4" />
+                                                                出土时间
+                                                            </h4>
+                                                            <p className="text-slate-600">
+                                                                {
+                                                                    artifact.excavationTime
+                                                                }
+                                                            </p>
+                                                        </div>
+                                                        <div className="md:col-span-2">
+                                                            <h4 className="font-semibold mb-1 flex items-center gap-1">
+                                                                <Landmark className="w-4 h-4" />
+                                                                馆藏地点
+                                                            </h4>
+                                                            <p className="text-slate-600">
+                                                                {
+                                                                    artifact.collectionLocation
+                                                                }
+                                                            </p>
+                                                        </div>
+                                                    </div>
+
+                                                    <Separator />
+
+                                                    <div>
+                                                        <h4 className="font-semibold mb-2">
+                                                            文物描述
+                                                        </h4>
+                                                        <MarkdownContent
+                                                            content={
+                                                                artifact.desc
+                                                            }
+                                                            className="text-slate-700"
+                                                        />
+                                                    </div>
                                                 </div>
-                                                <div>
-                                                    <h4 className="font-semibold mb-1 flex items-center gap-1">
-                                                        <Calendar className="w-4 h-4" />
-                                                        出土时间
-                                                    </h4>
-                                                    <p className="text-slate-600">
-                                                        {
-                                                            artifact.excavationTime
-                                                        }
-                                                    </p>
-                                                </div>
-                                                <div className="md:col-span-2">
-                                                    <h4 className="font-semibold mb-1 flex items-center gap-1">
-                                                        <Landmark className="w-4 h-4" />
-                                                        馆藏地点
-                                                    </h4>
-                                                    <p className="text-slate-600">
-                                                        {
-                                                            artifact.collectionLocation
-                                                        }
-                                                    </p>
-                                                </div>
-                                            </div>
+                                            </ScrollArea>
+                                        </DialogContent>
+                                    </Dialog>
+                                ))}
+                            </div>
+                        )}
 
-                                            <Separator />
-
-                                            <div>
-                                                <h4 className="font-semibold mb-2">
-                                                    文物描述
-                                                </h4>
-                                                <MarkdownContent
-                                                    content={artifact.desc}
-                                                    className="text-slate-700"
-                                                />
-                                            </div>
-                                        </div>
-                                    </ScrollArea>
-                                </DialogContent>
-                            </Dialog>
-                        ))}
-                    </div>
-                )}
-
-                {/* 分页 - 地图视图下不显示分页 */}
-                {viewMode !== "map" && totalPages > 1 && (
-                    <div className="flex justify-center items-center gap-2 mt-8">
-                        <Button
-                            variant="outline"
-                            onClick={() =>
-                                setCurrentPage((prev) => Math.max(prev - 1, 1))
-                            }
-                            disabled={currentPage === 1}
-                        >
-                            上一页
-                        </Button>
-
-                        <div className="flex items-center gap-1">
-                            {Array.from(
-                                { length: Math.min(5, totalPages) },
-                                (_, i) => {
-                                    let pageNum;
-                                    if (totalPages <= 5) {
-                                        pageNum = i + 1;
-                                    } else if (currentPage <= 3) {
-                                        pageNum = i + 1;
-                                    } else if (currentPage >= totalPages - 2) {
-                                        pageNum = totalPages - 4 + i;
-                                    } else {
-                                        pageNum = currentPage - 2 + i;
+                        {/* 分页：只要有多页就显示 */}
+                        {totalPages > 1 && (
+                            <div className="flex justify-center items-center gap-2 mt-6">
+                                <Button
+                                    variant="outline"
+                                    onClick={() =>
+                                        setCurrentPage((prev) =>
+                                            Math.max(prev - 1, 1)
+                                        )
                                     }
+                                    disabled={currentPage === 1}
+                                >
+                                    上一页
+                                </Button>
 
-                                    return (
-                                        <Button
-                                            key={pageNum}
-                                            variant={
-                                                currentPage === pageNum
-                                                    ? "default"
-                                                    : "outline"
+                                <div className="flex items-center gap-1">
+                                    {Array.from(
+                                        { length: Math.min(5, totalPages) },
+                                        (_, i) => {
+                                            let pageNum;
+                                            if (totalPages <= 5) {
+                                                pageNum = i + 1;
+                                            } else if (currentPage <= 3) {
+                                                pageNum = i + 1;
+                                            } else if (
+                                                currentPage >=
+                                                totalPages - 2
+                                            ) {
+                                                pageNum = totalPages - 4 + i;
+                                            } else {
+                                                pageNum = currentPage - 2 + i;
                                             }
-                                            size="sm"
-                                            onClick={() =>
-                                                setCurrentPage(pageNum)
-                                            }
-                                        >
-                                            {pageNum}
-                                        </Button>
-                                    );
-                                }
-                            )}
-                        </div>
 
-                        <Button
-                            variant="outline"
-                            onClick={() =>
-                                setCurrentPage((prev) =>
-                                    Math.min(prev + 1, totalPages)
-                                )
-                            }
-                            disabled={currentPage === totalPages}
-                        >
-                            下一页
-                        </Button>
+                                            return (
+                                                <Button
+                                                    key={pageNum}
+                                                    variant={
+                                                        currentPage === pageNum
+                                                            ? "default"
+                                                            : "outline"
+                                                    }
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        setCurrentPage(pageNum)
+                                                    }
+                                                >
+                                                    {pageNum}
+                                                </Button>
+                                            );
+                                        }
+                                    )}
+                                </div>
+
+                                <Button
+                                    variant="outline"
+                                    onClick={() =>
+                                        setCurrentPage((prev) =>
+                                            Math.min(prev + 1, totalPages)
+                                        )
+                                    }
+                                    disabled={currentPage === totalPages}
+                                >
+                                    下一页
+                                </Button>
+                            </div>
+                        )}
                     </div>
-                )}
 
-                {/* 统计信息 */}
-                <Card className="mt-8">
+                    {/* 右侧：地图始终展示 */}
+                    <div className="lg:col-span-2">
+                        <Card className="sticky top-4 border-slate-200/70 shadow-sm">
+                            <CardHeader className="pb-3">
+                                <CardTitle className="text-slate-800 font-serif">
+                                    博物馆分布
+                                </CardTitle>
+                                <CardDescription className="text-slate-500">
+                                    数字表示当前筛选结果中该馆的文物数
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                {isLoadingMap ? (
+                                    <div className="h-[65vh] min-h-[420px] flex items-center justify-center bg-slate-50 rounded-lg">
+                                        <div className="text-center">
+                                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
+                                            <p className="text-slate-600">
+                                                正在加载地图...
+                                            </p>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div
+                                        ref={mapContainerRef}
+                                        className="w-full h-[65vh] min-h-[420px] rounded-lg border"
+                                        style={{ transform: "none" }}
+                                    />
+                                )}
+                            </CardContent>
+                        </Card>
+                    </div>
+                </div>
+
+                {/* 统计信息（总览） */}
+                <Card className="mt-8 border-slate-200/70 shadow-sm">
                     <CardHeader>
-                        <CardTitle>统计信息</CardTitle>
+                        <CardTitle className="font-serif">统计信息</CardTitle>
                     </CardHeader>
                     <CardContent>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
@@ -1200,79 +1514,182 @@ const Wenwu: React.FC = () => {
             </div>
 
             {/* 地图标记样式 */}
-            <style>{`
+            <style>
+                {`
+        /* Marker 外观：渐变圆 + 脉冲光晕 + 微动效 */
         .custom-marker {
           position: relative;
+          width: 36px;
+          height: 36px;
         }
 
         .marker-content {
-          background: #1e40af;
+          position: relative;
+          z-index: 2;
+          background: linear-gradient(135deg, #2563eb, #14b8a6);
           border: 2px solid #ffffff;
           border-radius: 50%;
-          width: 30px;
-          height: 30px;
+          width: 36px;
+          height: 36px;
           display: flex;
           align-items: center;
           justify-content: center;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+          box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
           cursor: pointer;
-          transition: all 0.2s ease;
+          transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
 
         .marker-content:hover {
-          transform: scale(1.1);
-          background: #1d4ed8;
+          transform: translateY(-1px) scale(1.03);
+          box-shadow: 0 10px 24px rgba(20, 184, 166, 0.35);
         }
 
-        .marker-content.marker-empty {
-          background: #6b7280;
-          opacity: 0.7;
+        /* 外圈脉冲光晕 */
+        .marker-pulse {
+          content: "";
+          position: absolute;
+          inset: 0;
+          border-radius: 50%;
+          background: radial-gradient(rgba(37, 99, 235, 0.25), transparent 60%);
+          animation: marker-pulse 2s ease-out infinite;
+          z-index: 1;
         }
 
-        .marker-content.marker-empty:hover {
-          background: #4b5563;
+        @keyframes marker-pulse {
+          0% { transform: scale(1); opacity: 0.6; }
+          70% { transform: scale(1.6); opacity: 0; }
+          100% { transform: scale(1.6); opacity: 0; }
         }
 
         .marker-count {
-          color: white;
-          font-size: 12px;
-          font-weight: bold;
+          color: #ffffff;
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0.2px;
         }
 
+        /* 聚类气泡：简洁圆片 + 数字 */
+        .cluster-marker {
+          width: 40px;
+          height: 40px;
+          border-radius: 9999px;
+          background: linear-gradient(135deg, rgba(37,99,235,0.95), rgba(20,184,166,0.95));
+          border: 2px solid #fff;
+          box-shadow: 0 8px 20px rgba(2, 6, 23, 0.18);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .cluster-count {
+          color: #fff;
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0.2px;
+        }
+
+        /* 自定义 InfoWindow：玻璃拟态卡片 + 小箭头 */
         .info-window {
-          padding: 10px;
-          min-width: 200px;
+          position: relative;
+          min-width: 260px;
+          max-width: 320px;
+          background: rgba(255, 255, 255, 0.92);
+          backdrop-filter: blur(8px);
+          border: 1px solid rgba(2, 6, 23, 0.06);
+          box-shadow: 0 10px 30px rgba(2, 6, 23, 0.15);
+          border-radius: 12px;
+          padding: 12px 14px;
+          color: #0f172a; /* slate-900 */
         }
 
-        .info-window h4 {
-          margin: 0 0 8px 0;
-          font-size: 14px;
-          font-weight: bold;
+        .info-window::after {
+          content: "";
+          position: absolute;
+          left: 50%;
+          bottom: -8px;
+          transform: translateX(-50%) rotate(45deg);
+          width: 14px;
+          height: 14px;
+          background: rgba(255, 255, 255, 0.92);
+          backdrop-filter: inherit;
+          border-right: 1px solid rgba(2, 6, 23, 0.06);
+          border-bottom: 1px solid rgba(2, 6, 23, 0.06);
+          box-shadow: 3px 3px 10px rgba(2, 6, 23, 0.12);
+        }
+
+        .info-header {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 6px;
+        }
+
+        .info-icon {
+          font-size: 16px;
+        }
+
+        .info-title {
+          margin: 0;
+          font-size: 15px;
+          font-weight: 700;
+          letter-spacing: 0.2px;
+        }
+
+        .info-stats {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+          margin: 6px 0 8px;
+        }
+
+        .chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          border-radius: 999px;
+          padding: 2px 8px;
+          font-size: 12px;
+          border: 1px solid rgba(2, 6, 23, 0.08);
+          background: linear-gradient(180deg, rgba(255,255,255,0.9), rgba(248,250,252,0.9));
+          color: #334155; /* slate-600 */
+        }
+
+        .chip-primary {
+          background: linear-gradient(180deg, rgba(219,234,254,0.95), rgba(191,219,254,0.95));
+          border-color: rgba(37, 99, 235, 0.25);
+          color: #1d4ed8; /* blue-700 */
+          font-weight: 600;
         }
 
         .artifact-list {
-          margin-top: 8px;
+          margin-top: 4px;
+          max-height: 150px;
+          overflow: auto;
+          padding-right: 2px;
         }
 
         .artifact-item {
-          padding: 2px 0;
-          font-size: 12px;
-          border-bottom: 1px solid #eee;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 0;
+          font-size: 13px;
+          border-bottom: 1px dashed rgba(2, 6, 23, 0.08);
+          color: #334155;
+        }
+
+        .artifact-item::before {
+          content: "•";
+          color: #64748b; /* slate-500 */
         }
 
         .more-items {
-          padding: 2px 0;
+          padding: 6px 0 2px;
           font-size: 12px;
-          color: #666;
+          color: #64748b;
           font-style: italic;
         }
-
-        .no-artifacts {
-          color: #666;
-          font-style: italic;
-          margin: 8px 0;
-        }
-      `}</style>
+                `}
+            </style>
         </div>
     );
 };
