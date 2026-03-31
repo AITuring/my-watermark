@@ -47,6 +47,10 @@ import JSZip from "jszip";
 import "./puzzle.css";
 import ImagePreview from "./ImagePreview";
 import ThreeLanding from "@/components/ThreeLanding";
+import React from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 
 interface AspectRatio {
@@ -490,6 +494,14 @@ const Puzzle = () => {
                                     resolve(null);
                                 } else {
                                     img.onload = () => resolve(null);
+                                    img.onerror = () => {
+                                        console.error("Image failed to load in cloned doc:", img.src);
+                                        resolve(null);
+                                    };
+                                    // Add timeout to prevent infinite hanging
+                                    setTimeout(() => {
+                                        resolve(null);
+                                    }, 3000);
                                 }
                             })
                         )
@@ -579,6 +591,7 @@ const Puzzle = () => {
                 toast.success(`已打包导出 ${files.length} 张`);
             }
         } catch (error) {
+            console.error("Download failed:", error);
             setSpinning(false);
             toast.error("导出失败，请重试", { position: "top-center" });
         }
@@ -1153,3 +1166,5 @@ const Puzzle = () => {
 };
 
 export default Puzzle;
+
+
