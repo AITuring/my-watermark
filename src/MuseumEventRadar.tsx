@@ -3,7 +3,10 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { CalendarDays, ExternalLink, RefreshCw, Sparkles } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArrowRight, CalendarDays, Clock3, ExternalLink, Heart, Info, MapPin, RefreshCw, Sparkles } from "lucide-react";
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip";
 
 interface MuseumEvent {
   id: string;
@@ -24,6 +27,7 @@ interface MuseumEvent {
   source_url: string;
   updated_at: string;
   raw_excerpt: string;
+  rating?: number;
 }
 
 interface OverviewCity {
@@ -49,6 +53,23 @@ interface OverviewResponse {
   events_total?: number;
   events_returned?: number;
 }
+
+interface MapCoord {
+  lng: number;
+  lat: number;
+}
+
+interface RouteStep {
+  type: "event" | "break" | "travel";
+  id: string;
+  time: string;
+  endTime: string;
+  title: string;
+  subtitle: string;
+  address: string;
+}
+
+type TravelMode = "driving" | "walking" | "transfer";
 
 const DEFAULT_BACKEND_URL = "http://localhost:8000";
 
@@ -131,11 +152,215 @@ function buildOverviewFromEvents(items: MuseumEvent[], source: string): Overview
   };
 }
 
+function computeCityCAI(events: MuseumEvent[]) {
+  const today = new Date();
+  const in7 = new Date(today.getTime() + 7 * 24 * 3600 * 1000);
+  const cityMap = new Map<
+    string,
+    { city: string; ongoing: number; endingSoon: number; ratingSum: number; ratedCount: number; eventCount: number }
+  >();
+  for (const e of events) {
+    if (!e.city || e.city === "未知城市") continue;
+    const start = new Date(e.start_date);
+    const end = new Date(e.end_date);
+    const permanent = e.start_date === e.end_date;
+    const ongoing = permanent || (start <= today && end >= today);
+    const endingSoon = !permanent && end >= today && end <= in7;
+    const key = e.city || "未知城市";
+    const entry =
+      cityMap.get(key) ||
+      { city: key, ongoing: 0, endingSoon: 0, ratingSum: 0, ratedCount: 0, eventCount: 0 };
+    entry.eventCount += 1;
+    if (ongoing) entry.ongoing += 1;
+    if (endingSoon) entry.endingSoon += 1;
+    if (typeof e.rating === "number") {
+      entry.ratingSum += e.rating;
+      entry.ratedCount += 1;
+    }
+    cityMap.set(key, entry);
+  }
+  const ranking = Array.from(cityMap.values())
+    .map((r) => {
+      const rAvg = r.ratedCount ? r.ratingSum / r.ratedCount : 0;
+      const cai = r.ongoing * 0.6 + r.endingSoon * 1.5 + rAvg * 2.0;
+      return { city: r.city, cai, ongoing: r.ongoing, endingSoon: r.endingSoon, rAvg, eventCount: r.eventCount };
+    })
+    .sort((a, b) => b.cai - a.cai);
+  return ranking;
+}
+
+function getProgressState(start_date: string, end_date: string) {
+  const now = new Date().getTime();
+  const start = new Date(start_date).getTime();
+  const end = new Date(end_date).getTime();
+  const permanent = start_date === end_date;
+  if (Number.isNaN(start) || Number.isNaN(end)) return { progress: 0, state: "unknown", ended: false };
+  if (permanent) return { progress: 0.5, state: "permanent", ended: false };
+  const duration = Math.max(1, end - start);
+  const ratio = (now - start) / duration;
+  if (ratio < 0) return { progress: 0, state: "pre", ended: false };
+  if (ratio >= 1) return { progress: 1, state: "ended", ended: true };
+  if (ratio > 0.8) return { progress: Math.min(1, ratio), state: "lastcall", ended: false };
+  return { progress: Math.min(1, ratio), state: "hot", ended: false };
+}
+
+function computeOpenStatus(open_hours: string) {
+  const text = (open_hours || "").replace(/\s+/g, "");
+  const now = new Date();
+  const weekday = now.getDay();
+  if (/周一(闭馆|休馆)/.test(text) && weekday === 1) return { label: "○ 闭馆中", color: "text-slate-600" };
+  const times: Array<{ h: number; m: number }> = [];
+  const re = /(?:(\d{1,2})(?::|：)?(\d{2})?)(?:\s*(?:-|至|到)\s*(\d{1,2})(?::|：)?(\d{2})?)?/g;
+  let m;
+  while ((m = re.exec(open_hours))) {
+    const h1 = Number(m[1]);
+    const n1 = Number(m[2] || "0");
+    const h2 = m[3] ? Number(m[3]) : NaN;
+    const n2 = m[4] ? Number(m[4]) : NaN;
+    if (Number.isFinite(h1)) times.push({ h: h1, m: n1 });
+    if (Number.isFinite(h2)) times.push({ h: h2, m: n2 || 0 });
+  }
+  let startMin = 9 * 60;
+  let endMin = 17 * 60;
+  if (times.length >= 2) {
+    startMin = times[0].h * 60 + times[0].m;
+    endMin = times[times.length - 1].h * 60 + times[times.length - 1].m;
+  } else if (times.length === 1) {
+    endMin = times[0].h * 60 + times[0].m;
+  } else if (/延长至?(\d{1,2})(?::|：)?(\d{2})?/.test(open_hours)) {
+    const mm = /延长至?(\d{1,2})(?::|：)?(\d{2})?/.exec(open_hours)!;
+    endMin = Number(mm[1]) * 60 + Number(mm[2] || "0");
+  }
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  if (nowMin < startMin || nowMin >= endMin) return { label: "○ 闭馆中", color: "text-slate-600" };
+  if (endMin - nowMin <= 60) return { label: "⏰ 即将闭馆", color: "text-orange-600" };
+  return { label: "● 开放中", color: "text-emerald-600" };
+}
+
+function formatDateLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return `${date.getMonth() + 1}.${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function getRelativeDayLabel(value: string) {
+  const target = new Date(value);
+  const today = new Date();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const startOfTarget = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+  const delta = Math.round((startOfTarget - startOfToday) / (24 * 3600 * 1000));
+  if (delta === 0) return "今天";
+  if (delta === 1) return "明天";
+  if (delta > 1 && delta <= 7) return `${delta} 天后`;
+  if (delta === -1) return "昨天";
+  if (delta < -1) return `${Math.abs(delta)} 天前`;
+  return formatDateLabel(value);
+}
+
+function getEndUrgencyLabel(endDate: string) {
+  const target = new Date(endDate);
+  if (Number.isNaN(target.getTime())) return null;
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTarget = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+  const days = Math.round((startOfTarget - startOfToday) / (24 * 3600 * 1000));
+  if (days < 0) return null;
+  if (days === 0) return { label: "今天结束", tone: "bg-red-100 text-red-700", level: "urgent" as const };
+  if (days === 1) return { label: "明天结束", tone: "bg-red-100 text-red-700", level: "urgent" as const };
+  if (days <= 3) return { label: `${days} 天后结束`, tone: "bg-orange-100 text-orange-700", level: "soon" as const };
+  if (days <= 7) return { label: "本周内结束", tone: "bg-amber-100 text-amber-700", level: "soon" as const };
+  return null;
+}
+
+function buildCityBrief(cityName: string, events: MuseumEvent[], caiScore?: number) {
+  const now = new Date();
+  const in7 = new Date(now.getTime() + 7 * 24 * 3600 * 1000);
+  const cityEvents = events.filter((event) => normalizeCityName(event.city) === normalizeCityName(cityName));
+  const openingSoon = cityEvents.filter((event) => {
+    const start = new Date(event.start_date);
+    return start >= now && start <= in7;
+  }).length;
+  const endingSoon = cityEvents.filter((event) => {
+    if (event.start_date === event.end_date) return false;
+    const end = new Date(event.end_date);
+    return end >= now && end <= in7;
+  }).length;
+  const active = cityEvents.filter((event) => {
+    const start = new Date(event.start_date);
+    const end = new Date(event.end_date);
+    return event.start_date === event.end_date || (start <= now && end >= now);
+  }).length;
+  const featured = cityEvents
+    .slice()
+    .sort((a, b) => (b.highlights?.length || 0) - (a.highlights?.length || 0))[0];
+  const sentence = `${cityName}：本周 ${openingSoon} 个新展，${endingSoon} 个闭幕，当前 ${active} 场进行中${typeof caiScore === "number" ? `，CAI ${caiScore.toFixed(1)}` : ""}。`;
+  return { openingSoon, endingSoon, active, featured, sentence };
+}
+
+function buildRoutePlan(events: MuseumEvent[]) {
+  let cursor = 9 * 60 + 30;
+  return events.flatMap((event, index) => {
+    const closingMinuteMatch = /(\d{1,2})(?::|：)?(\d{2})?\s*(?:$|[^0-9]*$)/.exec(event.open_hours || "");
+    const closingMinute = closingMinuteMatch
+      ? Number(closingMinuteMatch[1]) * 60 + Number(closingMinuteMatch[2] || "0")
+      : 17 * 60;
+    const startMinute = Math.min(cursor, Math.max(9 * 60 + 30, closingMinute - 120));
+    const endMinute = Math.min(closingMinute, startMinute + 90);
+    const visitItem = {
+      type: "event" as const,
+      id: event.id,
+      time: `${String(Math.floor(startMinute / 60)).padStart(2, "0")}:${String(startMinute % 60).padStart(2, "0")}`,
+      endTime: `${String(Math.floor(endMinute / 60)).padStart(2, "0")}:${String(endMinute % 60).padStart(2, "0")}`,
+      title: event.title,
+      subtitle: event.museum,
+      address: event.address,
+    };
+    cursor = endMinute + 35;
+    const lunchNeeded = index < events.length - 1 && cursor <= 13 * 60;
+    if (!lunchNeeded) return [visitItem];
+    const lunchStart = cursor;
+    cursor += 75;
+    return [
+      visitItem,
+      {
+        type: "break" as const,
+        id: `break-${event.id}`,
+        time: `${String(Math.floor(lunchStart / 60)).padStart(2, "0")}:${String(lunchStart % 60).padStart(2, "0")}`,
+        endTime: `${String(Math.floor(cursor / 60)).padStart(2, "0")}:${String(cursor % 60).padStart(2, "0")}`,
+        title: "简餐补给",
+        subtitle: "附近高分咖啡馆 / 餐厅",
+        address: event.address,
+      },
+    ];
+  });
+}
+
+function minutesToClock(totalMinutes: number) {
+  const safe = Math.max(0, Math.round(totalMinutes));
+  return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
+}
+
+function getFallbackAccent(event: MuseumEvent | null) {
+  if (!event) return "rgb(41, 72, 128)";
+  const progress = getProgressState(event.start_date, event.end_date);
+  if (progress.state === "lastcall") return "rgb(185, 28, 28)";
+  if (progress.state === "hot") return "rgb(29, 78, 216)";
+  if (progress.state === "pre") return "rgb(71, 85, 105)";
+  return "rgb(41, 72, 128)";
+}
+
 const MuseumEventRadar: React.FC = () => {
   const backendUrl = getBackendUrl();
   const [city, setCity] = useState("北京");
+  const [cityInput, setCityInput] = useState("北京");
   const [startDate, setStartDate] = useState(() => toISODate(new Date()));
+  const [startDateInput, setStartDateInput] = useState(() => toISODate(new Date()));
   const [endDate, setEndDate] = useState(() => {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + 7);
+    return toISODate(dt);
+  });
+  const [endDateInput, setEndDateInput] = useState(() => {
     const dt = new Date();
     dt.setDate(dt.getDate() + 7);
     return toISODate(dt);
@@ -144,9 +369,40 @@ const MuseumEventRadar: React.FC = () => {
   const [error, setError] = useState("");
   const [dataSource, setDataSource] = useState("json");
   const [data, setData] = useState<OverviewResponse | null>(null);
+  const cityMapContainerRef = useRef<HTMLDivElement | null>(null);
+  const cityMapRef = useRef<any>(null);
+  const cityMarkerRef = useRef<any[]>([]);
+  const cityCoordCacheRef = useRef<Map<string, MapCoord>>(new Map());
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
   const markerRef = useRef<any[]>([]);
+  const [selectedEventId, setSelectedEventId] = useState<string>("");
+  const [detailAccent, setDetailAccent] = useState("rgb(41, 72, 128)");
+  const [currentCoords, setCurrentCoords] = useState<MapCoord | null>(null);
+  const [planningRoute, setPlanningRoute] = useState(false);
+  const [travelMode, setTravelMode] = useState<TravelMode>("driving");
+  const [routeSteps, setRouteSteps] = useState<RouteStep[]>([]);
+  const [showMapDialog, setShowMapDialog] = useState(false);
+  const [listFilter, setListFilter] = useState<"all" | "latest" | "hot" | "ending" | "upcoming" | "ended" | "permanent">("all");
+  const [highlightPage, setHighlightPage] = useState(0);
+  const [showSourceSummary, setShowSourceSummary] = useState(false);
+  const [favorites, setFavorites] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem("museum_favorites");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [itinerary, setItinerary] = useState<MuseumEvent[]>(() => {
+    try {
+      const raw = localStorage.getItem("museum_itinerary");
+      const ids: string[] = raw ? JSON.parse(raw) : [];
+      return [];
+    } catch {
+      return [];
+    }
+  });
 
   const fetchOverview = useCallback(
     async (options?: { forceRefresh?: boolean }) => {
@@ -221,6 +477,12 @@ const MuseumEventRadar: React.FC = () => {
     return () => clearInterval(timer);
   }, [fetchOverview]);
 
+  const applyFilters = useCallback(() => {
+    setCity((cityInput || "").trim());
+    setStartDate(startDateInput);
+    setEndDate(endDateInput);
+  }, [cityInput, endDateInput, startDateInput]);
+
   const cityOptions = useMemo(() => {
     return (data?.cities || []).map((item) => item.city).filter((item) => item && item !== "未知城市");
   }, [data]);
@@ -232,13 +494,106 @@ const MuseumEventRadar: React.FC = () => {
         securityJsCode: "3ba01835420271d5405dccba5e089b46",
       };
       const script = document.createElement("script");
-      script.src = "https://webapi.amap.com/maps?v=1.4.15&key=7a9513e700e06c00890363af1bd2d926&plugin=AMap.Geocoder";
+      script.src = "https://webapi.amap.com/maps?v=1.4.15&key=7a9513e700e06c00890363af1bd2d926&plugin=AMap.Geocoder,AMap.Driving,AMap.Walking,AMap.Transfer";
       script.async = true;
       script.onload = () => resolve((window as any).AMap);
       script.onerror = () => reject(new Error("地图脚本加载失败"));
       document.head.appendChild(script);
     });
   }, []);
+
+  const stabilizeMapRender = useCallback((mapInstance: any) => {
+    if (!mapInstance) return;
+    const run = () => {
+      try {
+        mapInstance.resize();
+      } catch {
+        void 0;
+      }
+    };
+    requestAnimationFrame(run);
+    window.setTimeout(run, 120);
+    window.setTimeout(run, 320);
+  }, []);
+
+  const geocodeLocation = useCallback(
+    async (keyword: string, cityKeyword?: string) => {
+      if (!keyword) return null;
+      const cacheKey = `${cityKeyword || ""}|${keyword}`;
+      const cached = cityCoordCacheRef.current.get(cacheKey);
+      if (cached) return cached;
+      const AMap = await loadAMap();
+      const geocoder = new AMap.Geocoder({ city: cityKeyword || undefined });
+      const location = await new Promise<MapCoord | null>((resolve) => {
+        geocoder.getLocation(keyword, (status: string, result: any) => {
+          if (status === "complete" && result?.geocodes?.[0]?.location) {
+            resolve({
+              lng: result.geocodes[0].location.lng,
+              lat: result.geocodes[0].location.lat,
+            });
+            return;
+          }
+          resolve(null);
+        });
+      });
+      if (location) {
+        cityCoordCacheRef.current.set(cacheKey, location);
+      }
+      return location;
+    },
+    [loadAMap]
+  );
+
+  const estimateTravelMinutes = useCallback(
+    async (from: MapCoord, to: MapCoord, mode: TravelMode) => {
+      const AMap = await loadAMap();
+      const straightDistance = Math.hypot(from.lng - to.lng, from.lat - to.lat) * 111;
+      const fallbackMinutes =
+        mode === "walking"
+          ? Math.max(15, Math.round((straightDistance / 5) * 60))
+          : mode === "transfer"
+          ? Math.max(18, Math.round((straightDistance / 20) * 60))
+          : Math.max(10, Math.round((straightDistance / 28) * 60));
+      if (mode === "walking" && AMap?.Walking) {
+        const walking = new AMap.Walking({});
+        return await new Promise<number>((resolve) => {
+          walking.search([from.lng, from.lat], [to.lng, to.lat], (status: string, result: any) => {
+            if (status === "complete" && result?.routes?.[0]?.time) {
+              resolve(Math.max(8, Math.round(result.routes[0].time / 60)));
+              return;
+            }
+            resolve(fallbackMinutes);
+          });
+        });
+      }
+      if (mode === "transfer" && AMap?.Transfer) {
+        const transfer = new AMap.Transfer({});
+        return await new Promise<number>((resolve) => {
+          transfer.search([from.lng, from.lat], [to.lng, to.lat], (status: string, result: any) => {
+            if (status === "complete" && result?.plans?.[0]?.time) {
+              resolve(Math.max(10, Math.round(result.plans[0].time / 60)));
+              return;
+            }
+            resolve(fallbackMinutes);
+          });
+        });
+      }
+      if (AMap?.Driving) {
+        const driving = new AMap.Driving({});
+        return await new Promise<number>((resolve) => {
+          driving.search([from.lng, from.lat], [to.lng, to.lat], (status: string, result: any) => {
+            if (status === "complete" && result?.routes?.[0]?.time) {
+              resolve(Math.max(8, Math.round(result.routes[0].time / 60)));
+              return;
+            }
+            resolve(fallbackMinutes);
+          });
+        });
+      }
+      return fallbackMinutes;
+    },
+    [loadAMap]
+  );
 
   const detectCityByLocation = useCallback(async () => {
     if (!navigator.geolocation) return "北京";
@@ -254,6 +609,7 @@ const MuseumEventRadar: React.FC = () => {
         { enableHighAccuracy: false, timeout: 6000, maximumAge: 300000 }
       );
     });
+    setCurrentCoords({ lng: coords.longitude, lat: coords.latitude });
     const AMap = await loadAMap();
     const geocoder = new AMap.Geocoder({});
     const cityName = await new Promise<string>((resolve) => {
@@ -281,10 +637,12 @@ const MuseumEventRadar: React.FC = () => {
         const detected = await detectCityByLocation();
         if (!cancelled && detected) {
           setCity(detected);
+          setCityInput(detected);
         }
       } catch {
         if (!cancelled) {
           setCity("北京");
+          setCityInput("北京");
         }
       }
     })();
@@ -335,16 +693,6 @@ const MuseumEventRadar: React.FC = () => {
   const ganttItems = useMemo(() => {
     if (!timelineRange) return [];
     const totalMs = Math.max(24 * 3600 * 1000, timelineRange.max.getTime() - timelineRange.min.getTime());
-    const palette = [
-      "bg-indigo-500/85",
-      "bg-emerald-500/85",
-      "bg-sky-500/85",
-      "bg-violet-500/85",
-      "bg-amber-500/85",
-      "bg-rose-500/85",
-      "bg-cyan-500/85",
-      "bg-fuchsia-500/85",
-    ];
     return cityEvents
       .slice()
       .sort((a, b) => {
@@ -364,6 +712,7 @@ const MuseumEventRadar: React.FC = () => {
         const end = new Date(event.end_date).getTime();
         const left = Math.max(0, ((start - timelineRange.min.getTime()) / totalMs) * 100);
         const permanent = event.start_date === event.end_date;
+        const phase = getProgressState(event.start_date, event.end_date);
         const width = permanent
           ? Math.max(100 - left, 10)
           : Math.max(2.4, ((Math.max(end, start) - start) / totalMs) * 100);
@@ -372,7 +721,14 @@ const MuseumEventRadar: React.FC = () => {
           left,
           width,
           permanent,
-          colorClass: palette[index % palette.length],
+          colorClass:
+            phase.state === "pre"
+              ? "bg-[repeating-linear-gradient(90deg,#c7cddc_0_8px,transparent_8px_16px)]"
+              : phase.state === "lastcall"
+              ? "bg-red-600"
+              : phase.state === "hot"
+              ? "bg-blue-700"
+              : "bg-slate-400",
           label: `${event.museum}｜${event.title}`,
         };
       });
@@ -403,7 +759,6 @@ const MuseumEventRadar: React.FC = () => {
 
   const updateMap = useCallback(async () => {
     if (!mapContainerRef.current) return;
-    if (!cityMuseums.length) return;
     try {
       const AMap = await loadAMap();
       if (!mapRef.current) {
@@ -412,25 +767,25 @@ const MuseumEventRadar: React.FC = () => {
           center: [116.397428, 39.90923],
           mapStyle: "amap://styles/whitesmoke",
         });
+        mapRef.current.on?.("complete", () => {
+          stabilizeMapRender(mapRef.current);
+        });
       }
       markerRef.current.forEach((m) => m.setMap(null));
       markerRef.current = [];
 
-      const geocoder = new AMap.Geocoder({ city: city || undefined });
-      const geocodeOne = (address: string) =>
-        new Promise<any>((resolve) => {
-          geocoder.getLocation(address, (status: string, result: any) => {
-            if (status === "complete" && result && result.geocodes && result.geocodes[0]) {
-              resolve(result.geocodes[0].location);
-            } else {
-              resolve(null);
-            }
-          });
-        });
+      if (!cityMuseums.length) {
+        const cityCoord = await geocodeLocation(city || "北京", city || "北京");
+        if (cityCoord) {
+          mapRef.current.setZoomAndCenter(10, [cityCoord.lng, cityCoord.lat]);
+        }
+        stabilizeMapRender(mapRef.current);
+        return;
+      }
 
       const points: any[] = [];
       for (const museum of cityMuseums.slice(0, 80)) {
-        const location = await geocodeOne(museum.address || `${museum.city}${museum.museum}`);
+        const location = await geocodeLocation(museum.address || `${museum.city}${museum.museum}`, city);
         if (!location) continue;
         const marker = new AMap.Marker({
           position: [location.lng, location.lat],
@@ -443,53 +798,556 @@ const MuseumEventRadar: React.FC = () => {
       if (points.length) {
         mapRef.current.setFitView(markerRef.current);
       }
+      stabilizeMapRender(mapRef.current);
     } catch (e) {
       setError(e instanceof Error ? e.message : "地图加载失败");
     }
-  }, [city, cityMuseums, loadAMap]);
+  }, [city, cityMuseums, geocodeLocation, loadAMap, stabilizeMapRender]);
 
   useEffect(() => {
     updateMap();
   }, [updateMap]);
 
+  const cityRanking = useMemo(() => {
+    const all = data?.events || [];
+    return computeCityCAI(all).filter((c) => c.city && c.city !== "未知城市").slice(0, 15);
+  }, [data]);
+
+  useEffect(() => {
+    const paintCityPulseMap = async () => {
+      if (!cityMapContainerRef.current || !cityRanking.length) return;
+      try {
+        const AMap = await loadAMap();
+        if (!cityMapRef.current) {
+          cityMapRef.current = new AMap.Map(cityMapContainerRef.current, {
+            zoom: 4.5,
+            center: [104.195397, 35.86166],
+            dragEnable: true,
+            zoomEnable: true,
+            mapStyle: "amap://styles/whitesmoke",
+            viewMode: "2D",
+          });
+          cityMapRef.current.on?.("complete", () => {
+            stabilizeMapRender(cityMapRef.current);
+          });
+        }
+        cityMarkerRef.current.forEach((marker) => marker.setMap(null));
+        cityMarkerRef.current = [];
+        for (const item of cityRanking.slice(0, 12)) {
+          const location = await geocodeLocation(item.city, item.city);
+          if (!location) continue;
+          const active = normalizeCityName(item.city) === normalizeCityName(city);
+          const pulseSize = Math.max(30, Math.min(70, Math.round(24 + item.cai * 1.15)));
+          const marker = new AMap.Marker({
+            position: [location.lng, location.lat],
+            offset: new AMap.Pixel(-pulseSize / 2, -pulseSize / 2),
+            content: `
+              <button style="width:${pulseSize}px;height:${pulseSize}px;border:none;background:transparent;cursor:pointer;position:relative;">
+                <span style="position:absolute;inset:0;border-radius:999px;background:${active ? "rgba(15,23,42,0.88)" : "rgba(29,78,216,0.16)"};animation:pulse-city 2.4s ease-out infinite;"></span>
+                <span style="position:absolute;inset:${active ? "8px" : "10px"};border-radius:999px;background:${active ? "#f8fafc" : "rgba(29,78,216,0.9)"};display:flex;align-items:center;justify-content:center;color:${active ? "#0f172a" : "white"};font-size:10px;font-weight:700;">${item.city.slice(0, 2)}</span>
+              </button>
+            `,
+            extData: { city: item.city },
+          });
+          marker.on("click", () => {
+            setCity(item.city);
+            setCityInput(item.city);
+          });
+          marker.setMap(cityMapRef.current);
+          cityMarkerRef.current.push(marker);
+        }
+        stabilizeMapRender(cityMapRef.current);
+      } catch {
+        void 0;
+      }
+    };
+    paintCityPulseMap();
+  }, [city, cityRanking, geocodeLocation, loadAMap, stabilizeMapRender]);
+
+  useEffect(() => {
+    const cityContainer = cityMapContainerRef.current;
+    const museumContainer = mapContainerRef.current;
+    if (!cityContainer && !museumContainer) return;
+    const resizeCity = () => cityMapRef.current?.resize?.();
+    const resizeMuseum = () => mapRef.current?.resize?.();
+    const ro = new ResizeObserver(() => {
+      requestAnimationFrame(() => {
+        resizeCity();
+        resizeMuseum();
+      });
+    });
+    if (cityContainer) ro.observe(cityContainer);
+    if (museumContainer) ro.observe(museumContainer);
+    const onWindowResize = () => {
+      resizeCity();
+      resizeMuseum();
+    };
+    window.addEventListener("resize", onWindowResize);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", onWindowResize);
+    };
+  }, [cityRanking.length, cityMuseums.length]);
+
+  const activeCityInsight = useMemo(() => {
+    const rank = cityRanking.find((item) => normalizeCityName(item.city) === normalizeCityName(city));
+    return buildCityBrief(city || "北京", data?.events || [], rank?.cai);
+  }, [city, cityRanking, data]);
+
+  const endingSoonCityEvents = useMemo(() => {
+    const now = new Date();
+    const in14 = new Date(now.getTime() + 14 * 24 * 3600 * 1000);
+    return cityEvents
+      .filter((event) => {
+        if (event.start_date === event.end_date) return false;
+        const end = new Date(event.end_date);
+        return end >= now && end <= in14;
+      })
+      .sort((a, b) => (a.end_date > b.end_date ? 1 : -1))
+      .slice(0, 8);
+  }, [cityEvents]);
+
+  const hotCityEvents = useMemo(() => {
+    const now = new Date();
+    return cityEvents
+      .slice()
+      .sort((a, b) => {
+        const aStart = new Date(a.start_date);
+        const aEnd = new Date(a.end_date);
+        const bStart = new Date(b.start_date);
+        const bEnd = new Date(b.end_date);
+        const aOngoing = a.start_date === a.end_date || (aStart <= now && aEnd >= now) ? 1 : 0;
+        const bOngoing = b.start_date === b.end_date || (bStart <= now && bEnd >= now) ? 1 : 0;
+        const aScore = (a.rating || 0) * 4 + (a.highlights?.length || 0) + aOngoing * 5;
+        const bScore = (b.rating || 0) * 4 + (b.highlights?.length || 0) + bOngoing * 5;
+        if (aScore !== bScore) return bScore - aScore;
+        return a.end_date > b.end_date ? 1 : -1;
+      })
+      .slice(0, 14);
+  }, [cityEvents]);
+
+  const filteredListEvents = useMemo(() => {
+    const temporaryEvents = cityEvents.filter((event) => event.start_date !== event.end_date);
+    const permanentEvents = cityEvents.filter((event) => event.start_date === event.end_date);
+    const sortedByDate = temporaryEvents.slice().sort((a, b) => (a.end_date > b.end_date ? 1 : -1));
+    if (listFilter === "latest") {
+      return cityEvents.slice().sort((a, b) => {
+        const aTs = Date.parse(a.updated_at || "") || Date.parse(a.end_date || "") || Date.parse(a.start_date || "") || 0;
+        const bTs = Date.parse(b.updated_at || "") || Date.parse(b.end_date || "") || Date.parse(b.start_date || "") || 0;
+        return bTs - aTs;
+      });
+    }
+    if (listFilter === "hot") {
+      return hotCityEvents.filter((event) => event.start_date !== event.end_date);
+    }
+    if (listFilter === "ending") {
+      return sortedByDate.filter((event) => getProgressState(event.start_date, event.end_date).state === "lastcall");
+    }
+    if (listFilter === "upcoming") {
+      return sortedByDate.filter((event) => getProgressState(event.start_date, event.end_date).state === "pre");
+    }
+    if (listFilter === "ended") {
+      return sortedByDate.filter((event) => getProgressState(event.start_date, event.end_date).ended);
+    }
+    if (listFilter === "permanent") {
+      return permanentEvents;
+    }
+    return sortedByDate;
+  }, [cityEvents, hotCityEvents, listFilter]);
+
+  const ganttWindow = useMemo(() => {
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    start.setDate(start.getDate() - 30);
+    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    end.setDate(end.getDate() + 30);
+    return {
+      startMs: start.getTime(),
+      endMs: end.getTime(),
+      totalMs: Math.max(1, end.getTime() - start.getTime()),
+      todayMs: today.getTime(),
+    };
+  }, []);
+
+  const selectedEvent = useMemo(() => {
+    return filteredListEvents.find((event) => event.id === selectedEventId) || filteredListEvents[0] || null;
+  }, [filteredListEvents, selectedEventId]);
+
+  useEffect(() => {
+    if (!filteredListEvents.length) {
+      setSelectedEventId("");
+      return;
+    }
+    const exists = filteredListEvents.some((event) => event.id === selectedEventId);
+    if (!exists) {
+      setSelectedEventId(filteredListEvents[0].id);
+    }
+  }, [filteredListEvents, selectedEventId]);
+
+  const favoriteEvents = useMemo(() => {
+    const set = new Set(favorites);
+    return (data?.events || []).filter((e) => set.has(e.id));
+  }, [data, favorites]);
+
+  const getClosingMinute = useCallback((open_hours: string) => {
+    const text = open_hours || "";
+    const m = /(\d{1,2})(?::|：)?(\d{2})?\s*(?:$|[^0-9]*$)/.exec(text);
+    if (m) {
+      return Number(m[1]) * 60 + Number(m[2] || "0");
+    }
+    return 17 * 60;
+  }, []);
+
+  const favoriteTimelineGroups = useMemo(() => {
+    const scoped = favoriteEvents.filter((event) => normalizeCityName(event.city) === normalizeCityName(city));
+    return {
+      rescue: scoped.filter((event) => getProgressState(event.start_date, event.end_date).state === "lastcall"),
+      active: scoped.filter((event) => getProgressState(event.start_date, event.end_date).state === "hot"),
+      upcoming: scoped.filter((event) => getProgressState(event.start_date, event.end_date).state === "pre"),
+    };
+  }, [city, favoriteEvents]);
+
+  const planItinerary = useCallback(async () => {
+    const selected = favoriteEvents.filter((e) => normalizeCityName(e.city) === normalizeCityName(city));
+    if (selected.length < 3) return;
+    setPlanningRoute(true);
+    try {
+      const enriched = (
+        await Promise.all(
+          selected.map(async (event) => ({
+            event,
+            coord: await geocodeLocation(event.address || `${event.city}${event.museum}`, event.city),
+            closingMinute: getClosingMinute(event.open_hours),
+          }))
+        )
+      ).filter((item) => item.coord);
+      if (!enriched.length) return;
+      const ordered: typeof enriched = [];
+      let currentPoint = currentCoords || enriched[0].coord!;
+      let currentMinute = 9 * 60 + 30;
+      const remaining = [...enriched];
+      const steps: RouteStep[] = [];
+      while (remaining.length) {
+        const options = await Promise.all(
+          remaining.map(async (item) => ({
+            ...item,
+            driveMinutes: await estimateTravelMinutes(currentPoint, item.coord!, travelMode),
+          }))
+        );
+        const feasible = options
+          .filter((item) => currentMinute + item.driveMinutes + 90 <= item.closingMinute + 30)
+          .sort((a, b) => a.closingMinute - (currentMinute + a.driveMinutes + 90) - (b.closingMinute - (currentMinute + b.driveMinutes + 90)));
+        const next = (feasible[0] || options.sort((a, b) => a.closingMinute - b.closingMinute || a.driveMinutes - b.driveMinutes)[0])!;
+        if (steps.length) {
+          steps.push({
+            type: "travel",
+            id: `travel-${next.event.id}-${steps.length}`,
+            time: minutesToClock(currentMinute),
+            endTime: minutesToClock(currentMinute + next.driveMinutes),
+            title: `路程 ${next.driveMinutes} 分钟`,
+            subtitle: "高德驾车耗时估算",
+            address: next.event.address,
+          });
+        }
+        const arrivalMinute = currentMinute + next.driveMinutes;
+        const visitStart = Math.max(arrivalMinute, 9 * 60 + 30);
+        const visitEnd = Math.min(next.closingMinute, visitStart + 90);
+        steps.push({
+          type: "event",
+          id: next.event.id,
+          time: minutesToClock(visitStart),
+          endTime: minutesToClock(visitEnd),
+          title: next.event.title,
+          subtitle: next.event.museum,
+          address: next.event.address,
+        });
+        currentMinute = visitEnd;
+        currentPoint = next.coord!;
+        ordered.push(next);
+        const removeIndex = remaining.findIndex((item) => item.event.id === next.event.id);
+        remaining.splice(removeIndex, 1);
+        if (remaining.length && currentMinute <= 13 * 60) {
+          const breakStart = currentMinute + 10;
+          const breakEnd = breakStart + 60;
+          steps.push({
+            type: "break",
+            id: `break-${next.event.id}`,
+            time: minutesToClock(breakStart),
+            endTime: minutesToClock(breakEnd),
+            title: "简餐补给",
+            subtitle: "附近高分咖啡馆 / 餐厅",
+            address: next.event.address,
+          });
+          currentMinute = breakEnd;
+        }
+      }
+      const sorted = ordered.map((item) => item.event);
+      setItinerary(sorted);
+      setRouteSteps(steps.length ? steps : buildRoutePlan(sorted));
+      try {
+        localStorage.setItem("museum_itinerary", JSON.stringify(sorted.map((e) => e.id)));
+      } catch {}
+    } finally {
+      setPlanningRoute(false);
+    }
+  }, [city, currentCoords, estimateTravelMinutes, favoriteEvents, geocodeLocation, getClosingMinute, travelMode]);
+
+  useEffect(() => {
+    if (!cityEvents.length) {
+      setSelectedEventId("");
+      return;
+    }
+    if (!cityEvents.some((event) => event.id === selectedEventId)) {
+      setSelectedEventId(cityEvents[0].id);
+    }
+  }, [cityEvents, selectedEventId]);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("museum_itinerary");
+    if (!saved || !data?.events?.length) return;
+    try {
+      const ids = JSON.parse(saved) as string[];
+      const items = ids
+        .map((id) => data.events.find((event) => event.id === id))
+        .filter(Boolean) as MuseumEvent[];
+      if (items.length) {
+        setItinerary(items);
+        setRouteSteps(buildRoutePlan(items));
+      }
+    } catch {
+      void 0;
+    }
+  }, [data]);
+
+  useEffect(() => {
+    if (!itinerary.length) {
+      setRouteSteps([]);
+      return;
+    }
+    setRouteSteps(buildRoutePlan(itinerary));
+  }, [itinerary, travelMode]);
+
+  useEffect(() => {
+    setHighlightPage(0);
+    setShowSourceSummary(false);
+  }, [selectedEventId]);
+
+  useEffect(() => {
+    setDetailAccent(getFallbackAccent(selectedEvent));
+    if (!selectedEvent?.poster_url && !selectedEvent?.cover_url) return;
+    let cancelled = false;
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      if (!ctx || cancelled) return;
+      const width = 24;
+      const height = Math.max(24, Math.round((image.height / Math.max(1, image.width)) * 24));
+      canvas.width = width;
+      canvas.height = height;
+      ctx.drawImage(image, 0, 0, width, height);
+      const data = ctx.getImageData(0, 0, width, height).data;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let count = 0;
+      for (let i = 0; i < data.length; i += 16) {
+        r += data[i];
+        g += data[i + 1];
+        b += data[i + 2];
+        count += 1;
+      }
+      if (!cancelled && count) {
+        setDetailAccent(`rgb(${Math.round(r / count)}, ${Math.round(g / count)}, ${Math.round(b / count)})`);
+      }
+    };
+    image.onerror = () => {
+      if (!cancelled) {
+        setDetailAccent(getFallbackAccent(selectedEvent));
+      }
+    };
+    image.src = selectedEvent.poster_url || selectedEvent.cover_url;
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedEvent]);
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white p-4 md:p-8">
-      <div className="mx-auto max-w-6xl space-y-5">
-        <Card className="border-0 bg-white/85 p-5 shadow-sm backdrop-blur md:p-6">
-          <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">本地临展雷达</h1>
-            <p className="text-sm text-slate-600">默认定位当前城市，定位失败则展示北京；支持按时间窗口筛选。</p>
+    <div
+      className="min-h-screen p-4 md:p-8"
+      style={{
+        background:
+          "radial-gradient(circle at top left, rgba(37,99,235,0.12), transparent 26%), radial-gradient(circle at 85% 10%, rgba(180,83,9,0.12), transparent 24%), linear-gradient(180deg, #f8fafc 0%, #f7f4ee 100%)",
+      }}
+    >
+      <style>{`@keyframes pulse-city {0%{transform:scale(.92);opacity:.2}60%{transform:scale(1.18);opacity:.42}100%{transform:scale(1.26);opacity:0}}`}</style>
+      <Dialog open={showMapDialog} onOpenChange={setShowMapDialog}>
+        <DialogContent className="max-w-md rounded-[28px] border border-slate-200 bg-white p-6 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle>选择地图导航</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            {selectedEvent ? (
+              <>
+                <a
+                  href={`https://uri.amap.com/search?query=${encodeURIComponent(selectedEvent.address || `${selectedEvent.city}${selectedEvent.museum}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-900 hover:bg-slate-50"
+                >
+                  打开高德地图
+                </a>
+                <a
+                  href={`https://api.map.baidu.com/place/search?query=${encodeURIComponent(selectedEvent.address || selectedEvent.museum)}&region=${encodeURIComponent(selectedEvent.city)}&output=html`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-900 hover:bg-slate-50"
+                >
+                  打开百度地图
+                </a>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedEvent.address || `${selectedEvent.city}${selectedEvent.museum}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block rounded-2xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-900 hover:bg-slate-50"
+                >
+                  打开 Google Maps
+                </a>
+              </>
+            ) : null}
           </div>
-          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-12">
-            <Input
-              className="md:col-span-4"
-              placeholder="城市（如 北京）"
-              list="event-city-list"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-            />
-            <datalist id="event-city-list">
-              {cityOptions.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-            <Input
-              className="md:col-span-4"
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-            <Input
-              className="md:col-span-4"
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-            />
-          </div>
-          <div className="mt-4 grid grid-cols-1 gap-2 text-xs text-slate-500 md:grid-cols-3">
-            <div>当前城市：{city || "北京"}</div>
-            <div>最近同步：{data?.last_refresh || "暂无"}</div>
-            <div>数据来源：{dataSource}</div>
+        </DialogContent>
+      </Dialog>
+      <div className="mx-auto max-w-[1500px] space-y-6">
+        <Card className="overflow-hidden border border-slate-200/70 bg-white/90 shadow-[0_30px_80px_-50px_rgba(15,23,42,0.45)] backdrop-blur">
+          <div className="grid gap-0 xl:grid-cols-[minmax(560px,1.28fr)_minmax(420px,0.72fr)]">
+            <div className="border-b border-slate-200/80 p-5 lg:border-b-0 lg:border-r lg:p-7">
+              <div className="space-y-2">
+                <div className="text-[11px] uppercase tracking-[0.34em] text-slate-500">当前城市 / 临期提醒</div>
+                <h1 className="text-3xl font-semibold tracking-tight text-slate-900 md:text-4xl">{city || "北京"}</h1>
+                <p className="text-sm leading-6 text-slate-600">
+                  先看哪些展快结束，再看热门展期，最后点开详情决定什么时候去最合适。
+                </p>
+              </div>
+              <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-12">
+                <Input
+                  className="border-slate-300 bg-white md:col-span-4"
+                  placeholder="城市（如 北京）"
+                  list="event-city-list"
+                  value={cityInput}
+                  onChange={(e) => setCityInput(e.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      applyFilters();
+                    }
+                  }}
+                />
+                <datalist id="event-city-list">
+                  {cityOptions.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+                <Input
+                  className="border-slate-300 bg-white md:col-span-4"
+                  type="date"
+                  value={startDateInput}
+                  onChange={(e) => setStartDateInput(e.target.value)}
+                />
+                <Input
+                  className="border-slate-300 bg-white md:col-span-4"
+                  type="date"
+                  value={endDateInput}
+                  onChange={(e) => setEndDateInput(e.target.value)}
+                />
+              </div>
+              <div className="mt-3 flex justify-end">
+                <button
+                  type="button"
+                  onClick={applyFilters}
+                  className="rounded-full bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
+                >
+                  应用筛选
+                </button>
+              </div>
+              <div className="mt-5 rounded-2xl border border-red-100 bg-red-50/60 p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="text-sm font-semibold text-red-700">本城市即将结束（14天内）</div>
+                  <div className="text-xs text-red-500">{endingSoonCityEvents.length} 场</div>
+                </div>
+                {endingSoonCityEvents.length ? (
+                  <div className="space-y-2">
+                    {endingSoonCityEvents.map((event) => (
+                      <button
+                        type="button"
+                        key={`ending-${event.id}`}
+                        onClick={() => setSelectedEventId(event.id)}
+                        className="flex w-full items-center justify-between rounded-xl bg-white px-3 py-2 text-left text-sm transition hover:bg-red-100/60"
+                      >
+                        <span className="mr-3 truncate text-slate-800">{event.title}</span>
+                        <span className="shrink-0 text-xs font-medium text-red-600">{formatDateLabel(event.end_date)} 截止</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-sm text-slate-600">近 14 天暂无即将结束展览。</div>
+                )}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-500">
+                <span>进行中：{activeCityInsight.active}</span>
+                <span>数据源：{dataSource}</span>
+                <span>最近同步：{data?.last_refresh || "暂无"}</span>
+              </div>
+            </div>
+            <div className="p-5 lg:p-7">
+              <div className="mb-3 flex items-center gap-2 text-sm font-medium text-slate-800">
+                <span>城市节点脉冲地图</span>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Info className="h-4 w-4 cursor-help text-slate-500" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <div className="max-w-[280px] leading-relaxed">
+                        CAI = 0.6×进行中 + 1.5×7日内闭馆 + 2.0×平均评分。闭馆权重最高，优先提醒“再不去就错过”的城市。
+                      </div>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
+              <div className="overflow-hidden rounded-[28px] border border-slate-200 bg-[linear-gradient(180deg,#fafaf9,#f1f5f9)]">
+                <div ref={cityMapContainerRef} className="h-[360px] w-full" />
+                <div className="border-t border-slate-200 bg-white/80 p-3">
+                  <div className="flex gap-2 overflow-x-auto">
+                    {cityRanking.map((c, idx) => {
+                      const active = normalizeCityName(c.city) === normalizeCityName(city);
+                      return (
+                        <button
+                          type="button"
+                          key={c.city}
+                          onClick={() => {
+                            setCity(c.city);
+                            setCityInput(c.city);
+                          }}
+                          className={`min-w-[170px] rounded-2xl border px-3 py-2 text-left transition ${
+                            active ? "border-slate-950 bg-slate-950 text-white" : "border-slate-200 bg-white"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className={`text-xs ${active ? "text-slate-300" : "text-slate-400"}`}>#{idx + 1}</span>
+                            <span className="text-lg font-semibold">{c.cai.toFixed(1)}</span>
+                          </div>
+                          <div className="mt-1 text-sm font-semibold">{c.city}</div>
+                          <div className={`mt-1 text-[11px] ${active ? "text-slate-300" : "text-slate-500"}`}>
+                            进行中 {c.ongoing} · 闭幕 {c.endingSoon}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </Card>
 
@@ -500,117 +1358,187 @@ const MuseumEventRadar: React.FC = () => {
         )}
 
         <Card className="border-0 bg-white/90 p-4 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="text-sm text-slate-600">当前筛选共 {cityEvents.length} 场展览</div>
-            <div className="text-xs text-slate-500">城市馆点 {cityMuseums.length} 个</div>
-          </div>
-
+          <div className="mb-3 text-sm text-slate-700">当前筛选共 {cityEvents.length} 场展览。展期条已融合在列表内，点击任一展览即可查看要点。</div>
           {loading ? (
             <div className="flex h-48 items-center justify-center text-slate-500">
               <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
               正在加载展览数据...
             </div>
           ) : cityEvents.length ? (
-            <ScrollArea className="h-[64vh] pr-3">
-              <div className="grid grid-cols-1 gap-3">
-                <Card className="border border-slate-200 p-3">
-                  <div className="mb-2 text-sm font-medium text-slate-800">临展时间甘特图</div>
-                  {timelineRange ? (
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-xs text-slate-500">
-                        <span>起点：{timelineRange.min.toISOString().slice(0, 10)}</span>
-                        <span>终点：{timelineRange.max.toISOString().slice(0, 10)}</span>
-                      </div>
-                      <div className="space-y-3">
-                        {ganttItems.map(({ event, left, width, permanent, colorClass, label }) => (
-                          <div key={`g-${event.id}`} className="space-y-1.5">
-                            <div className="truncate text-xs text-slate-600">{label}</div>
-                            <div className="h-5 rounded bg-slate-100">
-                              <div
-                                className={`h-5 rounded ${colorClass}`}
-                                style={{ marginLeft: `${left}%`, width: `${width}%` }}
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-[0.95fr_1.05fr] xl:items-start">
+              <Card className="border border-slate-200/80 bg-white p-4 shadow-sm">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="text-lg font-semibold text-slate-900">展览列表</div>
+                  <div className="text-xs text-slate-500">{filteredListEvents.length} 场</div>
+                </div>
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {[
+                    { key: "all", label: "全部" },
+                    { key: "latest", label: "最新" },
+                    { key: "hot", label: "热门" },
+                    { key: "ending", label: "即将结束" },
+                    { key: "upcoming", label: "即将开始" },
+                    { key: "ended", label: "已结束" },
+                    { key: "permanent", label: "常设展" },
+                  ].map((tab) => (
+                    <button
+                      type="button"
+                      key={tab.key}
+                      onClick={() => setListFilter(tab.key as "all" | "latest" | "hot" | "ending" | "upcoming" | "ended" | "permanent")}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                        listFilter === tab.key ? "bg-orange-500 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <ScrollArea className="h-[62vh] pr-2 md:h-[70vh]">
+                  <div className="space-y-2">
+                    {filteredListEvents.map((event) => {
+                      const status = getEventStatus(event.start_date, event.end_date);
+                      const active = selectedEvent?.id === event.id;
+                      const permanent = event.start_date === event.end_date;
+                      const phase = getProgressState(event.start_date, event.end_date);
+                      const endHint = permanent ? null : getEndUrgencyLabel(event.end_date);
+                      const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+                      const startMs = new Date(event.start_date).getTime();
+                      const endMs = new Date(event.end_date).getTime();
+                      const clippedStart = Math.max(startMs, ganttWindow.startMs);
+                      const clippedEnd = Math.min(endMs, ganttWindow.endMs);
+                      const hasOverlap = clippedEnd >= clippedStart;
+                      const left = hasOverlap
+                        ? clampPercent(((clippedStart - ganttWindow.startMs) / ganttWindow.totalMs) * 100)
+                        : startMs > ganttWindow.endMs
+                        ? 98
+                        : 0;
+                      const width = hasOverlap
+                        ? Math.max(2, ((clippedEnd - clippedStart) / ganttWindow.totalMs) * 100)
+                        : 2;
+                      const todayPos = clampPercent(((ganttWindow.todayMs - ganttWindow.startMs) / ganttWindow.totalMs) * 100);
+                      const endPos = clampPercent(((endMs - ganttWindow.startMs) / ganttWindow.totalMs) * 100);
+                      return (
+                        <button
+                          type="button"
+                          key={`list-${event.id}`}
+                          onClick={() => setSelectedEventId(event.id)}
+                          className={`w-full rounded-xl border px-3 py-3 text-left transition ${
+                            active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white hover:border-slate-300"
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            {(event.cover_url || event.poster_url) ? (
+                              <img
+                                src={event.cover_url || event.poster_url}
+                                alt={event.title}
+                                className="h-16 w-12 shrink-0 rounded object-cover"
+                                loading="lazy"
                               />
-                            </div>
-                            <div className="flex items-center justify-between text-[11px] text-slate-500">
-                              <span>{event.start_date}</span>
-                              <span>{permanent ? "常设展" : event.end_date}</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-sm text-slate-500">暂无可绘制的时间范围</div>
-                  )}
-                </Card>
-                <Card className="border border-slate-200 p-3">
-                  <div className="mb-2 text-sm font-medium text-slate-800">本地博物馆分布</div>
-                  <div ref={mapContainerRef} className="h-[280px] w-full rounded-md bg-slate-100" />
-                </Card>
-                {museumGroups.map((group) => (
-                  <Card key={`${group.museum}-${group.address}`} className="border border-slate-200 p-4">
-                    <div className="mb-3 flex items-center justify-between">
-                      <div className="text-base font-semibold text-slate-900">{group.museum}</div>
-                      <Badge variant="secondary" className="bg-slate-100 text-slate-700">
-                        {group.events.length} 场
-                      </Badge>
-                    </div>
-                    {group.address && (
-                      <div className="mb-3 text-sm text-slate-500">{group.address}</div>
-                    )}
-                    <div className="space-y-3">
-                      {group.events.map((event) => {
-                        const status = getEventStatus(event.start_date, event.end_date);
-                        return (
-                          <div key={event.id} className="rounded-lg border border-slate-100 p-3">
-                            <div className="flex gap-3">
-                              {(event.cover_url || event.poster_url) && (
-                                <div className="h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-slate-100">
-                                  <img
-                                    src={event.cover_url || event.poster_url}
-                                    alt={event.title}
-                                    className="h-full w-full object-cover"
-                                    loading="lazy"
+                            ) : (
+                              <div className="h-16 w-12 shrink-0 rounded bg-slate-100" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className={`line-clamp-2 text-[17px] font-semibold ${active ? "text-white" : "text-slate-900"}`}>{event.title}</div>
+                              <div className={`mt-1 text-xs ${active ? "text-slate-300" : "text-slate-500"}`}>{event.museum}</div>
+                              <div className={`mt-1 text-xs ${active ? "text-slate-300" : "text-slate-500"}`}>
+                                {formatDateLabel(event.start_date)} - {formatDateLabel(event.end_date)}
+                              </div>
+                              {permanent ? (
+                                <div className={`mt-2 text-[11px] ${active ? "text-slate-300" : "text-slate-500"}`}>常设展</div>
+                              ) : (
+                                <div className="relative mt-2 h-8">
+                                  <div className={`absolute left-0 right-0 top-3 h-2.5 rounded-full ${active ? "bg-white/10" : "bg-slate-100"}`} />
+                                  <div
+                                    className={`absolute top-3 h-2.5 rounded-full ${
+                                      phase.state === "lastcall" ? "bg-red-600" : phase.state === "hot" ? "bg-blue-700" : "bg-slate-500"
+                                    }`}
+                                    style={{ marginLeft: `${left}%`, width: `${width}%` }}
                                   />
+                                  <span
+                                    className={`absolute top-1 h-6 w-px ${active ? "bg-white/60" : "bg-slate-400/70"}`}
+                                    style={{ left: `${todayPos}%` }}
+                                  />
+                                  <span
+                                    className={`absolute top-3 h-2.5 w-2.5 -translate-x-1/2 rounded-full border-2 ${
+                                      active ? "border-white bg-slate-900" : "border-white bg-slate-700"
+                                    }`}
+                                    style={{ left: `${endPos}%` }}
+                                  />
+                                  {endHint?.level === "urgent" ? (
+                                    <span
+                                      className={`absolute top-2.5 h-3.5 w-3.5 -translate-x-1/2 rounded-full border ${
+                                        active ? "border-red-200/80" : "border-red-500/70"
+                                      } animate-ping`}
+                                      style={{ left: `${endPos}%` }}
+                                    />
+                                  ) : null}
+                                  {endHint ? (
+                                    <span
+                                      className={`absolute top-0 -translate-x-1/2 rounded px-1.5 py-[1px] text-[10px] font-semibold ${
+                                        active ? "bg-red-500/30 text-red-100" : endHint.tone
+                                      }`}
+                                      style={{ left: `${endPos}%` }}
+                                    >
+                                      {endHint.label}
+                                    </span>
+                                  ) : null}
                                 </div>
                               )}
-                              <div className="min-w-0 flex-1">
-                                <div className="mb-2 flex items-start justify-between gap-3">
-                                  <h3 className="line-clamp-2 text-sm font-semibold text-slate-900">{event.title}</h3>
-                                  <Badge className={status.color}>{status.label}</Badge>
-                                </div>
-                                <div className="mb-2 flex items-center gap-2 text-xs text-slate-600">
-                                  <CalendarDays className="h-3.5 w-3.5" />
-                                  <span>{event.start_date} 至 {event.end_date}</span>
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                  {(event.highlights || []).slice(0, 3).map((h) => (
-                                    <Badge key={`${event.id}-${h}`} variant="secondary" className="bg-slate-100 text-slate-700">
-                                      <Sparkles className="mr-1 h-3 w-3" />
-                                      {h}
-                                    </Badge>
-                                  ))}
-                                </div>
-                                {event.source_url && (
-                                  <a
-                                    href={event.source_url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="mt-2 inline-flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-700"
-                                  >
-                                    查看来源 <ExternalLink className="h-3.5 w-3.5" />
-                                  </a>
-                                )}
-                              </div>
                             </div>
+                            <Badge className={status.color}>{status.label}</Badge>
                           </div>
-                        );
-                      })}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </ScrollArea>
+              </Card>
+
+              <div className="xl:sticky xl:top-6">
+                {selectedEvent ? (
+                  <Card className="overflow-hidden border border-slate-200/80 bg-white shadow-sm xl:max-h-[78vh]">
+                    <div
+                      className="relative min-h-[280px] p-5 text-white"
+                      style={{
+                        backgroundImage: `linear-gradient(180deg, rgba(15,23,42,0.12), rgba(15,23,42,0.82)), linear-gradient(135deg, ${detailAccent}, rgba(15,23,42,0.96)), url(${selectedEvent.poster_url || selectedEvent.cover_url})`,
+                        backgroundSize: "cover",
+                        backgroundPosition: "center",
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="max-w-xl">
+                          <h2 className="text-2xl font-semibold leading-tight">{selectedEvent.title}</h2>
+                          <div className="mt-2 text-xs text-white/85">{selectedEvent.museum} · {selectedEvent.city}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowMapDialog(true)}
+                          className="rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-xs"
+                        >
+                          去地图导航
+                        </button>
+                      </div>
+                      <div className="mt-4 rounded-xl border border-white/20 bg-black/20 p-3 text-sm leading-6">
+                        {(selectedEvent.highlights || []).length ? selectedEvent.highlights[Math.min(highlightPage, selectedEvent.highlights.length - 1)] : "暂无结构化要点"}
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-3 text-xs text-white/85">
+                        <span>{selectedEvent.start_date} 至 {selectedEvent.end_date}</span>
+                        <span>{computeOpenStatus(selectedEvent.open_hours).label}</span>
+                      </div>
                     </div>
+                    {selectedEvent.raw_excerpt ? (
+                      <div className="max-h-[36vh] overflow-y-auto border-t border-slate-200 bg-white px-5 py-4 text-sm leading-7 text-slate-600">
+                        {selectedEvent.raw_excerpt}
+                      </div>
+                    ) : null}
                   </Card>
-                ))}
+                  ) : (
+                    <Card className="border border-slate-200/80 bg-white p-6 text-sm text-slate-500 shadow-sm">
+                      请选择左侧展览查看详情
+                    </Card>
+                  )}
+                </div>
               </div>
-            </ScrollArea>
           ) : (
             <div className="flex h-48 items-center justify-center text-sm text-slate-500">
               暂无该城市该时间段展览数据。
