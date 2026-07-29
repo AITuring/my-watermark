@@ -1,0 +1,476 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+    adjustBatchSizeAndConcurrency,
+    createMixedWatermark,
+    debounce,
+    loadImageData,
+} from "@/utils";
+import { useDeviceDetect } from "@/hooks";
+import {
+    ImageType,
+    MixedWatermarkConfig,
+    WatermarkPosition,
+} from "@/types";
+import { Edit } from "lucide-react";
+import WatermarkEditor from "@/pages/watermark/components/WatermarkEditor";
+import MobileWatermarkEditor from "@/pages/watermark/components/MobileWatermarkEditor";
+import VerticalCarousel from "@/pages/watermark/components/VerticalCarousel";
+import MobileImageGallery from "@/pages/watermark/components/MobileImageGallery";
+import WatermarkUploadHero from "@/pages/watermark/components/WatermarkUploadHero";
+import DesktopToolbar from "@/pages/watermark/components/DesktopToolbar";
+import {
+    DEFAULT_MIXED_WATERMARK_CONFIG,
+    DEFAULT_WATERMARK_URL,
+    buildImagesWithPositions,
+    buildWatermarkColorMap,
+    buildWatermarkPositions,
+    getTopStackPreviews,
+} from "@/pages/watermark/helpers";
+import { useWatermarkBatchProcessor } from "@/pages/watermark/hooks/useWatermarkBatchProcessor";
+import "./watermark.css";
+import { consumePendingCropTransfer } from "@/utils/crop-transfer";
+
+const Watermark: React.FC = () => {
+    const [images, setImages] = useState<ImageType[]>([]);
+    const deviceType = useDeviceDetect();
+    const isMobile = deviceType === "mobile";
+    const editorHeight = window.innerHeight * (isMobile ? 0.6 : 0.8);
+
+    const [currentImg, setCurrentImg] = useState<ImageType | null>(null);
+    const [watermarkUrl, setWatermarkUrl] =
+        useState<string>(DEFAULT_WATERMARK_URL);
+    const [watermarkMode, setWatermarkMode] = useState<"image" | "mixed">(
+        "image"
+    );
+    const [storedImageWatermarkUrl, setStoredImageWatermarkUrl] =
+        useState<string>(DEFAULT_WATERMARK_URL);
+    const [mixedWatermarkConfig, setMixedWatermarkConfig] =
+        useState<MixedWatermarkConfig>({ ...DEFAULT_MIXED_WATERMARK_CONFIG });
+    const [watermarkPositions, setWatermarkPositions] = useState<
+        WatermarkPosition[]
+    >([]);
+    const [watermarkColorUrls, setWatermarkColorUrls] = useState<
+        Record<string, string>
+    >({});
+    const [uploading, setUploading] = useState(false);
+    const [imageUploaderVisible, setImageUploaderVisible] = useState(true);
+    const [quality, setQuality] = useState(1);
+    const [watermarkBlur, setWatermarkBlur] = useState(true);
+    const [watermarkOpacity, setWatermarkOpacity] = useState(0.8);
+    const [mobileView, setMobileView] = useState<"editor" | "gallery">(
+        "editor"
+    );
+
+    const dropzoneRef = useRef<HTMLDivElement>(null);
+    const managedPreviewUrlsRef = useRef<Set<string>>(new Set());
+    const {
+        loading,
+        downloadFinalizing,
+        smoothProgress,
+        downloadImagesWithWatermarkBatch,
+    } = useWatermarkBatchProcessor({
+        watermarkUrl,
+        watermarkColorUrls,
+        watermarkOpacity,
+        watermarkBlur,
+        quality,
+    });
+
+    const stackPreviews = useMemo(
+        () => getTopStackPreviews(images),
+        [images]
+    );
+
+    const currentWatermarkPosition = currentImg
+        ? watermarkPositions.find((pos) => pos.id === currentImg.id)
+        : undefined;
+    const currentImageIndex = currentImg
+        ? images.findIndex((img) => img.id === currentImg.id)
+        : -1;
+
+    useEffect(() => {
+        if (watermarkMode === "mixed") {
+            const generate = async () => {
+                if (!mixedWatermarkConfig.icon) return;
+                const url = await createMixedWatermark(mixedWatermarkConfig);
+                if (url) {
+                    setWatermarkUrl(url);
+                }
+            };
+
+            const timer = window.setTimeout(generate, 100);
+            return () => window.clearTimeout(timer);
+        }
+
+        setWatermarkUrl(storedImageWatermarkUrl);
+    }, [watermarkMode, mixedWatermarkConfig, storedImageWatermarkUrl]);
+
+    useEffect(() => {
+        const nextUrls = new Set(
+            images
+                .map((img) => img.previewUrl)
+                .filter((url): url is string => Boolean(url))
+        );
+
+        managedPreviewUrlsRef.current.forEach((url) => {
+            if (!nextUrls.has(url)) {
+                URL.revokeObjectURL(url);
+            }
+        });
+
+        managedPreviewUrlsRef.current = nextUrls;
+    }, [images]);
+
+    useEffect(() => {
+        return () => {
+            managedPreviewUrlsRef.current.forEach((url) => {
+                URL.revokeObjectURL(url);
+            });
+            managedPreviewUrlsRef.current.clear();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (images.length === 0) {
+            setImageUploaderVisible(true);
+        }
+    }, [images]);
+
+    const handleImagesUpload = async (files: File[]) => {
+        setUploading(true);
+        try {
+            const { images: uploadImages, failedFiles } = await loadImageData(
+                files
+            );
+
+            if (uploadImages.length === 0) {
+                alert("没有可用的图片被读取，请检查文件格式后重试。");
+                return;
+            }
+
+            const newPositions = buildWatermarkPositions(uploadImages);
+            const newColors = buildWatermarkColorMap(uploadImages);
+            setWatermarkColorUrls((prev) => ({ ...prev, ...newColors }));
+
+            setImages((prevImages) => {
+                if (prevImages.length === 0) {
+                    setCurrentImg(uploadImages[0]);
+                    setImageUploaderVisible(false);
+                    setWatermarkPositions(newPositions);
+                    return uploadImages;
+                }
+
+                setWatermarkPositions((prev) => [...prev, ...newPositions]);
+                return [...prevImages, ...uploadImages];
+            });
+
+            if (failedFiles.length > 0) {
+                const summary =
+                    failedFiles.length > 3
+                        ? `${failedFiles.slice(0, 3).join("、")} 等 ${
+                              failedFiles.length
+                          } 张`
+                        : failedFiles.join("、");
+
+                alert(
+                    `已导入 ${uploadImages.length} 张图片，跳过 ${failedFiles.length} 张不支持或读取失败的图片：${summary}`
+                );
+            }
+        } catch (error) {
+            console.error("批量上传图片失败:", error);
+            alert(
+                error instanceof Error
+                    ? error.message
+                    : "批量上传失败，请检查图片文件后重试。"
+            );
+        } finally {
+            setUploading(false);
+        }
+    };
+
+    useEffect(() => {
+        const incomingFiles = consumePendingCropTransfer("watermark");
+        if (!incomingFiles.length) return;
+        void handleImagesUpload(incomingFiles);
+    }, []);
+
+    const handleWatermarkColorChange = (
+        imageId: string,
+        newWatermarkUrl: string
+    ) => {
+        setWatermarkColorUrls((prev) => ({
+            ...prev,
+            [imageId]: newWatermarkUrl,
+        }));
+    };
+
+    const handleWatermarkUpload = (files: File[]) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const url = event.target?.result as string;
+            if (watermarkMode === "image") {
+                setStoredImageWatermarkUrl(url);
+                setWatermarkUrl(url);
+                return;
+            }
+
+            setMixedWatermarkConfig((prev) => ({ ...prev, icon: url }));
+        };
+        reader.readAsDataURL(files[0]);
+    };
+
+    const handleWatermarkTransform = (
+        imageId: string,
+        position: Omit<WatermarkPosition, "id">
+    ) => {
+        setWatermarkPositions((prev) =>
+            prev.map((pos) =>
+                pos.id === imageId ? { ...pos, ...position } : pos
+            )
+        );
+        console.log(watermarkPositions, "watermarkPositions");
+    };
+
+    const handleAllWatermarkTransform = (
+        position: Omit<WatermarkPosition, "id">
+    ) => {
+        setWatermarkPositions((prev) =>
+            prev.map((img) => ({
+                ...position,
+                id: img.id,
+            }))
+        );
+    };
+
+    const handleApplyWatermark = async () => {
+        if (!watermarkUrl) {
+            alert("请上传水印图片！");
+            return;
+        }
+
+        const { batchSize, globalConcurrency } =
+            adjustBatchSizeAndConcurrency(images);
+
+        try {
+            console.log("水印下载开始！");
+
+            const allImageData = buildImagesWithPositions(
+                images,
+                watermarkPositions
+            ).map((img) => {
+                const found = watermarkPositions.some(
+                    (pos) => pos.id === img.id
+                );
+                console.log(`图片 ${img.id} 的位置参数:`, {
+                    found,
+                    position: img.position,
+                });
+                return img;
+            });
+
+            console.log("allimageData", allImageData);
+
+            await downloadImagesWithWatermarkBatch(
+                allImageData,
+                batchSize,
+                globalConcurrency,
+                watermarkMode === "mixed" ? mixedWatermarkConfig : undefined
+            );
+        } catch (error) {
+            console.error("处理水印失败:", error);
+            alert("处理水印失败，请重试。");
+        }
+    };
+
+    const handleApplyWatermarkDebounced = debounce(handleApplyWatermark, 500);
+
+    const renderMobileUI = () => {
+        if (imageUploaderVisible) {
+            return (
+                <WatermarkUploadHero
+                    mobile
+                    dropzoneRef={dropzoneRef}
+                    onUpload={handleImagesUpload}
+                />
+            );
+        }
+
+        return (
+            <div className="flex flex-col h-screen bg-background">
+                {mobileView !== "editor" && (
+                    <div className="flex justify-between items-center p-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm shadow-sm z-10">
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setMobileView("editor")}
+                            className="group"
+                        >
+                            <Edit className="h-5 w-5 transition-all duration-300 group-hover:scale-110 group-hover:text-blue-600 dark:text-slate-400 dark:group-hover:text-blue-400" />
+                        </Button>
+                        <div className="text-center font-medium dark:text-slate-200">
+                            图片库
+                        </div>
+                        <div className="w-10" />
+                    </div>
+                )}
+
+                <div className="flex-1 overflow-hidden relative">
+                    {mobileView === "editor" && currentImg ? (
+                        <MobileWatermarkEditor
+                            watermarkUrl={watermarkUrl}
+                            backgroundPreviewUrl={currentImg.previewUrl || ""}
+                            currentWatermarkPosition={currentWatermarkPosition}
+                            onTransform={(position) =>
+                                handleWatermarkTransform(currentImg.id, position)
+                            }
+                            totalImages={images.length}
+                            currentIndex={currentImageIndex}
+                            onAllTransform={handleAllWatermarkTransform}
+                            onPrevImage={() => {
+                                if (currentImageIndex > 0) {
+                                    setCurrentImg(images[currentImageIndex - 1]);
+                                }
+                            }}
+                            onNextImage={() => {
+                                if (currentImageIndex < images.length - 1) {
+                                    setCurrentImg(images[currentImageIndex + 1]);
+                                }
+                            }}
+                            watermarkOpacity={watermarkOpacity}
+                            setWatermarkOpacity={setWatermarkOpacity}
+                            watermarkBlur={watermarkBlur}
+                            setWatermarkBlur={setWatermarkBlur}
+                            quality={quality}
+                            setQuality={setQuality}
+                            watermarkMode={watermarkMode}
+                            setWatermarkMode={setWatermarkMode}
+                            mixedWatermarkConfig={mixedWatermarkConfig}
+                            setMixedWatermarkConfig={setMixedWatermarkConfig}
+                            onWatermarkUpload={handleWatermarkUpload}
+                            onBack={() => setMobileView("gallery")}
+                            stackPreviews={stackPreviews}
+                            onGenerate={handleApplyWatermarkDebounced}
+                            isGenerating={loading}
+                            generateProgress={smoothProgress}
+                        />
+                    ) : (
+                        <MobileImageGallery
+                            images={images}
+                            setImages={setImages}
+                            setImageUploaderVisible={setImageUploaderVisible}
+                            setCurrentImg={setCurrentImg}
+                            currentImageId={currentImg?.id}
+                            onImageSelect={() => setMobileView("editor")}
+                            onUpload={async (files) => {
+                                const wasEmpty = images.length === 0;
+                                await handleImagesUpload(files);
+                                if (wasEmpty) {
+                                    setMobileView("editor");
+                                }
+                            }}
+                        />
+                    )}
+                </div>
+            </div>
+        );
+    };
+
+    const renderDesktopUI = () => {
+        if (imageUploaderVisible) {
+            return (
+                <WatermarkUploadHero
+                    dropzoneRef={dropzoneRef}
+                    onUpload={handleImagesUpload}
+                />
+            );
+        }
+
+        return (
+            <div className="flex flex-col h-screen justify-between bg-slate-50 dark:bg-slate-950">
+                <div className="flex p-4 justify-between gap-2">
+                    {images.length > 0 && (
+                        <VerticalCarousel
+                            images={images}
+                            setImages={setImages}
+                            setImageUploaderVisible={setImageUploaderVisible}
+                            setCurrentImg={setCurrentImg}
+                            height={editorHeight}
+                        />
+                    )}
+                    {watermarkUrl && currentImg && (
+                        <WatermarkEditor
+                            watermarkUrl={watermarkUrl}
+                            backgroundPreviewUrl={currentImg.previewUrl || ""}
+                            currentWatermarkPosition={currentWatermarkPosition}
+                            onTransform={(position) =>
+                                handleWatermarkTransform(currentImg.id, position)
+                            }
+                            onAllTransform={handleAllWatermarkTransform}
+                            watermarkColor={
+                                watermarkColorUrls[currentImg.id] || ""
+                            }
+                            onColorChange={(color) =>
+                                handleWatermarkColorChange(currentImg.id, color)
+                            }
+                            watermarkOpacity={watermarkOpacity}
+                        />
+                    )}
+                </div>
+
+                <DesktopToolbar
+                    watermarkMode={watermarkMode}
+                    setWatermarkMode={setWatermarkMode}
+                    storedImageWatermarkUrl={storedImageWatermarkUrl}
+                    mixedWatermarkConfig={mixedWatermarkConfig}
+                    setMixedWatermarkConfig={setMixedWatermarkConfig}
+                    onWatermarkUpload={handleWatermarkUpload}
+                    watermarkBlur={watermarkBlur}
+                    setWatermarkBlur={setWatermarkBlur}
+                    quality={quality}
+                    setQuality={setQuality}
+                    watermarkOpacity={watermarkOpacity}
+                    setWatermarkOpacity={setWatermarkOpacity}
+                    onGenerate={handleApplyWatermarkDebounced}
+                    loading={loading}
+                    progress={smoothProgress}
+                />
+            </div>
+        );
+    };
+
+    return (
+        <div className="relative w-screen h-screen">
+            {(uploading || loading || downloadFinalizing) && (
+                <div className="absolute inset-0 z-[60] bg-black/45 backdrop-blur-sm flex items-center justify-center px-4">
+                    <div className="bg-white/90 dark:bg-slate-900/90 rounded-xl shadow-xl border border-white/30 px-6 py-5 min-w-[260px]">
+                        <div className="flex items-center gap-3">
+                            <div className="w-5 h-5 rounded-full border-2 border-blue-500 border-t-transparent animate-spin" />
+                            <div className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                                {uploading
+                                    ? "正在读取图片，请稍候..."
+                                    : downloadFinalizing
+                                    ? "已提交下载任务，浏览器仍在写入文件..."
+                                    : `正在处理图片 ${Math.round(
+                                          smoothProgress
+                                      )}%`}
+                            </div>
+                        </div>
+                        <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                            {uploading
+                                ? "大批量上传时会短暂占用性能"
+                                : downloadFinalizing
+                                ? "请查看浏览器下载列表中的进度"
+                                : "请不要关闭当前页面"}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {imageUploaderVisible && <div className="watermarkBg" />}
+            <div>{isMobile ? renderMobileUI() : renderDesktopUI()}</div>
+        </div>
+    );
+};
+
+export default Watermark;
