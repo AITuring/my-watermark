@@ -5,7 +5,7 @@ import { clearCaptionCorrection, getCaptionCorrection, loadCaptionCorrections, s
 import { resolveWatermarkTypography } from './font-selection';
 import { getWatermarkLayoutMetrics } from './layout-metrics';
 import { getWatermarkPreset, shouldJoinWatermarkLines } from './layout-presets';
-import { createSmartWatermark } from "./smart-watermark";
+import { createSmartWatermark, createSizedTextWatermark } from "./smart-watermark";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -69,6 +69,7 @@ type OversizePromptState = {
     thresholdBytes: number;
     largestFileSizeBytes: number;
 } | null;
+type WatermarkMode = "image" | "mixed" | "text";
 
 const Watermark: React.FC = () => {
     const navigate = useNavigate();
@@ -80,10 +81,10 @@ const Watermark: React.FC = () => {
     const [currentImg, setCurrentImg] = useState<ImageType | null>(null);
     const [watermarkUrl, setWatermarkUrl] =
         useState<string>(DEFAULT_WATERMARK_URL);
-    const [watermarkMode, setWatermarkMode] = useState<"image" | "mixed" | "text">(
+    const [watermarkMode, setWatermarkMode] = useState<WatermarkMode>(
         "image"
     );
-    const watermarkModeManuallySelected = useRef(false);
+    const [watermarkModes, setWatermarkModes] = useState<Record<string, WatermarkMode>>({});
     const [storedImageWatermarkUrl, setStoredImageWatermarkUrl] =
         useState<string>(DEFAULT_WATERMARK_URL);
     const [baseWatermarkConfig, setBaseWatermarkConfig] =
@@ -108,21 +109,22 @@ const Watermark: React.FC = () => {
     const [batchReferenceTextHeight, setBatchReferenceTextHeight] = useState<number | undefined>();
     const [automaticStyle, setAutomaticStyle] = useState<Partial<MixedWatermarkConfig>>({});
     const manualPositions = useRef(new Set<string>());
-    // A direction change changes the generated image's aspect ratio. Keep a
-    // manually chosen position, but adopt the new smart scale so horizontal
-    // text does not inherit the narrow vertical column's scale.
-    const smartLayouts = useRef<Record<string, MixedWatermarkConfig['layout'] | undefined>>({});
     useEffect(() => { setCaptionCorrections(loadCaptionCorrections()); }, []);
 
-    const handleWatermarkModeChange = (mode: "image" | "mixed" | "text") => {
-        watermarkModeManuallySelected.current = true;
+    const handleWatermarkModeChange = (mode: WatermarkMode) => {
+        if (currentImg) {
+            setWatermarkModes(previous => ({...previous, [currentImg.id]: mode}));
+        }
         setWatermarkMode(mode);
     };
 
     useEffect(() => {
-        if (!currentImg || watermarkModeManuallySelected.current) return;
-        setWatermarkMode(extractWatermarkCaption(currentImg.file.name) ? "mixed" : "image");
-    }, [currentImg?.id]);
+        if (!currentImg) return;
+        setWatermarkMode(
+            watermarkModes[currentImg.id]
+                ?? (extractWatermarkCaption(currentImg.file.name) ? "mixed" : "image")
+        );
+    }, [currentImg?.id, currentImg?.file.name, watermarkModes]);
 
     const getCaptionForImage = (image: ImageType | null) => {
         if (!image) return {};
@@ -223,13 +225,12 @@ const Watermark: React.FC = () => {
         resolveWatermark: async (item) => {
             const image = images.find(candidate => candidate.id === item.id);
             if (!image) throw new Error("图片不存在");
-            const effectiveMode = watermarkModeManuallySelected.current
-                ? watermarkMode
-                : (extractWatermarkCaption(image.file.name) ? "mixed" : "image");
+            const effectiveMode = watermarkModes[image.id]
+                ?? (extractWatermarkCaption(image.file.name) ? "mixed" : "image");
             if (effectiveMode === "image") {
                 const imageWatermarkUrl = watermarkColorUrls[image.id] || storedImageWatermarkUrl;
                 const imageWatermark = await loadPositionImage(imageWatermarkUrl);
-                const sourcePosition = !watermarkModeManuallySelected.current && !manualPositions.current.has(image.id)
+                const sourcePosition = !watermarkModes[image.id] && !manualPositions.current.has(image.id)
                     ? {...item.position, scaleX: 1, scaleY: 1}
                     : item.position;
                 return {
@@ -242,10 +243,10 @@ const Watermark: React.FC = () => {
                 ...manualConfigs[image.id], ...resolveWatermarkTypography(image.file.name,baseWatermarkConfig,manualConfigs[image.id],smartEnabled),textOnly: effectiveMode === "text"};
             if (smartEnabled) {
                 const result = await createSmartWatermark(image, config, manualConfigs[image.id]);
-                return {url: result.url, position: manualPositions.current.has(image.id) ? item.position : result.position};
+                return {url: result.url, position: result.url && manualPositions.current.has(image.id) ? fitWatermarkPosition(image.width,image.height,await loadPositionImage(result.url),{...item.position,scaleX:result.position.scaleX,scaleY:result.position.scaleY}) : result.position};
             }
-            const {createMixedWatermark} = await import("@/utils/watermark-processing");
-            return {url: await createMixedWatermark(config), position:item.position};
+            const result=await createSizedTextWatermark(image,config);
+            return {url:result.url,position:result.url?fitWatermarkPosition(image.width,image.height,await loadPositionImage(result.url),{...item.position,scaleX:result.scale,scaleY:result.scale}):item.position};
         },
         oversizeThresholdBytes: WATERMARK_OVERSIZE_THRESHOLD_BYTES,
         onOversizedFiles: async (files) => {
@@ -278,6 +279,10 @@ const Watermark: React.FC = () => {
         const config = {...baseWatermarkConfig, ...getCaptionForImage(image), ...manualConfigs[image.id]};
         const direction = config.layout || baseWatermarkConfig.layout || 'horizontal';
         const preset = getWatermarkPreset(config, direction);
+        const hasBothLines = Boolean(config.textLine1?.trim() && config.textLine2?.trim());
+        const displayMode = direction === 'vertical'
+            ? (hasBothLines ? 'multiple' : 'single')
+            : (shouldJoinWatermarkLines(config, direction) || preset === 'single' ? 'single' : 'multiple');
         return {
             id: image.id,
             filename: image.file.name,
@@ -287,9 +292,8 @@ const Watermark: React.FC = () => {
             time: correction?.time ?? analysis.metadata.time,
             place: correction?.place ?? analysis.metadata.place,
             collection: correction?.collection ?? analysis.metadata.collection,
-            displayMode: direction === 'vertical'
-                ? (config.textLine1 && config.textLine2 ? 'multiple' : 'single')
-                : (shouldJoinWatermarkLines(config, direction) || preset === 'single' ? 'single' : 'multiple'),
+            displayMode,
+            displayLines: displayMode === 'single' ? 1 : (direction === 'horizontal' && preset === 'centered' && hasBothLines ? 3 : 2),
             corrected: Boolean(correction),
         };
     }), [images, captionCorrections, manualConfigs, baseWatermarkConfig]);
@@ -343,7 +347,7 @@ const Watermark: React.FC = () => {
         });
     };
 
-    useEffect(() => {setWatermarkColorUrls({}); setImageTints({}); colorRequest.current++;}, [watermarkMode,storedImageWatermarkUrl]);
+    useEffect(() => {setWatermarkColorUrls({}); setImageTints({}); colorRequest.current++;}, [storedImageWatermarkUrl]);
     useEffect(() => { setAutomaticStyle({}); }, [watermarkMode,currentImg?.id]);
 
     useEffect(() => {
@@ -375,7 +379,8 @@ const Watermark: React.FC = () => {
                 const config = {...desiredConfig, textOnly: watermarkMode === "text"};
                 const result = smartEnabled && currentImg
                     ? await createSmartWatermark(currentImg, config, manualConfigs[currentImg.id]) : null;
-                const url = result ? result.url : await createMixedWatermark(config);
+                const sized = !result&&currentImg?await createSizedTextWatermark(currentImg,config):null;
+                const url = result ? result.url : sized?sized.url:await createMixedWatermark(config);
                 const logo = url ? await loadPositionImage(url) : null;
                 if (!cancelled) {
                     setWatermarkColorUrls({});
@@ -385,15 +390,12 @@ const Watermark: React.FC = () => {
                     setFontNotice(missing ? `所选字体缺少「${[...new Set(Array.from(missing))].join("")}」，这些字使用系统宋体补齐。` : "");
                     setAutomaticStyle(result ? {color:result.config.color, layout:result.config.layout} : {});
                     if (logo && currentImg) {
-                        const previousLayout = smartLayouts.current[currentImg.id];
-                        const layoutChanged = Boolean(result && previousLayout && previousLayout !== result.config.layout);
-                        if (result) smartLayouts.current[currentImg.id] = result.config.layout;
                         setWatermarkMaxScale(getWatermarkMaximumScale(currentImg.width,currentImg.height,logo));
                         setWatermarkPositions(prev => prev.map(position => position.id === currentImg.id
                             ? fitWatermarkPosition(currentImg.width,currentImg.height,logo,
-                                result && (!manualPositions.current.has(currentImg.id) || layoutChanged)
-                                    ? (layoutChanged ? {...position,scaleX:result.position.scaleX,scaleY:result.position.scaleY} : result.position)
-                                    : position)
+                                result && !manualPositions.current.has(currentImg.id)
+                                    ? result.position
+                                    : {...position,scaleX:result?.position.scaleX??sized?.scale??position.scaleX,scaleY:result?.position.scaleY??sized?.scale??position.scaleY})
                             : position));
                     }
                 }
