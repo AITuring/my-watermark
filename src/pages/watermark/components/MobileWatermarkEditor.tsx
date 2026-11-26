@@ -1,4 +1,4 @@
-import WatermarkExportMenu from './WatermarkExportMenu';
+import WatermarkExportMenu from "@/components/image-workbench/ImageExportMenu";
 import WatermarkFontPicker from "./WatermarkFontPicker";
 import WatermarkLayoutControl from "./WatermarkLayoutControl";
 import WatermarkBlurPreview from "./WatermarkBlurPreview";
@@ -53,6 +53,7 @@ import {
     getAdaptiveWatermarkRenderMetrics,
 } from "@/utils/watermark-editor";
 import { TRANSPARENT_WATERMARK_CONTRAST_OPACITY } from "@/utils/transparent-watermark";
+import { getWatermarkTextFieldLabels } from "../layout-presets";
 
 // 绘制辅助线函数
 const drawGuideLines = (layer: Konva.Layer, width: number, height: number) => {
@@ -151,6 +152,7 @@ interface MobileWatermarkEditorProps {
     quality: number;
     setQuality: (val: number) => void;
     onAutoColor?: () => void;
+    onAutoLogoColor?: () => void;
     onConfigPatch?: (patch:Partial<MixedWatermarkConfig>) => void;
     watermarkMode: "image" | "mixed" | "text";
     setWatermarkMode: (mode: "image" | "mixed" | "text") => void;
@@ -200,7 +202,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     setWatermarkBlur,
     quality,
     setQuality,
-    onAutoColor, onConfigPatch,
+    onAutoColor, onAutoLogoColor, onConfigPatch,
     watermarkMode,
     setWatermarkMode,
     mixedWatermarkConfig,
@@ -248,6 +250,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         if(onConfigPatch) onConfigPatch(patch);
         else setMixedWatermarkConfig(prev=>({...prev,...patch}));
     };
+    const textFieldLabels = getWatermarkTextFieldLabels(mixedWatermarkConfig);
     const [localBatch, setLocalBatch] = useState<boolean>(false);
     const isBatch = batchEditing ?? localBatch;
     const setIsBatch = (value:boolean) => {setLocalBatch(value);onBatchEditingChange?.(value);};
@@ -1366,15 +1369,17 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                     </div>}
 
                                     <div className="space-y-2">
-                                        <Label>第一行</Label>
-                                        <WatermarkTextInput type="text" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" title="第一行文字" aria-label="第一行" maxLength={120} placeholder="请输入第一行文字" value={mixedWatermarkConfig.textLine1} onValueChange={(value)=>setMixedWatermarkConfig(prev=>({ ...prev, textLine1: value }))} />
+                                        <Label>{textFieldLabels.textLine1}</Label>
+                                        <WatermarkTextInput type="text" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" title={textFieldLabels.textLine1Placeholder} aria-label={textFieldLabels.textLine1} maxLength={120} placeholder={textFieldLabels.textLine1Placeholder} value={mixedWatermarkConfig.textLine1} onValueChange={(value)=>setMixedWatermarkConfig(prev=>({ ...prev, textLine1: value }))} />
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>第二行</Label>
-                                        <WatermarkTextInput type="text" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" title="第二行文字" aria-label="第二行" maxLength={120} placeholder="请输入第二行文字" value={mixedWatermarkConfig.textLine2} onValueChange={(value)=>setMixedWatermarkConfig(prev=>({ ...prev, textLine2: value }))} />
+                                        <Label>{textFieldLabels.textLine2}</Label>
+                                        <WatermarkTextInput type="text" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" title={textFieldLabels.textLine2Placeholder} aria-label={textFieldLabels.textLine2} maxLength={120} placeholder={textFieldLabels.textLine2Placeholder} value={mixedWatermarkConfig.textLine2} onValueChange={(value)=>setMixedWatermarkConfig(prev=>({ ...prev, textLine2: value }))} />
                                     </div>
-                                    <WatermarkColorControl value={mixedWatermarkConfig.color} onAuto={onAutoColor}
+                                    <WatermarkColorControl label="文字颜色" value={mixedWatermarkConfig.color} onAuto={onAutoColor}
                                         onChange={color => updateConfig({color})} />
+                                    {watermarkMode === "mixed" && <WatermarkColorControl label="Logo颜色" autoLabel="智能" value={mixedWatermarkConfig.iconColor || mixedWatermarkConfig.color} onAuto={onAutoLogoColor}
+                                        onChange={iconColor => updateConfig({iconColor})} />}
                                     <WatermarkFontPicker label={mixedWatermarkConfig.compactMode?'名称字体':'统一字体'} value={mixedWatermarkConfig.fontId} text={[mixedWatermarkConfig.textLine1,mixedWatermarkConfig.textLine2].filter(Boolean).join(' · ')}
                                         onChange={fontId => updateConfig({fontId,captionFontId:fontId})} />
                                     {mixedWatermarkConfig.compactMode && <WatermarkFontPicker label="作者字体" value={mixedWatermarkConfig.authorFontId||mixedWatermarkConfig.fontId} text={mixedWatermarkConfig.compactAuthor??'笑谈间气吐霓虹'} onChange={authorFontId=>updateConfig({authorFontId})}/>}
