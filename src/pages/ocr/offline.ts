@@ -1,9 +1,10 @@
-const CACHE = 'mytools-ocr-offline-v1';
+const CACHE = 'mytools-ocr-offline-v2';
 export async function prepareOffline(progress: (message: string) => void): Promise<void> {
     if (!import.meta.env.PROD) throw new Error('开发预览不提供离线副本；发布版可保存完整离线包。');
     if (!('serviceWorker' in navigator) || !('caches' in window)) throw new Error('当前浏览器无法保存离线副本。');
     const existing = await navigator.serviceWorker.getRegistration('/ocr');
     const registration = existing && new URL(existing.scope).pathname === '/ocr' ? existing : await navigator.serviceWorker.register('/ocr-offline-sw.js', { scope: '/ocr', updateViaCache: 'none' });
+    if (navigator.onLine && existing) await registration.update().catch(() => {});
     const worker = registration.installing || registration.waiting || registration.active;
     if (worker && worker.state !== 'activated') await new Promise<void>((resolve, reject) => {
         worker.addEventListener('statechange', () => {

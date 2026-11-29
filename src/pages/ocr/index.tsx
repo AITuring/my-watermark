@@ -31,20 +31,21 @@ function OcrResultRow({ item, busy, available, update, retry, remove, copy, down
             <div className="min-w-0">
                 <div className="flex min-h-40 items-center justify-center overflow-hidden rounded-xl bg-muted/50 p-2">
                     {preview && !previewFailed ? <div className="relative w-full max-w-sm"><img src={preview} alt={item.file.name} loading="lazy" className="block h-auto w-full rounded" onError={() => setPreviewFailed(true)} />
-                        {boxes && item.preview && item.lines.length > 0 && <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">{item.lines.map((line, index) => <rect key={index} {...line.box} fill="rgba(59,130,246,.12)" stroke="#3b82f6" strokeWidth=".0015" />)}</svg>}
+                        {boxes && item.preview && item.lines.length > 0 && <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">{item.lines.map((line, index) => <rect key={index} {...line.box} fill="rgba(59,130,246,.12)" stroke={line.confidence < .8 ? "#f59e0b" : "#3b82f6"} strokeWidth=".0015" />)}</svg>}
                     </div> : <p className="p-6 text-center text-xs text-muted-foreground">{item.status === 'error' ? '无法生成预览，可重试识别' : '识别后显示浏览器解码预览'}</p>}
                 </div>
                 <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><span>{(item.file.size / 1024 / 1024).toFixed(1)} MB</span><label className="flex items-center gap-2"><input type="checkbox" checked={boxes} onChange={event => setBoxes(event.target.checked)} />显示文字位置</label></div>
             </div>
             <div className="flex min-w-0 flex-col">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <span className="mr-auto text-sm text-muted-foreground">{item.layout === 'vertical' ? '竖排 · ' : ''}{item.lines.length} 行 · {item.text.length} 字符</span>
+                    <span className="mr-auto text-sm text-muted-foreground">{item.layout === 'vertical' ? '竖排 · ' : ''}{item.lines.length} 行 · {item.text.length} 字符{item.elapsedMs !== undefined ? ` · ${(item.elapsedMs / 1000).toFixed(1)} 秒` : ''}</span>
                     <button className={button} disabled={!item.text} onClick={copy}><Copy size={14} />复制</button>
                     <button className={button} disabled={!item.text} onClick={download}><Download size={14} />TXT</button>
                     <button className={button} disabled={busy || available !== true} onClick={() => retry()}>重新识别</button>
                     <button className={button} disabled={busy || available !== true} onClick={() => retry('vertical')}>竖排识别</button>
                 </div>
                 <textarea aria-label={`${item.file.name} 的识别文字`} value={item.text} disabled={item.status === 'running'} onChange={event => update(item.id, { text: event.target.value })} placeholder={item.status === 'running' ? '正在浏览器中识别…' : item.status === 'pending' ? '已加入识别队列，结果会自动显示在这里。' : '可在此校对或补充文字。'} rows={Math.min(14, Math.max(6, item.text.split('\n').length + 1))} className="min-h-48 w-full flex-1 resize-y rounded-lg border border-border bg-background p-4 text-sm leading-7 focus:outline-none focus:ring-2 focus:ring-ring" />
+                {item.lines.some(line => line.confidence < .8) && <p className="mt-3 text-xs text-muted-foreground">有低置信度文字，请重点核对；位置框以橙色标注。置信度不代表准确率。</p>}
                 {item.error && <p role="alert" className="mt-3 text-sm text-destructive">{item.error}</p>}
                 {item.status === 'done' && !item.text && <p className="mt-3 text-sm text-muted-foreground">没有识别到文字，请切换自动暗图增强后重试。</p>}
             </div>
@@ -118,7 +119,7 @@ export default function OcrPage() {
                     if (!mounted.current) break;
                     dispose.current = engine.disposeBrowserEngine;
                     const data = await engine.recognizeBrowser(item.file, requestedLayout, enhance, message => update(item.id, { progress: message }));
-                    update(item.id, { text: data.text, lines: data.lines, preview: data.preview, layout: data.layout, status: 'done', error: undefined, progress: undefined });
+                    update(item.id, { text: data.text, lines: data.lines, preview: data.preview, layout: data.layout, status: 'done', error: undefined, progress: undefined, elapsedMs: data.elapsedMs, engine: data.engine });
                 } catch (cause) {
                     if (!mounted.current) break;
                     update(item.id, { status: 'error', error: cause instanceof Error ? cause.message : '识别失败，请重试。' });
@@ -193,7 +194,7 @@ export default function OcrPage() {
             <p>拖入多张图片，自动识别并逐行展示图文</p>
             <p className="mt-2 text-sm text-muted-foreground">也可以粘贴截图，或点击“添加图片 / RAW”</p>
         </div>}
-        {items.length > 0 && <p className="mt-5 text-xs text-muted-foreground">竖排按列从右到左、列内从上到下读取；漏识别时可点该图的“竖排识别”。文字可直接编辑，修改后的内容会用于复制和导出。专名、年代和标点建议对照原图校对。</p>}
+        {items.length > 0 && <p className="mt-5 text-xs text-muted-foreground">竖排按列从右到左、列内从上到下读取；漏识别时可点该图的“竖排识别”。采用 PP-OCRv5 检测及透视校正。文字可直接编辑，修改后的内容会用于复制和导出。专名、年代和标点建议对照原图校对。</p>}
         {error && <p role="alert" className="mt-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</p>}
     </main>;
 }
