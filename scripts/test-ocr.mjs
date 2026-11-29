@@ -37,3 +37,29 @@ for (const line of [...vertical.lines, ...horizontal.lines]) {
     assert.ok(line.box.x + line.box.width <= 1.001 && line.box.y + line.box.height <= 1.001);
 }
 console.log('PaddleOCR real-geometry reading order and normalized position checks passed');
+
+const policySource = await readFile(new URL('../src/pages/ocr/recognition-policy.ts', import.meta.url), 'utf8');
+const policyCode = ts.transpileModule(policySource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
+const { needsDetailedPass, preferDetailedPass } = await import(`data:text/javascript;base64,${Buffer.from(policyCode).toString('base64')}`);
+const corpus = JSON.parse(await readFile(new URL('./fixtures/ocr/corpus-cases.json', import.meta.url), 'utf8'));
+for (const id of [13,16]) {
+    const c = corpus.find(item=>item.id===id);
+    const lines = orderLines(c.variants[1280].items,c.width,c.height,'auto').lines;
+    const start = lines.findIndex(line=>line.text.startsWith(id===13?'该砖表现':'该服饰'));
+    const end = lines.findIndex(line=>line.text===(id===13?'出行场景。':'绣花裙。'));
+    assert.equal(end-start,id===13?5:8,'Description must stay contiguous in its column');
+    assert.ok(lines.findIndex(line=>line.text.startsWith('收藏单位'))<start);
+}
+const oblique = corpus.find(item=>item.id===171);
+assert.ok(needsDetailedPass(oblique.variants[1280].items,Math.max(oblique.width,oblique.height)));
+assert.ok(preferDetailedPass(oblique.variants[1280].items,oblique.variants[2048].items));
+assert.equal(needsDetailedPass(oblique.variants[1280].items,1280),false);
+const corrected = orderLines(oblique.variants[2048].items,oblique.width,oblique.height,'auto');
+assert.equal(corrected.lines[0].text,'冷月栖禽图轴');
+assert.ok(corrected.lines[3].text.startsWith('作者：齐白石'));
+assert.ok(corrected.lines.at(-1).text==='职。');
+for (const id of [38,40,173]) {
+    const c=corpus.find(item=>item.id===id);
+    assert.equal(preferDetailedPass(c.variants[1280].items,c.variants[2048].items),false,'Do not accept extra border fragments or marginal changes');
+}
+console.log('Museum corpus: columns, oblique reading order and conservative detailed-pass selection passed');

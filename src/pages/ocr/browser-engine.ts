@@ -1,6 +1,6 @@
 import type LibRaw from 'libraw-wasm';
-import type { OcrResultItem } from '@paddleocr/paddleocr-js/dist/index';
 import { orderLines } from './result-layout';
+import { recognitionQuality, needsDetailedPass, preferDetailedPass } from './recognition-policy';
 import { PaddleClient } from './paddle-client';
 const BASE = '/ocr/assets/v2';
 export type Layout = 'auto' | 'horizontal' | 'vertical';
@@ -61,7 +61,6 @@ async function decode(file: File): Promise<HTMLCanvasElement> {
         throw new Error('当前浏览器无法解码此文件，请转换为 JPEG/PNG 后重试。');
     }
 }
-const quality=(items: OcrResultItem[])=>items.reduce((sum,item)=>sum+item.text.trim().length*item.score*item.score,0);
 export async function recognizeBrowser(file: File, layout: Layout, enhance: boolean, progress: (message: string) => void) {
     const started=performance.now();progress('正在浏览器中解码图片…');
     const image=await decode(file);
@@ -70,6 +69,11 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
         const engine=client || (client=new PaddleClient());
         progress('正在检测文字、校正透视并识别…');
         let result=await engine.predict(image,{textDetLimitSideLen:1280,textDetLimitType:'max',textRecScoreThresh:.55});
+        if (needsDetailedPass(result.items,Math.max(image.width,image.height))) {
+            progress('正在复核倾斜展牌的小字…');
+            const detailed=await engine.predict(image,{textDetLimitSideLen:2048,textDetLimitType:'max',textRecScoreThresh:.55});
+            if (preferDetailedPass(result.items,detailed.items)) result=detailed;
+        }
         if (enhance) {
             const sample=bound(image,image.width,image.height,256);
             const rgba=sample.getContext('2d')!.getImageData(0,0,sample.width,sample.height).data;
@@ -82,7 +86,7 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
                 ctx.drawImage(image,0,0);const data=ctx.getImageData(0,0,image.width,image.height);
                 for(let i=0;i<data.data.length;i+=4)for(let c=0;c<3;c++)data.data[i+c]=255*Math.pow(data.data[i+c]/255,.65);
                 ctx.putImageData(data,0,0);
-                try {const candidate=await engine.predict(improved,{textDetLimitSideLen:1280,textDetLimitType:'max',textRecScoreThresh:.55});if(quality(candidate.items)>quality(result.items))result=candidate;}
+                try {const candidate=await engine.predict(improved,{textDetLimitSideLen:1280,textDetLimitType:'max',textRecScoreThresh:.55});if(recognitionQuality(candidate.items)>recognitionQuality(result.items))result=candidate;}
                 finally {improved.width=improved.height=1;}
             }
         }
