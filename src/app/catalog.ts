@@ -10,6 +10,14 @@ export interface AppCatalogItem {
 }
 
 export const appCatalog: AppCatalogItem[] = [
+    {
+        id: "ocr",
+        label: "图片文字提取",
+        url: "/ocr",
+        icon: "lucide:scan-text",
+        description: "批量提取图片和 RAW 中的中英文，支持暗图增强与文本打包导出",
+        component: () => import("../pages/ocr"),
+    },
 
     // {
     //     id: "reading-notes",

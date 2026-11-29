@@ -1,5 +1,6 @@
 import {
     Crop,
+    ScanText,
     FileArchive,
     ImagePlus,
     Images,
@@ -19,6 +20,7 @@ export const menuItems = [
     { path: "/puzzle", icon: PanelsTopLeft, label: "图片拼接" },
     { path: "/crop", icon: Crop, label: "图片裁切" },
     { path: "/rename", icon: Pencil, label: "图片重命名" },
+    { path: "/ocr", icon: ScanText, label: "图片文字提取" },
     { path: "/photo-exif", icon: Info, label: "照片 EXIF" },
     { path: "/google-photo", icon: Images, label: "Google 相册" },
     { path: "/compress", icon: FileArchive, label: "图片压缩" },

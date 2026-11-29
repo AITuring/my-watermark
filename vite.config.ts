@@ -11,6 +11,8 @@ import { prerenderPreview } from './plugins/prerenderPreview';
 import { splitIsolationHeaders } from './plugins/splitIsolationHeaders';
 import { inlineCriticalAssets } from './plugins/inlineCriticalAssets.mjs';
 
+import { ocrOfflineManifest } from "./plugins/ocrOffline";
+
 const enableLegacy = process.env.LEGACY_BUILD === "true";
 
 export default defineConfig({
@@ -18,6 +20,7 @@ export default defineConfig({
         inlineCriticalAssets(),
         react(),
         localSplitPlugin(),
+        ocrOfflineManifest(),
         localSongCatalogPlugin(),
         enableLegacy ? legacy() : null,
         splitIsolationHeaders(),

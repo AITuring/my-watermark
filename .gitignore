@@ -74,3 +74,6 @@ src/**/dist/
 # Downloaded local face models (installed by npm run people:setup)
 backend/people_models/*.onnx
 backend/people_models/*.part
+
+# Generated browser OCR models and decoders (prebuild/predev)
+public/ocr/assets/
