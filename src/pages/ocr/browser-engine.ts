@@ -96,3 +96,11 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
     finally {image.width=image.height=1;}
 }
 export async function disposeBrowserEngine() {client?.dispose();client=undefined;}
+
+// Decode details only when the user opens the review view; keep batch rows small.
+export async function createReviewImage(file: File): Promise<Blob> {
+    const image=await decode(file);
+    try {
+        return await new Promise<Blob>((resolve,reject)=>image.toBlob(blob=>blob ? resolve(blob) : reject(new Error('无法生成校对图片')),'image/jpeg',.95));
+    } finally { image.width=image.height=1; }
+}
