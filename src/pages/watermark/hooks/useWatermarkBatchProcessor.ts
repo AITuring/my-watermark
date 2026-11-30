@@ -13,8 +13,8 @@ interface UseWatermarkBatchProcessorOptions {
     watermarkColorUrls: Record<string, string>;
     watermarkOpacity: number;
     watermarkBlur: boolean;
-    /** The independent watermark exactly as set for one image. */
-    resolveTransparentWatermark: (imageId: string) => {
+    /** The independent watermark; one setting shared by every exported image. */
+    transparentWatermark: {
         enabled: boolean; url: string; opacity: number; scale: number; position: {x: number; y: number};
     };
     copyrightStatement: string;
@@ -37,7 +37,7 @@ export function useWatermarkBatchProcessor({
     watermarkColorUrls,
     watermarkOpacity,
     watermarkBlur,
-    resolveTransparentWatermark,
+    transparentWatermark,
     copyrightStatement,
     quality,
     downloadMode = 'zip',
@@ -159,7 +159,7 @@ export function useWatermarkBatchProcessor({
                                 throw new Error(`图片 ${img.id} 的水印加载失败`);
                             }
 
-                            const protection = resolveTransparentWatermark(img.id);
+                            const protection = transparentWatermark;
                             const transparentImg = protection.enabled && protection.url
                                 ? await getWatermarkImage(protection.url)
                                 : undefined;
@@ -280,7 +280,7 @@ export function useWatermarkBatchProcessor({
             oversizeThresholdBytes,
             updateProgressSmoothly,
             watermarkBlur,
-            resolveTransparentWatermark,
+            transparentWatermark,
             copyrightStatement,
             watermarkColorUrls,
             watermarkOpacity,
