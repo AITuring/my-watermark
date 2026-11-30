@@ -9,7 +9,7 @@ import { FILE_ACCEPT, validateFile, textBundle, type OcrItem } from './model';
 const ReviewDialog = lazy(() => import('./review-dialog'));
 const button = 'ocr-button';
 const statusLabel = { pending: '待识别', running: '识别中', done: '已完成', error: '失败' };
-function OcrResultRow({ item, busy, available, update, retry, remove, copy, download }: {
+export function OcrResultRow({ item, busy, available, update, retry, remove, copy, download }: {
     item: OcrItem; busy: boolean; available: boolean | null;
     update: (id: string, changes: Partial<OcrItem>) => void;
     retry: (layout?: 'auto' | 'horizontal' | 'vertical') => void; remove: () => void; copy: () => void; download: () => void;
@@ -33,6 +33,13 @@ function OcrResultRow({ item, busy, available, update, retry, remove, copy, down
             <span className={`ocr-status ocr-status-${item.status}`} role="status">{item.status==='done' ? <CheckCircle2 size={13}/> : item.status==='running' ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none"/> : null}{item.status === 'running' && item.progress ? item.progress : statusLabel[item.status]}</span>
             <button className="rounded p-2 hover:bg-accent disabled:opacity-40" disabled={busy} aria-label={`移除 ${item.file.name}`} onClick={remove}><X size={16} /></button>
         </div>
+        <div className="ocr-item-actions">
+            <span className="mr-auto text-sm text-muted-foreground">{item.layout === 'vertical' ? '竖排 · ' : ''}{item.lines.length} 行 · {item.text.length} 字符{item.elapsedMs !== undefined ? ` · ${(item.elapsedMs / 1000).toFixed(1)} 秒` : ''}</span>
+            <button className={button} disabled={!item.text} onClick={copy}><Copy size={14} />复制</button>
+            <button className={button} disabled={!item.text} onClick={download}><Download size={14} />TXT</button>
+            <button className={button} disabled={busy || available !== true} onClick={() => retry()}>重新识别</button>
+            <button className={button} disabled={busy || available !== true} onClick={() => retry('vertical')}>竖排识别</button>
+        </div>
         <div className="ocr-result-grid">
             <div className="min-w-0">
                 <div className={`ocr-image-stage ${item.status==='running' ? 'is-scanning' : ''}`}>
@@ -42,17 +49,14 @@ function OcrResultRow({ item, busy, available, update, retry, remove, copy, down
                     </button> : <p className="p-6 text-center text-xs text-muted-foreground">{item.status === 'error' ? '无法生成预览，可重试识别' : '识别后显示浏览器解码预览'}</p>}
                     {item.status==='running' && <span className="ocr-image-scan" aria-hidden="true"/>}
                 </div>
-                <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><span>{(item.file.size / 1024 / 1024).toFixed(1)} MB</span><label className="flex items-center gap-2"><input type="checkbox" checked={boxes} onChange={event => setBoxes(event.target.checked)} />显示文字位置</label></div>
             </div>
-            <div className="flex min-w-0 flex-col">
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <span className="mr-auto text-sm text-muted-foreground">{item.layout === 'vertical' ? '竖排 · ' : ''}{item.lines.length} 行 · {item.text.length} 字符{item.elapsedMs !== undefined ? ` · ${(item.elapsedMs / 1000).toFixed(1)} 秒` : ''}</span>
-                    <button className={button} disabled={!item.text} onClick={copy}><Copy size={14} />复制</button>
-                    <button className={button} disabled={!item.text} onClick={download}><Download size={14} />TXT</button>
-                    <button className={button} disabled={busy || available !== true} onClick={() => retry()}>重新识别</button>
-                    <button className={button} disabled={busy || available !== true} onClick={() => retry('vertical')}>竖排识别</button>
-                </div>
+            <div className="ocr-editor-pane">
                 <textarea aria-label={`${item.file.name} 的识别文字`} value={item.text} disabled={item.status === 'running'} onChange={event => update(item.id, { text: event.target.value })} placeholder={item.status === 'running' ? '正在浏览器中识别…' : item.status === 'pending' ? '已加入识别队列，结果会自动显示在这里。' : '可在此校对或补充文字。'} rows={Math.min(14, Math.max(6, item.text.split('\n').length + 1))} className="ocr-result-text" />
+            </div>
+        </div>
+        <div className="ocr-item-footer">
+            <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><span>{(item.file.size / 1024 / 1024).toFixed(1)} MB</span><label className="flex items-center gap-2"><input type="checkbox" checked={boxes} onChange={event => setBoxes(event.target.checked)} />显示文字位置</label></div>
+            <div>
                 {item.lines.some(line => line.confidence < .8) && <p className="mt-3 text-xs text-muted-foreground">有低置信度文字，请重点核对；位置框以橙色标注。置信度不代表准确率。</p>}
                 {item.error && <p role="alert" className="mt-3 text-sm text-destructive">{item.error}</p>}
                 {item.status === 'done' && !item.text && <p className="mt-3 text-sm text-muted-foreground">没有识别到文字，请切换自动暗图增强后重试。</p>}
