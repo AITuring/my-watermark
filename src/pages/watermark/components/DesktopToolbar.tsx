@@ -11,6 +11,7 @@ import WatermarkLayoutControl from "./WatermarkLayoutControl";
 import WatermarkDirectionSwitch from "./WatermarkDirectionSwitch";
 import CaptionReviewDialog, {type CaptionReviewItem} from './CaptionReviewDialog';
 import WatermarkExportMenu from "@/components/image-workbench/ImageExportMenu";
+import WatermarkScopeGuide from './WatermarkScopeGuide';
 
 interface DesktopToolbarProps {
     imageTint: string;
@@ -108,7 +109,7 @@ export default function DesktopToolbar(props: DesktopToolbarProps) {
         <SettingsDialog.Root modal={false} open={drawerOpen} onOpenChange={setDrawerOpen}>
             <SettingsDialog.Portal>
                 <SettingsDialog.Content className="wm-inspector wm-settings-drawer" onPointerDownOutside={event=>event.preventDefault()} onFocusOutside={event=>event.preventDefault()}>
-                    <header className="wm-drawer-heading"><div><SettingsDialog.Title>水印设置</SettingsDialog.Title><SettingsDialog.Description>{props.editScope==='all'?'外观设置应用到全部图片，文字内容只改当前图片':'设置仅应用到当前图片'}</SettingsDialog.Description></div><SettingsDialog.Close className="wm-drawer-close" aria-label="关闭设置"><X size={18}/></SettingsDialog.Close></header>
+                    <header className="wm-drawer-heading"><div className="wm-drawer-title-row"><SettingsDialog.Title>水印设置</SettingsDialog.Title><WatermarkScopeGuide scope={props.editScope}/><SettingsDialog.Description title={props.editScope==='all'?'修改作用于全部图片，文字内容除外':'修改只作用于当前图片，标「所有图片」的除外'}>{props.editScope==='all'?'范围：全部图片':'范围：当前图片'}</SettingsDialog.Description></div><SettingsDialog.Close className="wm-drawer-close" aria-label="关闭设置"><X size={18}/></SettingsDialog.Close></header>
                     <div className="wm-drawer-body">
             {textMode && <section className="wm-settings-section wm-typography-grid" aria-label="排版">
                 <div className="wm-settings-section-heading"><h3>排版</h3><div className="wm-auto-fit-row"><label title="显示图案、时代、名称和作者署名"><span>精简模式</span><Switch aria-label="精简模式" checked={Boolean(config.compactMode)} onCheckedChange={compactMode=>update({compactMode})}/></label><button type="button" className="wm-settings-reset" aria-label="恢复自动设置" title="恢复自动大小、排版、位置与颜色" onClick={props.onResetSmart}><RotateCcw size={14}/></button></div></div>
