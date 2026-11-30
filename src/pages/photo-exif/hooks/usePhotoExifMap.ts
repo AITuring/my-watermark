@@ -1,28 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import AMapLoader from "@amap/amap-jsapi-loader";
+import { loadAMap } from "@/components/amap/load-amap";
 import { DEFAULT_MAP_CENTER } from "@/pages/photo-exif/constants";
 import type { GpsPoint, MapInstanceLike, MapLoadState, MapSdkLike, MarkerLike } from "@/pages/photo-exif/types";
 import { extractLngLat } from "@/pages/photo-exif/utils";
 
-let amapSdkPromise: Promise<MapSdkLike> | null = null;
-
-const loadAmapSdk = async (): Promise<MapSdkLike> => {
-    if (!amapSdkPromise) {
-        (window as Window & { _AMapSecurityConfig?: Record<string, string> })._AMapSecurityConfig = {
-            securityJsCode: "8d5961ba4c131a09904cab742029ca42",
-        };
-        amapSdkPromise = (AMapLoader.load({
-            key: "55b6c2fbb0875490d011d74ad99aac31",
-            version: "2.0",
-            plugins: ["AMap.Geocoder", "AMap.PlaceSearch"],
-        }) as Promise<MapSdkLike>).catch((error) => {
-            amapSdkPromise = null;
-            (AMapLoader as typeof AMapLoader & { reset?: () => void }).reset?.();
-            throw error;
-        });
-    }
-    return amapSdkPromise;
-};
+const loadAmapSdk = () => loadAMap<MapSdkLike>(["AMap.Geocoder", "AMap.PlaceSearch"]);
 
 interface UsePhotoExifMapOptions {
     point: GpsPoint | null;
