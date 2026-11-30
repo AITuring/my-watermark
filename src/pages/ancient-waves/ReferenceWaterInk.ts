@@ -24,7 +24,7 @@ void main() {
     // height and momentum fields therefore bend neighbouring lines together
     // instead of letting independent strokes cross each other.
     displaced.x += velocityX * uDrift + elevation * 2.0;
-    displaced.y += elevation * uLift - velocityY * 18.0;
+    displaced.y += elevation * uLift - velocityY * 25.0;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
 }
 `;
@@ -34,8 +34,15 @@ uniform sampler2D uLines;
 varying vec2 vUv;
 void main() {
     vec4 ink = texture2D(uLines, vUv);
-    if (ink.a < 0.01) discard;
-    gl_FragColor = ink;
+    vec2 waterUv = vec2(vUv.x, 1.0 - vUv.y);
+    float elevation = texture2D(uWater, waterUv).r - 0.5;
+    // A restrained wash lets the physically displaced crest read between the
+    // brush lines while keeping the paper visible beneath it.
+    float washAlpha = min(0.045, abs(elevation) * 0.12);
+    vec4 wash = vec4(vec3(0.22, 0.24, 0.21), washAlpha);
+    gl_FragColor = ink.a < 0.01
+        ? wash
+        : vec4(mix(wash.rgb, ink.rgb, ink.a), max(wash.a, ink.a));
     #include <colorspace_fragment>
 }
 `;
@@ -76,8 +83,8 @@ export class ReferenceWaterInk {
                 // The shallow-water solver is expressed in painted pixels;
                 // these gains expose its measured crest height and momentum
                 // without letting neighbouring rows shear apart.
-                uLift: { value: 86 },
-                uDrift: { value: 14 },
+                uLift: { value: 120 },
+                uDrift: { value: 20 },
             },
             transparent: true,
             depthTest: false,
