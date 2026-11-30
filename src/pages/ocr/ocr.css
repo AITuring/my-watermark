@@ -58,3 +58,55 @@
   .ocr-status { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .ocr-page *, .ocr-review * { transition: none !important; } }
+/* Compact workspace chrome keeps the first result above the fold. */
+.ocr-page { --ocr-art-paper: #fff; padding-top: 18px; }
+.dark .ocr-page { --ocr-art-paper: #1c2425; }
+.ocr-header { gap: 16px; padding: 16px 0 18px; }
+.ocr-app-icon { width: 38px; height: 38px; border-radius: 12px; }
+.ocr-app-icon svg { width: 21px; height: 21px; }
+.ocr-header h1 { font-size: 21px; }
+.ocr-header p { margin-top: 3px; font-size: 12px; }
+.ocr-toolbar { padding: 12px 16px 9px; margin-bottom: 18px; border-radius: 13px; }
+.ocr-toolbar-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; padding-top: 8px; border-top: 1px solid hsl(var(--border) / .45); }
+.ocr-toolbar-footer .ocr-queue-summary { display: flex; gap: 8px; margin: 0; padding: 0; border: 0; font-size: 11px; }
+.ocr-export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: auto; }
+.ocr-export-actions .ocr-button { border: 0; min-height: 28px; padding: 4px 8px; font-size: 11px; color: hsl(var(--muted-foreground)); }
+.ocr-format-details { position: relative; color: hsl(var(--muted-foreground)); font-size: 11px; margin-left: auto; }
+.ocr-export-actions + .ocr-format-details { margin-left: 0; }
+.ocr-format-details summary { cursor: pointer; padding: 5px 0; }
+.ocr-format-details p { position: absolute; z-index: 10; top: 100%; right: 0; width: min(310px,75vw); padding: 14px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--popover)); color: hsl(var(--popover-foreground)); box-shadow: 0 8px 30px #0002; line-height: 1.8; }
+.ocr-scan-art { width: 230px; height: 144px; color: var(--ocr-accent); overflow: visible; margin-bottom: 2px; }
+.ocr-art-photo { transform-origin: 75px 80px; transform: rotate(-7deg); }
+.ocr-art-text { transform-origin: 183px 80px; transform: rotate(6deg); }
+.ocr-art-scanner { animation: ocr-art-sweep 2.8s ease-in-out 3; }
+.ocr-art-spark { transform-origin: 139px 23px; animation: ocr-spark 2.8s ease-in-out 3; }
+.ocr-dropzone { gap: 10px; min-height: 340px; }
+.ocr-dropzone:hover .ocr-art-scanner, .is-dragging .ocr-art-scanner { animation: ocr-art-sweep 2.8s ease-in-out infinite; }
+.ocr-dropzone .ocr-art-photo, .ocr-dropzone .ocr-art-text { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+.ocr-dropzone:hover .ocr-art-photo, .is-dragging .ocr-art-photo { transform: rotate(-12deg) translateX(-4px); }
+.ocr-dropzone:hover .ocr-art-text, .is-dragging .ocr-art-text { transform: rotate(10deg) translateX(4px); }
+.ocr-page.is-dragging .ocr-dropzone, .ocr-page.is-dragging .ocr-toolbar { border-color: var(--ocr-accent); background: var(--ocr-soft); }
+.ocr-image-stage { position: relative; }
+.ocr-image-scan { position: absolute; pointer-events: none; inset: 0; overflow: hidden; border-radius: inherit; }
+.ocr-image-scan::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; top: 0; background: var(--ocr-accent); box-shadow: 0 -10px 30px 8px var(--ocr-soft); animation: ocr-image-sweep 2.4s ease-in-out infinite; }
+.ocr-result-card { animation: ocr-card-arrive .28s ease-out both; }
+.ocr-button:active:not(:disabled) { transform: translateY(1px); }
+@keyframes ocr-art-sweep { 0%,100% { transform: translateY(0); } 50% { transform: translateY(42px); } }
+@keyframes ocr-spark { 0%,100% { opacity: .35; transform: scale(.85); } 50% { opacity: .8; transform: scale(1.12); } }
+@keyframes ocr-image-sweep { 0% { top: 0; opacity: 0; } 10%,85% { opacity: .7; } 100% { top: 100%; opacity: 0; } }
+@keyframes ocr-card-arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 767px) {
+  .ocr-page { padding-top: 14px; }
+  .ocr-header { flex-direction: row; flex-wrap: wrap; gap: 10px; padding: 14px 0; }
+  .ocr-header h1 { font-size: 20px; }
+  .ocr-header p { font-size: 11px; }
+  .ocr-offline { font-size: 10px; }
+  .ocr-toolbar { padding: 12px; }
+  .ocr-toolbar-footer { gap: 6px 10px; }
+  .ocr-export-actions { margin-left: 0; }
+  .ocr-scan-art { width: 200px; height: 125px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ocr-page *, .ocr-page *::after, .ocr-page *::before { animation: none !important; transition: none !important; }
+  .ocr-button:active:not(:disabled) { transform: none; }
+}

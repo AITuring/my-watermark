@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Copy, Download, ScanText, Upload, X, CheckCircle2, Loader2, ShieldCheck, ImagePlus, ZoomIn } from 'lucide-react';
+import { ArrowLeft, Copy, Download, ScanText, Upload, X, CheckCircle2, Loader2, ShieldCheck, ZoomIn } from 'lucide-react';
 import { toast } from 'sonner';
 import './ocr.css';
+import ScanIllustration from './scan-illustration';
 import { FILE_ACCEPT, validateFile, textBundle, type OcrItem } from './model';
 
 const ReviewDialog = lazy(() => import('./review-dialog'));
@@ -34,11 +35,12 @@ function OcrResultRow({ item, busy, available, update, retry, remove, copy, down
         </div>
         <div className="ocr-result-grid">
             <div className="min-w-0">
-                <div className="ocr-image-stage">
+                <div className={`ocr-image-stage ${item.status==='running' ? 'is-scanning' : ''}`}>
                     {preview && !previewFailed ? <button ref={previewButton} style={{maxWidth:480*aspect}} type="button" aria-label={`放大并校正 ${item.file.name}`} title="点击放大，对照校正" onClick={()=>setReviewing(true)} className="relative block w-full cursor-zoom-in rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><img src={preview} alt={item.file.name} loading="lazy" onLoad={event=>setAspect(event.currentTarget.naturalWidth/event.currentTarget.naturalHeight)} className="block h-auto w-full rounded" onError={() => setPreviewFailed(true)} />
                         {boxes && item.preview && item.lines.length > 0 && <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">{item.lines.map((line, index) => <rect key={index} {...line.box} fill="rgba(59,130,246,.12)" stroke={line.confidence < .8 ? "#f59e0b" : "#3b82f6"} strokeWidth=".0015" />)}</svg>}
                         <span className="ocr-zoom-hint"><ZoomIn size={14}/>放大校对</span>
                     </button> : <p className="p-6 text-center text-xs text-muted-foreground">{item.status === 'error' ? '无法生成预览，可重试识别' : '识别后显示浏览器解码预览'}</p>}
+                    {item.status==='running' && <span className="ocr-image-scan" aria-hidden="true"/>}
                 </div>
                 <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><span>{(item.file.size / 1024 / 1024).toFixed(1)} MB</span><label className="flex items-center gap-2"><input type="checkbox" checked={boxes} onChange={event => setBoxes(event.target.checked)} />显示文字位置</label></div>
             </div>
@@ -62,6 +64,8 @@ function OcrResultRow({ item, busy, available, update, retry, remove, copy, down
 
 export default function OcrPage() {
     const [items, setItems] = useState<OcrItem[]>([]);
+    const [dragging, setDragging] = useState(false);
+    const dragDepth = useRef(0);
     const [enhance, setEnhance] = useState(true);
     const [layout, setLayout] = useState<'auto' | 'horizontal' | 'vertical'>('auto');
     const [busy, setBusy] = useState(false);
@@ -168,9 +172,11 @@ export default function OcrPage() {
         if (running.current) return;
         setItems(current => current.filter(item => item.id !== id));
     }
-    return <main className="ocr-page"
+    return <main className={`ocr-page ${dragging ? 'is-dragging' : ''}`}
+        onDragEnter={event=>{if(event.dataTransfer.types.includes('Files')){dragDepth.current++;setDragging(true);}}}
+        onDragLeave={()=>{dragDepth.current=Math.max(0,dragDepth.current-1);if(!dragDepth.current)setDragging(false);}}
         onDragOver={event => event.preventDefault()}
-        onDrop={event => { event.preventDefault(); selectFiles(Array.from(event.dataTransfer.files)); }}
+        onDrop={event => { event.preventDefault(); dragDepth.current=0;setDragging(false);selectFiles(Array.from(event.dataTransfer.files)); }}
         onPaste={event => { const files = Array.from(event.clipboardData.files); if (files.length) { event.preventDefault(); selectFiles(files); } }}>
 
         <nav className="ocr-nav"><Link to="/" className="inline-flex items-center gap-2"><ArrowLeft size={15}/>应用库</Link><span className="inline-flex items-center gap-1.5"><ShieldCheck size={14}/>浏览器本地处理</span></nav>
@@ -178,7 +184,7 @@ export default function OcrPage() {
             <div className="flex items-center gap-4"><span className="ocr-app-icon"><ScanText size={26}/></span><div><h1>图片文字提取</h1><p>把照片里的文字，变成可编辑的内容。</p></div></div>
             <div className={`ocr-offline ${offlineReady ? 'is-ready' : ''}`} role="status">
                 {offlineReady ? <CheckCircle2 size={14}/> : offlinePreparing ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none"/> : <ShieldCheck size={14}/>}
-                <span title={offlineStatus}>{offlineReady ? '已就绪 · 支持离线' : offlineStatus}</span>
+                <span title={offlineStatus}>{offlineReady ? '已就绪 · 支持离线' : offlinePreparing ? '正在准备离线副本…' : '离线副本未保存'}</span>
                 {!offlineReady && !offlinePreparing && <button onClick={()=>void prepareOfflineCopy()}>重试</button>}
             </div>
         </header>
@@ -193,17 +199,19 @@ export default function OcrPage() {
                 {busy && <button className={button} disabled={stopping} onClick={() => { stop.current = true; setAutoRun(false); setStopping(true); }}> {stopping ? '完成当前图片后停止…' : '停止队列'}</button>}
                 {!busy && items.length > 0 && <button className={button} onClick={() => { setItems([]); setError(''); }}>清空列表</button>}
             </div>
-            <div className="ocr-toolbar-note"><span>导入即识别 · 支持拖拽和粘贴</span><details><summary>支持格式与限制</summary><p>JPG、PNG、HEIC、TIFF、WebP 等图片，以及 ARW、NEF、CR2/CR3、DNG、RAF、ORF、RW2 等 RAW。每张最大 256 MB。RAW 兼容性取决于解码器与设备内存，图片仅在浏览器处理。</p></details></div>
-            <p role="status" aria-live="polite" className="ocr-queue-summary">共 {items.length} 张 · 已完成 {completed} · 失败 {failed}{busy ? ' · 按顺序处理，失败后继续下一张' : ''}</p>
-            {items.length > 0 && <div className="mt-4 flex flex-wrap gap-2"><button className={button} disabled={!completed || busy} onClick={() => void copy(textBundle(items))}>复制汇总</button><button className={button} disabled={!completed || busy} onClick={() => download(textBundle(items), '图片文字汇总.txt')}>汇总 TXT</button><button className={button} disabled={!completed || busy} onClick={() => void exportZip()}>逐图 TXT 打包 ZIP</button></div>}
+            <div className="ocr-toolbar-footer">
+                <p role="status" aria-live="polite" className="ocr-queue-summary">{items.length ? <>共 {items.length} 张<span>·</span>已完成 {completed}{failed>0 && <><span>·</span>失败 {failed}</>}</> : '导入即识别 · 支持拖拽和粘贴'}</p>
+                {items.length>0 && <div className="ocr-export-actions"><button className={button} disabled={!completed || busy} onClick={()=>void copy(textBundle(items))}><Copy size={13}/>复制汇总</button><button className={button} disabled={!completed || busy} onClick={()=>download(textBundle(items),'图片文字汇总.txt')}>汇总 TXT</button><button className={button} disabled={!completed || busy} onClick={()=>void exportZip()}>打包 ZIP</button></div>}
+                <details className="ocr-format-details"><summary>格式与限制</summary><p>JPG、PNG、HEIC、TIFF、WebP 等，以及 ARW、NEF、CR2/CR3、DNG、RAF、ORF、RW2 等 RAW。每张最大 256 MB，RAW 兼容性取决于解码器与设备内存。</p></details>
+            </div>
         </section>
         {items.length ? <ul className="space-y-5" aria-label="图片与识别结果列表">{items.map(item => <OcrResultRow
             key={item.id} item={item} busy={busy} available={available} update={update}
             retry={mode => void recognize([item], mode || layout)} remove={() => remove(item.id)}
             copy={() => void copy(item.text)} download={() => download(item.text, `${item.file.name}.txt`)}
         />)}</ul> : <button type="button" className="ocr-dropzone" onClick={()=>input.current?.click()} aria-label="拖入或粘贴图片">
-            <span className="ocr-drop-icon"><ImagePlus size={32} strokeWidth={1.5}/></span>
-            <strong>拖入图片，开始提取文字</strong>
+            <ScanIllustration/>
+            <strong>{dragging ? '松开，让文字浮现' : '拖入图片，开始提取文字'}</strong>
             <span>点击选择文件，或直接粘贴截图</span>
             <span className="ocr-format-tags"><span>批量图片</span><span>相机 RAW</span><span>横排 / 竖排</span></span>
         </button>}
