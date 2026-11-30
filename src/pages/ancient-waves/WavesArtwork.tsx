@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
-import { AnimatedInk } from "./AnimatedInk";
 import { BreakingWater } from "./BreakingWater";
+import { ReferenceWaterInk } from "./ReferenceWaterInk";
 import { ShallowWater } from "./ShallowWater";
 
 const WIDTH = 1532;
@@ -137,9 +137,8 @@ export default function WavesArtwork({ playing, canvasRef }: WavesArtworkProps) 
         const waterCamera = new THREE.OrthographicCamera(-WIDTH / 2, WIDTH / 2, HEIGHT / 2, -HEIGHT / 2, 1, 1000);
         waterCamera.position.z = 500;
         waterCamera.lookAt(0, 0, 0);
-        const animatedInk = new AnimatedInk(water);
-        animatedInk.updateGeometry();
-        waterScene.add(animatedInk.mesh);
+        const referenceInk = new ReferenceWaterInk(water);
+        waterScene.add(referenceInk.mesh);
 
         // A separate particle surface can fold over itself; a height-field mesh cannot.
         const breakPositions = new Float32Array(MAX_BREAK_SEGMENTS * 6 * 3);
@@ -227,10 +226,9 @@ export default function WavesArtwork({ playing, canvasRef }: WavesArtworkProps) 
                 while (accumulator >= 1 / 60) {
                     water.step(1 / 60);
                     breakingWater.step(1 / 60, water);
-                    animatedInk.step(1 / 60);
+                    referenceInk.step();
                     accumulator -= 1 / 60;
                 }
-                animatedInk.updateGeometry();
                 updateBreakingGeometry();
                 render();
             }
@@ -245,7 +243,7 @@ export default function WavesArtwork({ playing, canvasRef }: WavesArtworkProps) 
             container.removeChild(renderer.domElement);
             paperGeometry.dispose();
             paperMaterial.dispose();
-            animatedInk.dispose();
+            referenceInk.dispose();
             breakGeometry.dispose();
             breakMaterial.dispose();
             paper.dispose();

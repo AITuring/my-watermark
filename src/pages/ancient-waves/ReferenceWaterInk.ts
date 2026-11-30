@@ -1,0 +1,109 @@
+import * as THREE from "three";
+import type { ShallowWater } from "./ShallowWater";
+
+const WIDTH = 1532;
+const HEIGHT = 964;
+const PAINTING = { x: 69, y: 39, width: 1380, height: 896 };
+
+const vertexShader = `
+uniform sampler2D uWater;
+uniform float uLift;
+uniform float uDrift;
+varying vec2 vUv;
+void main() {
+    vUv = uv;
+    // The simulation stores rows top-to-bottom; PlaneGeometry UVs run from
+    // bottom-to-top, so invert only the water lookup.
+    vec2 waterUv = vec2(uv.x, 1.0 - uv.y);
+    vec4 state = texture2D(uWater, waterUv);
+    float elevation = state.r - 0.5;
+    float velocityX = state.g - 0.5;
+    float velocityY = state.b - 0.5;
+    vec3 displaced = position;
+    // One continuous sheet carries the whole reference line drawing.  The
+    // height and momentum fields therefore bend neighbouring lines together
+    // instead of letting independent strokes cross each other.
+    displaced.x += velocityX * uDrift + elevation * 2.0;
+    displaced.y += elevation * uLift - velocityY * 18.0;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
+}
+`;
+
+const fragmentShader = `
+uniform sampler2D uLines;
+varying vec2 vUv;
+void main() {
+    vec4 ink = texture2D(uLines, vUv);
+    if (ink.a < 0.01) discard;
+    gl_FragColor = ink;
+    #include <colorspace_fragment>
+}
+`;
+
+export class ReferenceWaterInk {
+    readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    private readonly waterTexture: THREE.DataTexture;
+    private readonly lineTexture: THREE.Texture;
+
+    constructor(private readonly water: ShallowWater) {
+        this.waterTexture = new THREE.DataTexture(
+            water.rgba,
+            water.columns,
+            water.rows,
+            THREE.RGBAFormat,
+            THREE.UnsignedByteType,
+        );
+        this.waterTexture.minFilter = THREE.LinearFilter;
+        this.waterTexture.magFilter = THREE.LinearFilter;
+        this.waterTexture.wrapS = THREE.ClampToEdgeWrapping;
+        this.waterTexture.wrapT = THREE.ClampToEdgeWrapping;
+        this.waterTexture.needsUpdate = true;
+
+        this.lineTexture = new THREE.TextureLoader().load("/ancient-waves/ma-yuan-water-lines.png");
+        this.lineTexture.colorSpace = THREE.SRGBColorSpace;
+        this.lineTexture.minFilter = THREE.LinearFilter;
+        this.lineTexture.magFilter = THREE.LinearFilter;
+        this.lineTexture.wrapS = THREE.ClampToEdgeWrapping;
+        this.lineTexture.wrapT = THREE.ClampToEdgeWrapping;
+
+        const geometry = new THREE.PlaneGeometry(PAINTING.width, PAINTING.height, 180, 120);
+        const material = new THREE.ShaderMaterial({
+            vertexShader,
+            fragmentShader,
+            uniforms: {
+                uWater: { value: this.waterTexture },
+                uLines: { value: this.lineTexture },
+                // The shallow-water solver is expressed in painted pixels;
+                // these gains expose its measured crest height and momentum
+                // without letting neighbouring rows shear apart.
+                uLift: { value: 86 },
+                uDrift: { value: 14 },
+            },
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+        });
+        this.mesh = new THREE.Mesh(geometry, material);
+        this.mesh.position.set(
+            PAINTING.x + PAINTING.width / 2 - WIDTH / 2,
+            HEIGHT / 2 - PAINTING.y - PAINTING.height / 2,
+            35,
+        );
+        this.mesh.renderOrder = 2;
+        this.mesh.frustumCulled = false;
+    }
+
+    step() {
+        this.water.writePixels();
+        this.waterTexture.needsUpdate = true;
+    }
+
+    dispose() {
+        this.mesh.geometry.dispose();
+        this.mesh.material.dispose();
+        this.waterTexture.dispose();
+        this.lineTexture.dispose();
+    }
+}
+

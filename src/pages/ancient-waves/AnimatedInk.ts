@@ -5,7 +5,10 @@ import { tracedWaveLines } from "./tracedLines";
 const MOUNT_WIDTH = 1532;
 const MOUNT_HEIGHT = 964;
 const PAINTING = { x: 69, y: 39, width: 1380, height: 896 };
-const INK_SURFACE_SCALE = 75;
+// Keep the paper's brush rhythm legible while the simulated surface passes
+// underneath it.  The original album leaf has delicate, closely spaced lines;
+// a smaller lift prevents adjacent contours from colliding during a crest.
+const INK_SURFACE_SCALE = 52;
 
 interface Stroke {
     points: ReadonlyArray<readonly [number, number]>;
