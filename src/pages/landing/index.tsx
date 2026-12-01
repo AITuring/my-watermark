@@ -6,20 +6,20 @@ import {
     Archive,
     BookOpen,
     CalendarClock,
-    Camera,
+    ChartNoAxesColumn,
     Crop,
     Droplets,
     FilePenLine,
-    Grid2x2,
+    Grid2X2,
     Images,
     Landmark,
-    Layers,
     LibraryBig,
     Palette,
     PanelsTopLeft,
     Rows3,
     ScanSearch,
     ScanText,
+    SlidersHorizontal,
     SquareSplitVertical,
     Stamp,
     Users,
@@ -28,51 +28,70 @@ import {
 } from "lucide-react";
 import { appCatalog } from "@/app/catalog";
 import { preloadRoute } from "@/app/route-loading";
-import h001 from "@/assets/history/thumbnails/split_001.webp";
-import h002 from "@/assets/history/thumbnails/split_002.webp";
-import h003 from "@/assets/history/thumbnails/split_003.webp";
-import h004 from "@/assets/history/thumbnails/split_004.webp";
-import h005 from "@/assets/history/thumbnails/split_005.webp";
-import h006 from "@/assets/history/thumbnails/split_006.webp";
-import h007 from "@/assets/history/thumbnails/split_007.webp";
-import h008 from "@/assets/history/thumbnails/split_008.webp";
-import h009 from "@/assets/history/thumbnails/split_009.webp";
-import h010 from "@/assets/history/thumbnails/split_010.webp";
-import h011 from "@/assets/history/thumbnails/split_011.webp";
-import h012 from "@/assets/history/thumbnails/split_012.webp";
-import h013 from "@/assets/history/thumbnails/split_013.webp";
-import h014 from "@/assets/history/thumbnails/split_014.webp";
-import h015 from "@/assets/history/thumbnails/split_015.webp";
-import h016 from "@/assets/history/thumbnails/split_016.webp";
-import h017 from "@/assets/history/thumbnails/split_017.webp";
-import h018 from "@/assets/history/thumbnails/split_018.webp";
-import criticalH001 from "@/assets/history/thumbnails/split_001.webp?inline-critical";
-import criticalH002 from "@/assets/history/thumbnails/split_002.webp?inline-critical";
-import criticalH003 from "@/assets/history/thumbnails/split_003.webp?inline-critical";
-import criticalH004 from "@/assets/history/thumbnails/split_004.webp?inline-critical";
-import criticalH005 from "@/assets/history/thumbnails/split_005.webp?inline-critical";
+import h001 from "@/assets/era/thumbnails/唐-三彩骆驼载乐俑.webp";
+import h002 from "@/assets/era/thumbnails/战国-曾侯乙编钟.webp";
+import h003 from "@/assets/era/thumbnails/唐-青釉凤首龙柄壶.webp";
+import h004 from "@/assets/era/thumbnails/新石器时代-红山玉龙.webp";
+import h005 from "@/assets/era/thumbnails/北宋-汝窑天青釉弦纹樽.webp";
+import h006 from "@/assets/era/thumbnails/西周-何尊.webp";
+import h007 from "@/assets/era/thumbnails/东汉-铜奔马.webp";
+import h008 from "@/assets/era/thumbnails/春秋-越王勾践剑.webp";
+import h009 from "@/assets/era/thumbnails/战国-曾侯乙尊盘.webp";
+import h010 from "@/assets/era/thumbnails/西汉-长信宫灯.webp";
+import h011 from "@/assets/era/thumbnails/五代-耀州窑倒流壶.webp";
+import h012 from "@/assets/era/thumbnails/唐-镶金兽首玛瑙杯.webp";
+import h013 from "@/assets/era/thumbnails/西汉-刘胜金缕玉衣.webp";
+import h014 from "@/assets/era/thumbnails/战国-水晶杯.webp";
+import h015 from "@/assets/era/thumbnails/唐-舞马衔杯银壶.webp";
+import h016 from "@/assets/era/thumbnails/商-三星堆青铜神树.webp";
+import h017 from "@/assets/era/thumbnails/商-后母戊鼎与四羊方尊.webp";
+import h018 from "@/assets/era/thumbnails/唐-舞马银壶与兽首玛瑙杯.webp";
+import original001 from "@/assets/history/thumbnails/split_001.webp";
+import original002 from "@/assets/history/thumbnails/split_002.webp";
+import original003 from "@/assets/history/thumbnails/split_003.webp";
+import original004 from "@/assets/history/thumbnails/split_004.webp";
+import original005 from "@/assets/history/thumbnails/split_005.webp";
+import original006 from "@/assets/history/thumbnails/split_006.webp";
+import original007 from "@/assets/history/thumbnails/split_007.webp";
+import original008 from "@/assets/history/thumbnails/split_008.webp";
+import original009 from "@/assets/history/thumbnails/split_009.webp";
+import original010 from "@/assets/history/thumbnails/split_010.webp";
+import original011 from "@/assets/history/thumbnails/split_011.webp";
+import original012 from "@/assets/history/thumbnails/split_012.webp";
+import original013 from "@/assets/history/thumbnails/split_013.webp";
+import original014 from "@/assets/history/thumbnails/split_014.webp";
+import original015 from "@/assets/history/thumbnails/split_015.webp";
+import original016 from "@/assets/history/thumbnails/split_016.webp";
+import original017 from "@/assets/history/thumbnails/split_017.webp";
+import original018 from "@/assets/history/thumbnails/split_018.webp";
+import criticalH001 from "@/assets/era/thumbnails/唐-三彩骆驼载乐俑.webp?inline-critical";
+import criticalH002 from "@/assets/history/thumbnails/split_001.webp?inline-critical";
+import criticalH003 from "@/assets/era/thumbnails/战国-曾侯乙编钟.webp?inline-critical";
+import criticalH004 from "@/assets/history/thumbnails/split_002.webp?inline-critical";
+import criticalH005 from "@/assets/era/thumbnails/唐-青釉凤首龙柄壶.webp?inline-critical";
 
-const CRITICAL_HISTORY_ICONS = [criticalH001, criticalH002, criticalH003, criticalH004, criticalH005];
+const CRITICAL_ARTIFACT_ICONS = [criticalH001, criticalH002, criticalH003, criticalH004, criticalH005];
 
-const HISTORY_ICONS = [
-    h001,
-    h002,
-    h003,
-    h004,
-    h005,
-    h006,
-    h007,
-    h008,
-    h009,
-    h010,
-    h011,
-    h012,
-    h013,
-    h014,
-    h015,
-    h016,
-    h017,
-    h018,
+// Alternate new artifact icons with the original illustrations in a stable order.
+const ARTIFACT_ICONS = [
+    h001, original001,
+    h002, original002,
+    h003, original003,
+    h004, original004,
+    h005, original005,
+    h006, original006,
+    h007, original007,
+    h008, original008,
+    h009, original009,
+    h010, original010,
+    h011, original011,
+    h012, original012,
+    h013, original013,
+    h014, original014,
+    h015, original015,
+    h016, original016,
+    h017, original017,
+    h018, original018,
 ];
 
 interface ToolItem {
@@ -105,17 +124,17 @@ const ToolCard = ({
             onPointerEnter={() => preloadRoute(item.href)}
             onFocus={() => preloadRoute(item.href)}
             onPointerDown={() => preloadRoute(item.href)}
-            className={`landing-tool-card group relative overflow-hidden rounded-lg border border-stone-200/60 dark:border-stone-700/60 bg-[#eff0f0] dark:bg-[#262626] shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] dark:shadow-none ${item.colorTheme.border} transition-all duration-300 cursor-pointer p-4 flex flex-col items-start justify-between gap-3 h-64 md:h-72`}
+            className={`landing-tool-card group relative overflow-hidden rounded-lg border border-stone-200/60 dark:border-stone-700/60 bg-[#f5f4f0] dark:bg-[#282826] shadow-[0_1px_2px_rgba(0,0,0,0.05)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] dark:shadow-none ${item.colorTheme.border} transition-all duration-300 cursor-pointer p-4 flex flex-col items-start justify-between gap-3 h-64 md:h-72`}
         >
             {/* 背景装饰：微弱的色块 - 进一步减淡以突出水墨 */}
             <div
                 className={`absolute -right-4 -bottom-4 w-24 h-24 rounded-full ${item.colorTheme.bg} opacity-5 blur-2xl group-hover:opacity-20 transition-opacity duration-500`}
             />
 
-            {/* 背景装饰：水墨山水图案 - 右下角轻微点缀 */}
-            <div className="absolute right-0 bottom-0 w-32 h-32 opacity-[0.55] group-hover:opacity-[0.95] transition-opacity duration-500 pointer-events-none">
+            {/* 背景装饰：立体文物图标 - 右下角轻微点缀 */}
+            <div className="landing-card-art absolute right-0 bottom-0 w-36 h-36 opacity-[0.55] group-hover:opacity-[0.85] transition-opacity duration-500 pointer-events-none">
                 <img
-                    src={CRITICAL_HISTORY_ICONS[index] ?? HISTORY_ICONS[index % HISTORY_ICONS.length]}
+                    src={CRITICAL_ARTIFACT_ICONS[index] ?? ARTIFACT_ICONS[index % ARTIFACT_ICONS.length]}
                     alt=""
                     loading={index < 5 ? "eager" : "lazy"}
                     decoding="async"
@@ -130,20 +149,20 @@ const ToolCard = ({
                 className={`hidden md:block absolute inset-0 bg-gradient-to-r ${item.colorTheme.hoverGradient} opacity-0 group-hover:opacity-10 transition-all duration-500`}
             />
 
-            <div className="flex items-center gap-4 relative z-10">
+            <div className="flex w-full items-start gap-3 relative z-10">
                 {/* 图标容器 */}
                 <div
                     className={`shrink-0 p-2.5 rounded-lg bg-white/80 dark:bg-stone-700/80 border border-stone-100 dark:border-stone-600 shadow-sm ${item.colorTheme.text} transition-transform duration-300 group-hover:scale-105 backdrop-blur-sm`}
                 >
-                    <IconComponent size={20} strokeWidth={1.9} />
+                    <IconComponent size={20} strokeWidth={1.9} aria-hidden="true" />
                 </div>
 
                 {/* 文字内容 */}
-                <div className="flex flex-col z-10">
-                    <h3 className="text-sm md:text-base font-bold text-stone-700 dark:text-stone-200 group-hover:text-black dark:group-hover:text-white tracking-tight font-mono">
+                <div className="flex min-w-0 flex-col z-10">
+                    <h3 className="text-sm md:text-base font-bold text-stone-700 dark:text-stone-200 group-hover:text-black dark:group-hover:text-white tracking-normal leading-snug break-words font-mono">
                         {item.title.replace("\n", "")}
                     </h3>
-                    <p className="text-xs text-stone-500 dark:text-stone-400 group-hover:text-stone-600 dark:group-hover:text-stone-300 leading-relaxed line-clamp-2 mt-0.5 font-mono opacity-80">
+                    <p className="text-xs text-stone-500 dark:text-stone-400 group-hover:text-stone-600 dark:group-hover:text-stone-300 leading-relaxed line-clamp-3 mt-1 font-mono">
                         {item.description}
                     </p>
                 </div>
@@ -187,14 +206,15 @@ const ToolCard = ({
     );
 };
 
-const LANDING_ICON_MAP: Record<string, LucideIcon> = {
+const LANDING_ICON_MAP: Record<(typeof appCatalog)[number]["id"], LucideIcon> = {
     ocr: ScanText,
+    usage: ChartNoAxesColumn,
     watermark: Stamp,
     "people-sort": Users,
-    mosaic: Grid2x2,
+    mosaic: Grid2X2,
+    "batch-workbench": SlidersHorizontal,
     puzzle: PanelsTopLeft,
     compress: Archive,
-    "batch-workbench": Layers,
     photo: Images,
     "photo-exif": ScanSearch,
     "color-match": Palette,
@@ -258,7 +278,7 @@ export default function Landing() {
         id: app.id,
         title: app.label,
         description: app.description,
-        iconComponent: LANDING_ICON_MAP[app.id] ?? Camera,
+        iconComponent: LANDING_ICON_MAP[app.id],
         href: app.url,
         colorTheme: colorThemes[index % colorThemes.length],
     }));
@@ -321,11 +341,11 @@ export default function Landing() {
             </header>
 
             {/* Main Content */}
-            <main className="container mx-auto px-4 pt-32 pb-24 max-w-[1600px] relative z-10">
+            <main className="container mx-auto px-4 pt-28 pb-16 max-w-[1600px] relative z-10">
                 {/* Hero Section */}
-                <div className="mb-16 text-center max-w-2xl mx-auto">
+                <div className="mb-10 text-center max-w-2xl mx-auto">
                     <h1
-                        className="landing-enter text-3xl md:text-4xl font-bold text-stone-800 dark:text-stone-100 tracking-wide mb-6 font-mono"
+                        className="landing-enter text-3xl md:text-4xl font-bold text-stone-800 dark:text-stone-100 tracking-wide mb-4 font-mono"
                     >
                         创意与效率的
                         <span className="landing-hero-accent text-stone-500 dark:text-stone-400 relative inline-block mx-2">
@@ -358,7 +378,7 @@ export default function Landing() {
                 </div>
 
                 {/* Tools Grid - Adjusted for more compact layout */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 lg:gap-6 xl:gap-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 lg:gap-5">
                     {items.map((item, index) => (
                         <div
                             key={item.id}

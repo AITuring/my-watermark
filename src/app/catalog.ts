@@ -11,20 +11,36 @@ export interface AppCatalogItem {
 
 export const appCatalog: AppCatalogItem[] = [
     {
-        id: "ocr",
-        label: "图片文字提取",
-        url: "/ocr",
-        icon: "lucide:scan-text",
-        description: "批量提取图片和 RAW 中的中英文，支持暗图增强与文本打包导出",
-        component: () => import("../pages/ocr"),
-    },
-    {
         id: "watermark",
         label: "水印添加",
         url: "/watermark",
         icon: "ri:image-ai-line",
         description: "批量给图片加文字或图标水印，快速保护版权",
         component: () => import("../pages/watermark"),
+    },
+    {
+        id: "puzzle",
+        label: "长图拼版",
+        url: "/puzzle",
+        icon: "tabler:layout-board-split",
+        description: "多图自由排版后导出长图，适合作品集、教程和图文合集",
+        component: () => import("../pages/puzzle"),
+    },
+    {
+        id: "photo-exif",
+        label: "照片 EXIF",
+        url: "/photo-exif",
+        icon: "material-symbols:info-outline-rounded",
+        description: "查看和批量修改照片 EXIF 信息，适合整理拍摄元数据",
+        component: () => import("../pages/photo-exif"),
+    },
+    {
+        id: "ocr",
+        label: "图片文字提取",
+        url: "/ocr",
+        icon: "lucide:scan-text",
+        description: "批量提取图片和 RAW 中的中英文，支持暗图增强与文本打包导出",
+        component: () => import("../pages/ocr"),
     },
     {
         id: "people-sort",
@@ -41,14 +57,6 @@ export const appCatalog: AppCatalogItem[] = [
         icon: "material-symbols:blur-on-outline-rounded",
         description: "给敏感区域加马赛克，支持多区域拖拽和批量导出",
         component: () => import("../pages/mosaic"),
-    },
-    {
-        id: "puzzle",
-        label: "长图拼版",
-        url: "/puzzle",
-        icon: "tabler:layout-board-split",
-        description: "多图自由排版后导出长图，适合作品集、教程和图文合集",
-        component: () => import("../pages/puzzle"),
     },
     {
         id: "compress",
@@ -81,14 +89,6 @@ export const appCatalog: AppCatalogItem[] = [
         icon: "logos:google-photos",
         description: "按相册流式浏览照片，适合沉浸式回看和筛图",
         component: () => import("../pages/google-photo"),
-    },
-    {
-        id: "photo-exif",
-        label: "照片 EXIF",
-        url: "/photo-exif",
-        icon: "material-symbols:info-outline-rounded",
-        description: "查看和批量修改照片 EXIF 信息，适合整理拍摄元数据",
-        component: () => import("../pages/photo-exif"),
     },
     {
         id: "split",
@@ -201,5 +201,13 @@ export const appCatalog: AppCatalogItem[] = [
         icon: "material-symbols:water-outline",
         description: "以 SVG 线条重绘古画中的层叠海浪",
         component: () => import("../pages/ancient-waves"),
+    },
+    {
+        id: "usage",
+        label: "使用统计",
+        url: "/usage",
+        icon: "lucide:chart-no-axes-column",
+        description: "查看全站页面与应用的打开次数、近期趋势和使用排行",
+        component: () => import("../pages/usage"),
     },
 ];

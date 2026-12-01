@@ -11,6 +11,8 @@ import {
     recoverFromStaleDeployment,
 } from "./utils/import-recovery";
 
+import { usePageOpen } from "./app/usage";
+
 type RouteErrorBoundaryProps = { children: ReactNode };
 type RouteErrorBoundaryState = { error: Error | null };
 
@@ -127,6 +129,7 @@ const SplitIsolationGuard = () => {
 type AppContentsProps = { initialPath?: string; InitialPage?: ComponentType<object> };
 
 const RouteReady = ({ path, children }: { path: string; children: ReactNode }) => {
+    usePageOpen(path);
     useEffect(() => {
         // This effect is inside Suspense: it records actual route hydration,
         // separately from the earlier paint of its prerendered HTML.

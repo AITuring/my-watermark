@@ -1,9 +1,24 @@
+.landing-card-art {
+    /* Keep the upper text area clear as the illustration grows toward it. */
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%);
+    mask-image: linear-gradient(to bottom, transparent, #000 30%);
+}
+
+.landing-tool-card:focus-visible {
+    outline: 2px solid #0e7490;
+    outline-offset: 4px;
+}
+
+.dark .landing-tool-card:focus-visible {
+    outline-color: #67e8f9;
+}
+
 .landing-tool-card:hover {
-    transform: translateY(-4px) scale(1.005);
+    transform: translateY(-2px);
 }
 
 .landing-tool-card:active {
-    transform: scale(0.98);
+    transform: scale(0.99);
 }
 
 /* Keep prerendered content visible from the first paint, including during delays. */

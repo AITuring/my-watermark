@@ -106,6 +106,13 @@ for (const page of routes) {
 }
 
 test("home embeds the same five original critical WebPs for prerender and hydration", async () => {
+    const criticalAssets = [
+        "../src/assets/era/thumbnails/唐-三彩骆驼载乐俑.webp",
+        "../src/assets/history/thumbnails/split_001.webp",
+        "../src/assets/era/thumbnails/战国-曾侯乙编钟.webp",
+        "../src/assets/history/thumbnails/split_002.webp",
+        "../src/assets/era/thumbnails/唐-青釉凤首龙柄壶.webp",
+    ];
     const images = tags(body(documents.get("/")), "img");
     assert(images.length > 18, "include the repeated thumbnails below the fold");
     const client = (await Promise.all(manifest["/"].scripts.map(read))).join("\n");
@@ -116,12 +123,12 @@ test("home embeds the same five original critical WebPs for prerender and hydrat
         if (index < 5) {
             assert.equal(attr(tag, "loading"), "eager");
             assert.match(src, /^data:image\/webp;base64,/);
-            const original = await readFile(new URL(`../src/assets/history/thumbnails/split_${String(index + 1).padStart(3, "0")}.webp`, import.meta.url));
+            const original = await readFile(new URL(criticalAssets[index], import.meta.url));
             assert.deepEqual(Buffer.from(src.split(",")[1], "base64"), original, "inlining must preserve every original image byte");
             assert(client.includes(src), "client hydration must use the exact prerendered data URI");
         } else {
             assert.equal(attr(tag, "loading"), "lazy");
-            assert.match(src, /^\/assets\/split_\d{3}-[^/]+\.webp$/, "later and repeated cards must retain external cacheable images");
+            assert.match(src, /^\/assets\/[^/]+-[^/]+\.webp$/, "later and repeated cards must retain external cacheable images");
         }
     }
     assert.equal(images.filter((tag) => attr(tag, "src")?.startsWith("data:")).length, 5);
