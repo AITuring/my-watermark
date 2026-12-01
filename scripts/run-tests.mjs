@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 const nodeTestSuites = [
+    'scripts/test-asset-url.mjs',
     'scripts/test-collage.mjs',
     'scripts/test-crop-image-source.mjs',
     'scripts/test-hydration-state.mjs',

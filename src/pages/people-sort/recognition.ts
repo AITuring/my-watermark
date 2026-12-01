@@ -1,3 +1,4 @@
+import { resolveExternalAssetUrl } from '@/utils/asset-url';
 import { primaryFace, faceCrop } from './detection';
 let loading: Promise<typeof import('@vladmandic/face-api')> | undefined;
 export function loadRecognition() {
@@ -6,7 +7,7 @@ export function loadRecognition() {
         const tf = api.tf as unknown as { setBackend(name: string): Promise<boolean>; ready(): Promise<void> };
         if (!await tf.setBackend('webgl')) throw new Error('WebGL 初始化失败');
         await tf.ready();
-        const base = `${import.meta.env.BASE_URL}models/people-sort`;
+        const base = resolveExternalAssetUrl('models/people-sort');
         await Promise.all([
             api.nets.ssdMobilenetv1.loadFromUri(base),
             api.nets.faceLandmark68Net.loadFromUri(base),

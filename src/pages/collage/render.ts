@@ -18,6 +18,7 @@ export type RenderOptions = {
 export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image()
+    if (/^https?:\/\//i.test(src)) image.crossOrigin = 'anonymous'
     image.onload = () => resolve(image)
     image.onerror = () => reject(new Error('图片读取失败，请换用 JPG、PNG 或 WEBP 图片'))
     image.src = src

@@ -1,5 +1,13 @@
 /// <reference types="vite/client" />
 
+interface ImportMetaEnv {
+    readonly VITE_ASSET_CDN_BASE?: string;
+}
+
+interface ImportMeta {
+    readonly env: ImportMetaEnv;
+}
+
 declare module "*?inline-critical" {
     const src: string;
     export default src;

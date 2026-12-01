@@ -1,4 +1,5 @@
 import { downloadExportFiles } from "@/utils/image-export";
+import { resolveExternalAssetUrl } from "@/utils/asset-url";
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties, DragEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Download, GripVertical, ImagePlus, RotateCcw, Shuffle, Trash2, Upload, X } from 'lucide-react'
@@ -20,7 +21,7 @@ const DEMO_SOURCES = [
   '/song-paintings/thumbnails/volume-1/1-2-24-7b483b9668-preview.webp',
   '/song-paintings/thumbnails/volume-1/1-3-35-05ec919553-preview.webp',
   '/song-paintings/thumbnails/volume-1/1-2-27-fafd07ac4b-preview.webp',
-]
+].map((src) => resolveExternalAssetUrl(src))
 const DEFAULT_CROP: Crop = { x: 50, y: 50, zoom: 1 }
 const INITIAL_TITLE = '山水之间'
 const INITIAL_SUBTITLE = '丹青有意 · 拼贴成景'

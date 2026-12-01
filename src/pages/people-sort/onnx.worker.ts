@@ -1,6 +1,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import wasmUrl from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url';
 import mjsUrl from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?url';
+import { resolveWorkerAssetUrl } from '@/utils/asset-url';
 import { decodeYuNet, suppress, similarity, planarRGB, normalizeFeature, type OnnxFace } from './onnx-math';
 
 ort.env.wasm.numThreads = 1; // No cross-origin isolation or SharedArrayBuffer requirement.
@@ -15,7 +16,7 @@ const MODEL_FILES = [
     ['sface.onnx', '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79'],
 ];
 async function modelBytes(filename: string, hash: string) {
-    const url = new URL(`${import.meta.env.BASE_URL}models/people-sort/onnx/${filename}`, self.location.origin).href;
+    const url = resolveWorkerAssetUrl(`models/people-sort/onnx/${filename}`, self.location.origin);
     const cache = typeof caches === 'undefined' ? undefined : await caches.open('people-sort-onnx-v1').catch(() => undefined);
     const cached = await cache?.match(url).catch(() => undefined);
     const response = cached || await fetch(url, { signal: AbortSignal.timeout(180000) });

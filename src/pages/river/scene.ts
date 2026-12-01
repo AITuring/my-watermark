@@ -6,6 +6,7 @@ import { RiverPhysics, NX, NZ, LENGTH, WIDTH, center, breadth, obstacles } from 
 import { waveNumber, environment, currentSpeed, type SimulationSettings } from './system';
 import { downloadCanvas } from './capture';
 import { photographicLight } from './photographicLight';
+import { resolveExternalAssetUrl } from '@/utils/asset-url';
 import { scannedRocks } from './scannedRocks';
 import { forest } from './forest';
 import { windState } from './wind';
@@ -117,7 +118,7 @@ export function createRiverScene(host: HTMLDivElement, getSettings: () => Simula
     const loadGround=(url:string,normal:boolean)=>groundLoader.load(url,t=>{if(disposed){t.dispose();return;}t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(45*scaleX,55*scaleZ);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());groundTextures.push(t);
         if(normal){groundMaterial.normalMap=t;groundMaterial.normalScale.set(.65,.65);}else{t.colorSpace=THREE.SRGBColorSpace;groundMaterial.map=t;}
         groundMaterial.needsUpdate=true;assetReady();},undefined,error=>{console.error('Ground texture unavailable',url,error);assetReady();});
-    loadGround('/river/ground.jpg',false);loadGround('/river/ground-normal.jpg',true);
+    loadGround(resolveExternalAssetUrl('/river/ground.jpg'),false);loadGround(resolveExternalAssetUrl('/river/ground-normal.jpg'),true);
     const ground = new THREE.Mesh(terrain,groundMaterial);
     ground.receiveShadow = true; landscape.add(ground);
 

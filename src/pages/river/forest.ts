@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { vegetationWind, type WindState } from './wind';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { resolveExternalAssetUrl } from '@/utils/asset-url';
 export interface TreeSite {x:number;y:number;z:number;height:number}
 /** Instanced photographic pine meshes; each variant keeps its original branch topology and PBR UVs. */
 export function forest(parent:THREE.Object3D,sites:TreeSite[],onReady?:()=>void,wind?:WindState){
     let disposed=false;const group=new THREE.Group();parent.add(group);
     const geometries:THREE.BufferGeometry[]=[],materials:THREE.Material[]=[],textures=new Set<THREE.Texture>();
-    new GLTFLoader().load('/river/tree/tree.gltf',gltf=>{
+    new GLTFLoader().load(resolveExternalAssetUrl('/river/tree/tree.gltf'),gltf=>{
         gltf.scene.updateMatrixWorld(true);
         const sourceMeshes:THREE.Mesh[]=[];gltf.scene.traverse(o=>{if(o instanceof THREE.Mesh){sourceMeshes.push(o);for(const m of Array.isArray(o.material)?o.material:[o.material])for(const value of Object.values(m))if(value instanceof THREE.Texture)textures.add(value);}});
         if(!disposed){

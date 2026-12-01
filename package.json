@@ -24,7 +24,8 @@
     "preview": "vite preview",
     "people:setup": "node scripts/people-service.mjs --setup",
     "people:serve": "node scripts/people-service.mjs",
-    "ocr:assets": "node scripts/prepare-ocr-assets.mjs"
+    "ocr:assets": "node scripts/prepare-ocr-assets.mjs",
+    "assets:upload": "node scripts/upload-r2-assets.mjs"
   },
   "dependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",

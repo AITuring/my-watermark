@@ -5,6 +5,7 @@ import { buildSpectrum, currentSpeed, environment, type SimulationSettings } fro
 import { spectralVertex, spectralFragment } from './spectralShaders';
 import { SpectralOcean } from './SpectralOcean';
 import { photographicLight } from './photographicLight';
+import { resolveExternalAssetUrl } from '@/utils/asset-url';
 import { forest, type TreeSite } from './forest';
 import { scannedRocks, type RockPlacement } from './scannedRocks';
 import { wildlife } from './wildlife';
@@ -92,8 +93,8 @@ export function createOpenScene(host: HTMLDivElement, getSettings:()=>Simulation
         const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1});
         const landLoader=new THREE.TextureLoader();
         const landTexture=(url:string,normal:boolean)=>landLoader.load(url,t=>{if(disposed){t.dispose();return;}landTextures.push(t);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(sizeX/3,sizeZ/3);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());if(normal){material.normalMap=t;material.normalScale.set(.16,.16);}else{t.colorSpace=THREE.SRGBColorSpace;material.map=t;}material.needsUpdate=true;assetReady();},undefined,error=>{console.error('Land texture unavailable',url,error);assetReady();});
-        landTexture('/river/ground.jpg',false);landTexture('/river/ground-normal.jpg',true);
-        const rockTexture={value:null as THREE.Texture|null};landLoader.load('/river/rock/textures/rock_moss_set_01_diff_2k.jpg',t=>{if(disposed){t.dispose();return;}t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;rockTexture.value=t;landTextures.push(t);assetReady();},undefined,error=>{console.error('Rock texture unavailable',error);assetReady();});
+        landTexture(resolveExternalAssetUrl('/river/ground.jpg'),false);landTexture(resolveExternalAssetUrl('/river/ground-normal.jpg'),true);
+        const rockTexture={value:null as THREE.Texture|null};landLoader.load(resolveExternalAssetUrl('/river/rock/textures/rock_moss_set_01_diff_2k.jpg'),t=>{if(disposed){t.dispose();return;}t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;rockTexture.value=t;landTextures.push(t);assetReady();},undefined,error=>{console.error('Rock texture unavailable',error);assetReady();});
         material.onBeforeCompile=shader=>{shader.uniforms.landRock=rockTexture;shader.vertexShader='varying vec3 landPosition;varying vec3 landNormal;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlandPosition=position;landNormal=normal;');shader.fragmentShader='varying vec3 landPosition;varying vec3 landNormal;uniform sampler2D landRock;\n'+shader.fragmentShader;shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
             #ifdef USE_MAP
             vec2 scanUv=landPosition.xz/3.;

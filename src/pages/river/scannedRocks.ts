@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { vegetationWind, type WindState } from './wind';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { resolveExternalAssetUrl } from '@/utils/asset-url';
 export interface RockPlacement {x:number;y:number;z:number;size:number;yaw:number}
 export function scannedRocks(parent:THREE.Object3D,placements:RockPlacement[],onReady:()=>void,assetUrl='/river/rock/rock.gltf',normalization:'diameter'|'natural'='diameter',alphaUrl?:string,wind?:WindState){
+    const resolvedAssetUrl=resolveExternalAssetUrl(assetUrl);
+    const resolvedAlphaUrl=alphaUrl?resolveExternalAssetUrl(alphaUrl):undefined;
     let disposed=false;const owned:THREE.Object3D[]=[],textures=new Set<THREE.Texture>(),geometries:THREE.BufferGeometry[]=[],materials:THREE.Material[]=[],refreshers:(()=>void)[]=[];
-    let modelReady=false,maskReady=!alphaUrl,notified=false,alpha:THREE.Texture|null=null;
+    let modelReady=false,maskReady=!resolvedAlphaUrl,notified=false,alpha:THREE.Texture|null=null;
     const notify=()=>{if(!disposed&&modelReady&&maskReady&&!notified){notified=true;owned.forEach(o=>o.visible=true);onReady();}};
-    if(alphaUrl)new THREE.TextureLoader().load(alphaUrl,t=>{if(disposed){t.dispose();return;}alpha=t;t.flipY=false;t.needsUpdate=true;textures.add(t);t.anisotropy=8;for(const m of materials){const mat=m as THREE.MeshStandardMaterial;mat.alphaMap=t;mat.alphaTest=.4;mat.alphaToCoverage=true;mat.needsUpdate=true;}maskReady=true;notify();},undefined,error=>{console.error('Plant mask unavailable',error);maskReady=true;notify();});
-    new GLTFLoader().load(assetUrl,gltf=>{
+    if(resolvedAlphaUrl)new THREE.TextureLoader().load(resolvedAlphaUrl,t=>{if(disposed){t.dispose();return;}alpha=t;t.flipY=false;t.needsUpdate=true;textures.add(t);t.anisotropy=8;for(const m of materials){const mat=m as THREE.MeshStandardMaterial;mat.alphaMap=t;mat.alphaTest=.4;mat.alphaToCoverage=true;mat.needsUpdate=true;}maskReady=true;notify();},undefined,error=>{console.error('Plant mask unavailable',error);maskReady=true;notify();});
+    new GLTFLoader().load(resolvedAssetUrl,gltf=>{
         gltf.scene.updateMatrixWorld(true);const originals:THREE.Mesh[]=[];gltf.scene.traverse(o=>{if(o instanceof THREE.Mesh)originals.push(o);});
         for(const mesh of originals){
             (Array.isArray(mesh.material)?mesh.material:[mesh.material]).forEach(m=>{for(const value of Object.values(m))if(value instanceof THREE.Texture)textures.add(value);});
@@ -26,7 +29,7 @@ export function scannedRocks(parent:THREE.Object3D,placements:RockPlacement[],on
             instances.visible=maskReady;instances.castShadow=!wind;instances.receiveShadow=true;parent.add(instances);owned.push(instances);geometries.push(geometry);materials.push(material);
             source.geometry.dispose();(Array.isArray(source.material)?source.material:[source.material]).forEach(m=>m.dispose());
         });modelReady=true;notify();
-    },undefined,error=>{console.error('Scanned asset unavailable',assetUrl,error);modelReady=true;notify();});
+    },undefined,error=>{console.error('Scanned asset unavailable',resolvedAssetUrl,error);modelReady=true;notify();});
     const dispose=()=>{disposed=true;owned.forEach(o=>parent.remove(o));geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());};
     return Object.assign(dispose,{update:()=>refreshers.forEach(fn=>fn())});
 }
