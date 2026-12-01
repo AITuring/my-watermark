@@ -29,16 +29,16 @@ jobs:
         run: yarn install --frozen-lockfile
 
       - name: Typecheck, Lint and Unit Tests
-        run: yarn check
+        run: yarn run check
 
       - name: Build (Includes Fetch Script)
         env:
           VITE_ASSET_CDN_BASE: ${{ vars.VITE_ASSET_CDN_BASE }}
-        run: yarn build:photos
+        run: yarn run build:photos
         # 这里会自动执行 package.json 中的 prebuild (generate-photos.js)
 
       - name: Verify Prerendered Output
-        run: yarn test:prerender
+        run: yarn run test:prerender
 
       - name: Write Vercel static config into dist
         run: |
