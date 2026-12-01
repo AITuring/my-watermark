@@ -10,7 +10,9 @@ import re
 import time
 import hashlib
 import asyncio
+import ipaddress
 import os
+import socket
 from pathlib import Path
 from datetime import datetime, date
 from typing import List, Dict, Optional, Any
@@ -1014,9 +1016,75 @@ async def search_all_chinese_museums(
 # ─── Image Proxy ────────────────────────────────────────
 
 
-async def proxy_image(url: str) -> Optional[bytes]:
-    """代理获取博物馆图片（解决 CORS 问题）"""
-    if not url or not url.startswith("http"):
+ALLOWED_PROXY_IMAGE_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/avif",
+}
+MAX_PROXY_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_PROXY_CACHE_BYTES = 2 * 1024 * 1024   # 2 MB per cached entry
+MAX_PROXY_REDIRECTS = 3
+
+
+def _is_public_ip(raw_ip: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(raw_ip)
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return (
+        addr.is_global
+        and not addr.is_private
+        and not addr.is_loopback
+        and not addr.is_link_local
+        and not addr.is_multicast
+        and not addr.is_reserved
+        and not addr.is_unspecified
+    )
+
+
+async def _is_safe_proxy_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+
+    if parsed.scheme not in ("http", "https"):
+        return False
+    if not parsed.hostname or parsed.username or parsed.password:
+        return False
+    if parsed.port not in (None, 80, 443):
+        return False
+
+    hostname = parsed.hostname.lower().rstrip(".")
+    if hostname in ("localhost",) or hostname.endswith((".local", ".internal", ".localhost")):
+        return False
+
+    # Reject literal non-public IP addresses before DNS lookup.
+    try:
+        ipaddress.ip_address(hostname)
+        return _is_public_ip(hostname)
+    except ValueError:
+        pass
+
+    try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        loop = asyncio.get_running_loop()
+        infos = await loop.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+
+    if not infos:
+        return False
+    return all(_is_public_ip(info[4][0]) for info in infos)
+
+
+async def proxy_image(url: str) -> Optional[tuple[bytes, str]]:
+    """代理获取博物馆图片（解决 CORS 问题，含 SSRF 防护与体积限制）"""
+    if not url or not await _is_safe_proxy_url(url):
         return None
 
     cache_key = f"img:{hashlib.md5(url.encode()).hexdigest()}"
@@ -1024,22 +1092,54 @@ async def proxy_image(url: str) -> Optional[bytes]:
     if cached:
         return cached
 
-    try:
-        parsed = urlparse(url)
-        headers = {
-            **COMMON_HEADERS,
-            "Referer": f"{parsed.scheme}://{parsed.netloc}/",
-            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        }
+    verify_tls = os.getenv("MUSEUM_IMAGE_PROXY_INSECURE_TLS", "").lower() not in ("1", "true", "yes")
+    current_url = url
 
+    try:
         async with httpx.AsyncClient(
-            timeout=20.0, follow_redirects=True, verify=False
+            timeout=20.0, follow_redirects=False, verify=verify_tls
         ) as client:
-            resp = await client.get(url, headers=headers)
-            if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
-                data = resp.content
-                _set_cache(cache_key, data)
-                return data
+            for _ in range(MAX_PROXY_REDIRECTS + 1):
+                parsed = urlparse(current_url)
+                headers = {
+                    **COMMON_HEADERS,
+                    "Referer": f"{parsed.scheme}://{parsed.netloc}/",
+                    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                }
+                async with client.stream("GET", current_url, headers=headers) as resp:
+                    if resp.status_code in (301, 302, 303, 307, 308):
+                        location = resp.headers.get("location")
+                        if not location:
+                            return None
+                        next_url = urljoin(current_url, location)
+                        if not await _is_safe_proxy_url(next_url):
+                            return None
+                        current_url = next_url
+                        continue
+
+                    if resp.status_code != 200:
+                        return None
+
+                    raw_content_type = resp.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                    if raw_content_type == "image/jpg":
+                        raw_content_type = "image/jpeg"
+                    if raw_content_type not in ALLOWED_PROXY_IMAGE_TYPES:
+                        return None
+
+                    declared_len = resp.headers.get("content-length")
+                    if declared_len and declared_len.isdigit() and int(declared_len) > MAX_PROXY_IMAGE_BYTES:
+                        return None
+
+                    chunks = bytearray()
+                    async for chunk in resp.aiter_bytes():
+                        chunks.extend(chunk)
+                        if len(chunks) > MAX_PROXY_IMAGE_BYTES:
+                            return None
+
+                    result = (bytes(chunks), raw_content_type)
+                    if len(chunks) <= MAX_PROXY_CACHE_BYTES:
+                        _set_cache(cache_key, result)
+                    return result
     except Exception:
         pass
 
@@ -1062,6 +1162,8 @@ class ExhibitionEvent:
     city_slug: str = ""
     cover_url: str = ""
     poster_url: str = ""
+    rating_stars: float = 0.0
+    likes_count: int = 0
     source: str = ""
     source_url: str = ""
     updated_at: str = ""
@@ -1135,6 +1237,46 @@ def _to_highlights(value: Any) -> List[str]:
         parts = re.split(r"[；;。.!?\n]+", value)
         return [p.strip() for p in parts if p.strip()][:6]
     return []
+
+
+def _extract_number_value(value: Any) -> int:
+    if value is None:
+        return 0
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value).replace(",", "").replace("，", "").strip()
+    if not text:
+        return 0
+    m = re.search(r"(\d+(?:\.\d+)?)\s*([kKwW万]?)", text)
+    if not m:
+        return 0
+    num = float(m.group(1))
+    unit = m.group(2).lower()
+    if unit in {"w", "万"}:
+        num *= 10000
+    if unit == "k":
+        num *= 1000
+    return int(num)
+
+
+def _extract_rating_stars(value: Any) -> float:
+    if value is None:
+        return 0.0
+    if isinstance(value, (int, float)):
+        v = float(value)
+        if v > 5:
+            v = v / 2 if v <= 10 else 5.0
+        return max(0.0, min(5.0, v))
+    text = str(value).strip()
+    if not text:
+        return 0.0
+    m = re.search(r"(\d+(?:\.\d+)?)", text)
+    if not m:
+        return 0.0
+    v = float(m.group(1))
+    if v > 5:
+        v = v / 2 if v <= 10 else 5.0
+    return max(0.0, min(5.0, v))
 
 
 def _extract_events_from_json(payload: Any, source: str, source_url: str) -> List[ExhibitionEvent]:
@@ -1228,6 +1370,22 @@ def _extract_events_from_json(payload: Any, source: str, source_url: str) -> Lis
                         or node.get("banner_url")
                         or ""
                     )
+                    rating_stars = _extract_rating_stars(
+                        node.get("rating")
+                        or node.get("score")
+                        or node.get("stars")
+                        or node.get("rank")
+                        or node.get("rating_stars")
+                    )
+                    likes_count = _extract_number_value(
+                        node.get("likes")
+                        or node.get("likes_count")
+                        or node.get("favs")
+                        or node.get("favorites")
+                        or node.get("hearts")
+                        or node.get("heart_count")
+                        or node.get("wants")
+                    )
                     event_id = hashlib.md5(
                         f"{title}|{museum}|{city}|{start_date}|{end_date}".encode()
                     ).hexdigest()[:16]
@@ -1242,6 +1400,8 @@ def _extract_events_from_json(payload: Any, source: str, source_url: str) -> Lis
                             highlights=highlights,
                             cover_url=str(cover_url).strip(),
                             poster_url=str(poster_url).strip(),
+                            rating_stars=rating_stars,
+                            likes_count=likes_count,
                             source=source,
                             source_url=str(detail_url),
                             updated_at=_today_iso(),
@@ -1301,6 +1461,8 @@ def _extract_events_from_html(html: str, source: str, source_url: str, museum: s
             src = cover_el.get("src") or cover_el.get("data-src") or ""
             if src:
                 cover_url = urljoin(source_url, src)
+        rating_stars = _extract_rating_stars(text)
+        likes_count = _extract_number_value(text)
         event_id = hashlib.md5(
             f"{title}|{local_museum}|{local_city}|{start_date}|{end_date}".encode()
         ).hexdigest()[:16]
@@ -1314,6 +1476,8 @@ def _extract_events_from_html(html: str, source: str, source_url: str, museum: s
             end_date=end_date,
             highlights=highlights,
             cover_url=cover_url,
+            rating_stars=rating_stars,
+            likes_count=likes_count,
             source=source,
             source_url=link,
             updated_at=_today_iso(),
@@ -1337,16 +1501,20 @@ BASE_DIR = Path(__file__).resolve().parent
 EVENT_JSON_PATH = Path(
     os.getenv("MUSEUM_EVENT_JSON_PATH", str(BASE_DIR / "data" / "exhibitions_latest.json"))
 )
-EVENT_SNAPSHOT_DIR = Path(
-    os.getenv("MUSEUM_EVENT_SNAPSHOT_DIR", str(BASE_DIR / "data" / "snapshots"))
-)
-LEGACY_EVENT_JSON_PATH = BASE_DIR / "backend" / "data" / "exhibitions_latest.json"
 
 _event_store: List[ExhibitionEvent] = []
 _event_last_refresh_ts: float = 0.0
 _event_last_error: str = ""
 EVENT_CACHE_TTL_SECONDS = 60 * 30
 _event_refresh_task: Optional[asyncio.Task] = None
+ICITY_ORDER_ALIASES: Dict[str, List[str]] = {
+    "all": ["all"],
+    "latest": ["latest"],
+    "hot": ["popular", "hot"],
+    "ending": ["ending", "closing", "ending-soon"],
+    "upcoming": ["upcoming", "starting", "opening-soon"],
+    "ended": ["ended", "past"],
+}
 
 
 def _icity_headers() -> Dict[str, str]:
@@ -1364,27 +1532,69 @@ def _icity_headers() -> Dict[str, str]:
 
 def _ensure_event_storage():
     EVENT_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
-    EVENT_SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _event_dedupe_key(event: ExhibitionEvent) -> str:
+    return f"{event.title}|{event.museum}|{event.city}|{event.start_date}|{event.end_date}"
+
+
+def _merge_event_record(existing: ExhibitionEvent, incoming: ExhibitionEvent) -> ExhibitionEvent:
+    return ExhibitionEvent(
+        id=incoming.id or existing.id,
+        title=incoming.title or existing.title,
+        museum=incoming.museum or existing.museum,
+        city=incoming.city or existing.city,
+        start_date=incoming.start_date or existing.start_date,
+        end_date=incoming.end_date or existing.end_date,
+        highlights=incoming.highlights if incoming.highlights else existing.highlights,
+        address=incoming.address or existing.address,
+        hall=incoming.hall or existing.hall,
+        fee=incoming.fee or existing.fee,
+        open_hours=incoming.open_hours or existing.open_hours,
+        city_slug=incoming.city_slug or existing.city_slug,
+        cover_url=incoming.cover_url or existing.cover_url,
+        poster_url=incoming.poster_url or existing.poster_url,
+        rating_stars=incoming.rating_stars if incoming.rating_stars else existing.rating_stars,
+        likes_count=incoming.likes_count if incoming.likes_count else existing.likes_count,
+        source=incoming.source or existing.source,
+        source_url=incoming.source_url or existing.source_url,
+        updated_at=incoming.updated_at or existing.updated_at,
+        raw_excerpt=incoming.raw_excerpt or existing.raw_excerpt,
+    )
+
+
+def merge_exhibition_events(
+    existing: List[ExhibitionEvent],
+    incoming: List[ExhibitionEvent],
+) -> List[ExhibitionEvent]:
+    deduped: Dict[str, ExhibitionEvent] = {}
+    for event in existing:
+        key = _event_dedupe_key(event)
+        deduped[key] = _merge_event_record(deduped[key], event) if key in deduped else event
+    for event in incoming:
+        key = _event_dedupe_key(event)
+        deduped[key] = _merge_event_record(deduped[key], event) if key in deduped else event
+    return sorted(
+        deduped.values(),
+        key=lambda item: (item.start_date, item.end_date, item.city, item.museum, item.title, item.id),
+    )
 
 
 def _persist_events(events: List[ExhibitionEvent]):
     _ensure_event_storage()
     payload = [asdict(item) for item in events]
-    EVENT_JSON_PATH.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    snapshot_file = EVENT_SNAPSHOT_DIR / f"events_{datetime.now().strftime('%Y%m%d')}.json"
-    snapshot_file.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    lines = ["["]
+    for idx, item in enumerate(payload):
+        suffix = "," if idx < len(payload) - 1 else ""
+        lines.append(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + suffix)
+    lines.append("]")
+    tmp_path = EVENT_JSON_PATH.with_suffix(EVENT_JSON_PATH.suffix + ".tmp")
+    tmp_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.replace(tmp_path, EVENT_JSON_PATH)
 
 
 def _load_events_from_json() -> List[ExhibitionEvent]:
     source_path = EVENT_JSON_PATH
-    if not source_path.exists() and LEGACY_EVENT_JSON_PATH.exists():
-        source_path = LEGACY_EVENT_JSON_PATH
     if not source_path.exists():
         return []
     try:
@@ -1415,6 +1625,8 @@ def _load_events_from_json() -> List[ExhibitionEvent]:
                 open_hours=str(row.get("open_hours", "")),
                 cover_url=str(row.get("cover_url", "")),
                 poster_url=str(row.get("poster_url", "")),
+                rating_stars=_extract_rating_stars(row.get("rating_stars", 0)),
+                likes_count=_extract_number_value(row.get("likes_count", 0)),
                 highlights=highlights,
                 source=str(row.get("source", "")),
                 source_url=str(row.get("source_url", "")),
@@ -1622,6 +1834,18 @@ async def _fetch_icity_event_detail(
             src = poster_el.get("src") or poster_el.get("data-src") or ""
             if src:
                 poster_url = urljoin(url, src)
+        popularity_text = " ".join([
+            info_map.get("评分", ""),
+            info_map.get("喜欢", ""),
+            info_map.get("想看", ""),
+            soup.get_text(" ", strip=True)[:2000],
+        ])
+        rating_stars = _extract_rating_stars(info_map.get("评分") or popularity_text)
+        likes_count = _extract_number_value(
+            info_map.get("喜欢")
+            or info_map.get("想看")
+            or popularity_text
+        )
 
         event_id = hashlib.md5(
             f"{title}|{museum}|{city}|{start_date}|{end_date}".encode()
@@ -1641,6 +1865,8 @@ async def _fetch_icity_event_detail(
             city_slug=event_meta.get("city_slug", ""),
             cover_url=cover_url,
             poster_url=poster_url,
+            rating_stars=rating_stars,
+            likes_count=likes_count,
             source="icity",
             source_url=url,
             updated_at=_today_iso(),
@@ -1737,6 +1963,106 @@ async def _fetch_icity_events() -> List[ExhibitionEvent]:
             fallback_events = _extract_events_from_html(resp.text, "icity", url)
             if fallback_events:
                 return fallback_events
+    return []
+
+
+def _sort_events_by_order(events: List[ExhibitionEvent], order: str) -> List[ExhibitionEvent]:
+    now = datetime.now().date()
+    if order == "latest":
+        return sorted(
+            events,
+            key=lambda item: (
+                DateTimeSafe.parse_ts(item.updated_at),
+                DateTimeSafe.parse_date(item.end_date),
+                DateTimeSafe.parse_date(item.start_date),
+            ),
+            reverse=True,
+        )
+    if order == "hot":
+        return sorted(
+            events,
+            key=lambda item: (
+                item.rating_stars,
+                item.likes_count,
+                DateTimeSafe.parse_date(item.end_date),
+            ),
+            reverse=True,
+        )
+    if order == "ending":
+        return sorted(
+            [e for e in events if DateTimeSafe.parse_date(e.start_date) != DateTimeSafe.parse_date(e.end_date)],
+            key=lambda item: DateTimeSafe.parse_date(item.end_date),
+        )
+    if order == "upcoming":
+        return sorted(
+            [e for e in events if DateTimeSafe.parse_date(e.start_date) and DateTimeSafe.parse_date(e.start_date) > now],
+            key=lambda item: DateTimeSafe.parse_date(item.start_date),
+        )
+    if order == "ended":
+        return sorted(
+            [e for e in events if DateTimeSafe.parse_date(e.end_date) and DateTimeSafe.parse_date(e.end_date) < now],
+            key=lambda item: DateTimeSafe.parse_date(item.end_date),
+            reverse=True,
+        )
+    return sorted(events, key=lambda item: (item.start_date, item.end_date, item.city, item.museum))
+
+
+class DateTimeSafe:
+    @staticmethod
+    def parse_date(value: str) -> date:
+        parsed = _parse_iso_date(value or "")
+        return parsed or date.min
+
+    @staticmethod
+    def parse_ts(value: str) -> datetime:
+        try:
+            if value:
+                return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except Exception:
+            pass
+        return datetime.min
+
+
+async def _fetch_icity_events_by_order(order: str) -> List[ExhibitionEvent]:
+    aliases = ICITY_ORDER_ALIASES.get(order, [order] if order else ["all"])
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True, verify=False) as client:
+        for alias in aliases:
+            metas: List[Dict[str, str]] = []
+            seen: set[str] = set()
+            base = f"https://art.icity.ly/?order={alias}"
+            for page in range(1, ICITY_MAX_PAGES + 1):
+                join_char = "&" if "?" in base else "?"
+                url = f"{base}{join_char}page={page}"
+                try:
+                    resp = await client.get(url, headers=_icity_headers())
+                except Exception:
+                    continue
+                if resp.status_code != 200:
+                    continue
+                parsed = _icity_parse_list_page(resp.text)
+                if not parsed:
+                    continue
+                new_count = 0
+                for item in parsed:
+                    if item["slug"] in seen:
+                        continue
+                    seen.add(item["slug"])
+                    metas.append(item)
+                    new_count += 1
+                if new_count == 0:
+                    break
+            if not metas:
+                continue
+            metas = metas[:ICITY_MAX_DETAILS]
+            semaphore = asyncio.Semaphore(8)
+            detail_tasks = [_fetch_icity_event_detail(client, item, semaphore) for item in metas]
+            settled = await asyncio.gather(*detail_tasks, return_exceptions=True)
+            events: List[ExhibitionEvent] = []
+            for result in settled:
+                if isinstance(result, ExhibitionEvent):
+                    events.append(result)
+            if events:
+                return events
     return []
 
 
@@ -1867,21 +2193,12 @@ async def refresh_exhibition_events(force: bool = False) -> Dict[str, Any]:
     except Exception as exc:
         errors.append(f"wechat: {exc}")
 
-    deduped: Dict[str, ExhibitionEvent] = {}
-    for event in events:
-        key = f"{event.title}|{event.museum}|{event.city}|{event.start_date}|{event.end_date}"
-        deduped[key] = event
-
-    _event_store = sorted(
-        deduped.values(),
-        key=lambda item: (item.start_date, item.end_date, item.city, item.museum),
-    )
-    if _event_store:
+    existing_events = list(_event_store) if _event_store else _load_events_from_json()
+    if events:
+        _event_store = merge_exhibition_events(existing_events, events)
         _persist_events(_event_store)
-    else:
-        cached = _load_events_from_json()
-        if cached:
-            _event_store = cached
+    elif existing_events:
+        _event_store = existing_events
     _event_last_refresh_ts = time.time()
     _event_last_error = " | ".join(errors) if errors else ""
     _event_refresh_task = None
@@ -1898,19 +2215,29 @@ async def list_exhibition_events(
     start_date: str = "",
     end_date: str = "",
     keyword: str = "",
+    order: str = "",
     page: int = 1,
     size: int = 20,
 ) -> Dict[str, Any]:
-    await refresh_exhibition_events(force=False)
+    base_events: List[ExhibitionEvent] = []
+    if order:
+        try:
+            base_events = await _fetch_icity_events_by_order(order)
+        except Exception:
+            base_events = []
+    if not base_events:
+        await refresh_exhibition_events(force=True if order else False)
+        await refresh_exhibition_events(force=False)
+        base_events = _event_store
+
     filtered = _filter_events(
-        _event_store,
+        base_events,
         city=city,
         start_date=start_date,
         end_date=end_date,
         keyword=keyword,
     )
-
-    filtered.sort(key=lambda item: (item.start_date, item.end_date, item.city, item.museum))
+    filtered = _sort_events_by_order(filtered, order)
     total = len(filtered)
     start_index = max(0, (page - 1) * size)
     end_index = start_index + size

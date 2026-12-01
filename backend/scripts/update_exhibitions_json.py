@@ -1,7 +1,6 @@
 import asyncio
 import json
 from pathlib import Path
-import shutil
 import sys
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -13,14 +12,10 @@ from museum_scraper import EVENT_JSON_PATH, refresh_exhibition_events
 
 async def main():
     result = await refresh_exhibition_events(force=True)
-    legacy_path = BASE_DIR / "backend" / "data" / "exhibitions_latest.json"
-    legacy_path.parent.mkdir(parents=True, exist_ok=True)
     if EVENT_JSON_PATH.exists():
-        shutil.copyfile(EVENT_JSON_PATH, legacy_path)
-        text = legacy_path.read_text(encoding="utf-8")
-        payload = json.loads(text)
+        payload = json.loads(EVENT_JSON_PATH.read_text(encoding="utf-8"))
         print(f"updated events: {len(payload)}")
-        print(f"target: {legacy_path}")
+        print(f"target: {EVENT_JSON_PATH}")
     else:
         print("event json not generated")
     print(result)

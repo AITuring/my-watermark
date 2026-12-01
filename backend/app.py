@@ -10,7 +10,6 @@ import uvicorn
 
 from museum_scraper import (
     EVENT_JSON_PATH,
-    LEGACY_EVENT_JSON_PATH,
     MUSEUM_NAMES,
     get_exhibition_overview,
     list_exhibition_events,
@@ -176,7 +175,7 @@ async def museum_events_overview(
 
 @app.get("/api/museum/events/raw")
 async def museum_events_raw():
-    target = EVENT_JSON_PATH if EVENT_JSON_PATH.exists() else LEGACY_EVENT_JSON_PATH
+    target = EVENT_JSON_PATH
     if not target.exists():
         return {"items": [], "total": 0, "message": "数据文件不存在，请先触发刷新"}
     return Response(
