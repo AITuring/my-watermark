@@ -31,6 +31,7 @@ void main() {
 
 const fragmentShader = `
 uniform sampler2D uLines;
+uniform sampler2D uWater;
 varying vec2 vUv;
 void main() {
     vec4 ink = texture2D(uLines, vUv);

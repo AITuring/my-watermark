@@ -275,23 +275,29 @@ export async function applyColorToWatermark(
             }
 
             if (colorOrGradient instanceof CanvasGradient) {
+                ctx.globalCompositeOperation = "source-in";
                 ctx.fillStyle = colorOrGradient;
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
-            }
+                ctx.globalCompositeOperation = "source-over";
+            } else {
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imageData.data;
 
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const data = imageData.data;
-
-            for (let i = 0; i < data.length; i += 4) {
-                if (data[i + 3] > 0 && !(colorOrGradient instanceof CanvasGradient)) {
-                    data[i] = colorOrGradient[0];
-                    data[i + 1] = colorOrGradient[1];
-                    data[i + 2] = colorOrGradient[2];
+                for (let i = 0; i < data.length; i += 4) {
+                    if (data[i + 3] > 0) {
+                        data[i] = colorOrGradient[0];
+                        data[i + 1] = colorOrGradient[1];
+                        data[i + 2] = colorOrGradient[2];
+                    }
                 }
+
+                ctx.putImageData(imageData, 0, 0);
             }
 
-            ctx.putImageData(imageData, 0, 0);
-            resolve(canvas.toDataURL("image/png"));
+            const dataUrl = canvas.toDataURL("image/png");
+            canvas.width = 0;
+            canvas.height = 0;
+            resolve(dataUrl);
         };
         image.onerror = () => reject(new Error("加载水印图片失败"));
         image.src = watermarkUrl;

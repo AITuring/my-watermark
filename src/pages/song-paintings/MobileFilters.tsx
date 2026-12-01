@@ -30,9 +30,10 @@ export default function MobileFilters({ artworks, filters, readIds, onApply, onC
     const bookId = useId();
     const [draft, setDraft] = useState<CatalogFilters>(() => ({ ...filters }));
     useEffect(() => {
+        const element = dialog.current;
         const previousOverflow = document.body.style.overflow;
         document.body.style.overflow = "hidden";
-        dialog.current?.showModal();
+        if (element && !element.open) element.showModal();
         return () => { document.body.style.overflow = previousOverflow; };
     }, []);
 

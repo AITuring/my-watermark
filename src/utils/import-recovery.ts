@@ -39,16 +39,61 @@ export function isRecoverableDynamicImportError(error: unknown): boolean {
 }
 
 const GLOBAL_RELOAD_FLAG_KEY = getReloadFlagKey("global");
+const PRESERVED_OFFLINE_CACHES = [
+    /^mytools-ocr-offline-/i,
+    /^people-sort-onnx-/i,
+];
+
+function readSessionFlag(key: string): string | null {
+    try {
+        return sessionStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function writeSessionFlag(key: string, value: string): boolean {
+    try {
+        sessionStorage.setItem(key, value);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function clearSessionFlag(key: string): void {
+    try {
+        sessionStorage.removeItem(key);
+    } catch {
+        // Storage may be unavailable in restricted contexts.
+    }
+}
+
+function isPreservedOfflineCache(cacheName: string): boolean {
+    return PRESERVED_OFFLINE_CACHES.some((pattern) => pattern.test(cacheName));
+}
+
+function isScopedOcrWorker(registration: ServiceWorkerRegistration): boolean {
+    return typeof registration.scope === "string" && /\/ocr\/?$/i.test(registration.scope);
+}
 
 async function clearStaleApplicationState(): Promise<void> {
     try {
         if ("serviceWorker" in navigator) {
             const registrations = await navigator.serviceWorker.getRegistrations();
-            await Promise.all(registrations.map((registration) => registration.unregister()));
+            await Promise.all(
+                registrations
+                    .filter((registration) => !isScopedOcrWorker(registration))
+                    .map((registration) => registration.unregister())
+            );
         }
         if ("caches" in window) {
             const cacheNames = await caches.keys();
-            await Promise.all(cacheNames.map((cacheName) => caches.delete(cacheName)));
+            await Promise.all(
+                cacheNames
+                    .filter((cacheName) => !isPreservedOfflineCache(cacheName))
+                    .map((cacheName) => caches.delete(cacheName))
+            );
         }
     } catch (error) {
         console.warn("清理旧页面资源失败，将继续刷新页面", error);
@@ -56,11 +101,18 @@ async function clearStaleApplicationState(): Promise<void> {
 }
 
 export async function recoverFromStaleDeployment(force = false): Promise<boolean> {
-    if (!force && sessionStorage.getItem(GLOBAL_RELOAD_FLAG_KEY) === "1") {
-        return false;
+    if (!force) {
+        if (readSessionFlag(GLOBAL_RELOAD_FLAG_KEY) === "1") {
+            return false;
+        }
+        // Without a reload marker, a browser that denies storage could loop.
+        if (!writeSessionFlag(GLOBAL_RELOAD_FLAG_KEY, "1")) {
+            return false;
+        }
+    } else {
+        writeSessionFlag(GLOBAL_RELOAD_FLAG_KEY, "1");
     }
 
-    sessionStorage.setItem(GLOBAL_RELOAD_FLAG_KEY, "1");
     await clearStaleApplicationState();
     window.location.reload();
     return true;
@@ -86,8 +138,8 @@ export async function importWithRecovery<T>(
             if (failedStylesheetPreload) throw failedStylesheetPreload;
             const module = await importer();
             if (failedStylesheetPreload) throw failedStylesheetPreload;
-            sessionStorage.removeItem(getReloadFlagKey(key));
-            sessionStorage.removeItem(GLOBAL_RELOAD_FLAG_KEY);
+            clearSessionFlag(getReloadFlagKey(key));
+            clearSessionFlag(GLOBAL_RELOAD_FLAG_KEY);
             return module;
         } catch (error) {
             lastError = error;
@@ -106,19 +158,20 @@ export async function importWithRecovery<T>(
     }
 
     const reloadFlagKey = getReloadFlagKey(key);
-    const hasReloaded = sessionStorage.getItem(reloadFlagKey) === "1" ||
-        sessionStorage.getItem(GLOBAL_RELOAD_FLAG_KEY) === "1";
-    if (!hasReloaded) {
-        sessionStorage.setItem(reloadFlagKey, "1");
-        await recoverFromStaleDeployment();
-        return new Promise<T>(() => {});
+    const hasReloaded = readSessionFlag(reloadFlagKey) === "1" ||
+        readSessionFlag(GLOBAL_RELOAD_FLAG_KEY) === "1";
+    if (!hasReloaded && writeSessionFlag(reloadFlagKey, "1")) {
+        const reloaded = await recoverFromStaleDeployment();
+        if (reloaded) {
+            return new Promise<T>(() => {});
+        }
     }
 
     // CSS remains poisoned for this document; changing routes must not start a
     // new automatic reload loop after recovery has already failed once.
     if (!isStylesheetPreloadError(lastError)) {
-        sessionStorage.removeItem(reloadFlagKey);
-        sessionStorage.removeItem(GLOBAL_RELOAD_FLAG_KEY);
+        clearSessionFlag(reloadFlagKey);
+        clearSessionFlag(GLOBAL_RELOAD_FLAG_KEY);
     }
     throw lastError;
 }

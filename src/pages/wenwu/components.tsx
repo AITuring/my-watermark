@@ -21,11 +21,11 @@ export const HighlightText: React.FC<{
             /[.*+?^${}()|[\]\\]/g,
             "\\$&"
         );
-        const regex = new RegExp(`(${escapedHighlight})`, "gi");
+        const searchRegex = new RegExp(escapedHighlight, "i");
         let displayText = text;
 
         if (contextLength) {
-            const match = regex.exec(text);
+            const match = searchRegex.exec(text);
             if (match) {
                 const start = Math.max(0, match.index - contextLength);
                 const end = Math.min(
@@ -41,11 +41,13 @@ export const HighlightText: React.FC<{
             }
         }
 
-        const parts = displayText.split(regex);
+        const splitRegex = new RegExp(`(${escapedHighlight})`, "gi");
+        const normalizedHighlight = highlight.toLowerCase();
+        const parts = displayText.split(splitRegex);
         return (
             <span>
                 {parts.map((part, index) =>
-                    regex.test(part) ? (
+                    part.toLowerCase() === normalizedHighlight ? (
                         <span
                             key={index}
                             className="bg-yellow-200 text-slate-900 rounded-[2px] px-0.5 box-decoration-clone"

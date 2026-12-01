@@ -6,7 +6,10 @@ import type { ArtworkChanges } from "./useCatalog";
 export default function ArtworkEditor({ artwork, saving, onSave, onClose }: { artwork: Artwork; saving: boolean; onSave: (id: string, changes: ArtworkChanges) => Promise<boolean>; onClose: () => void }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [error, setError] = useState("");
-    useEffect(() => { dialog.current?.showModal(); }, []);
+    useEffect(() => {
+        const element = dialog.current;
+        if (element && !element.open) element.showModal();
+    }, []);
     const submit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setError("");

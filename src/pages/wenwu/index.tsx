@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import "highlight.js/styles/github.css";
 import "./map.css";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,16 @@ const Wenwu: React.FC = () => {
 
     const [activeArtifact, setActiveArtifact] = useState<Artifact | null>(null);
     const [isArtifactPanelOpen, setIsArtifactPanelOpen] = useState(false);
+    const closeTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (closeTimerRef.current !== null) {
+                window.clearTimeout(closeTimerRef.current);
+                closeTimerRef.current = null;
+            }
+        };
+    }, []);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -74,38 +84,49 @@ const Wenwu: React.FC = () => {
         return () => controller.abort();
     }, [artifactsReloadKey]);
 
-    const openArtifactPanel = (artifact: Artifact) => {
-        setActiveArtifact(artifact);
-        if (isArtifactPanelOpen) return;
-        setIsArtifactPanelOpen(false);
-        if (typeof window !== "undefined" && "requestAnimationFrame" in window) {
-            window.requestAnimationFrame(() => setIsArtifactPanelOpen(true));
-        } else {
-            setIsArtifactPanelOpen(true);
+    const openArtifactPanel = useCallback((artifact: Artifact) => {
+        if (closeTimerRef.current !== null) {
+            window.clearTimeout(closeTimerRef.current);
+            closeTimerRef.current = null;
         }
-    };
+        setActiveArtifact(artifact);
+        setIsArtifactPanelOpen((prevOpen) => {
+            if (prevOpen) return true;
+            if (typeof window !== "undefined" && "requestAnimationFrame" in window) {
+                window.requestAnimationFrame(() => setIsArtifactPanelOpen(true));
+                return false;
+            }
+            return true;
+        });
+    }, []);
 
     // 暴露给全局，供地图 InfoWindow 点击调用
     useEffect(() => {
-        (window as any).openArtifact = (id: number) => {
+        window.openArtifact = (id: number) => {
             const artifact = artifacts.find((a) => a.id === id);
             if (artifact) {
                 openArtifactPanel(artifact);
             }
         };
         return () => {
-            delete (window as any).openArtifact;
+            delete window.openArtifact;
         };
-    }, [artifacts]);
+    }, [artifacts, openArtifactPanel]);
 
-    const closeArtifactPanel = () => {
+    const closeArtifactPanel = useCallback(() => {
         setIsArtifactPanelOpen(false);
+        if (closeTimerRef.current !== null) {
+            window.clearTimeout(closeTimerRef.current);
+        }
         if (typeof window !== "undefined" && "setTimeout" in window) {
-            window.setTimeout(() => setActiveArtifact(null), 260);
+            closeTimerRef.current = window.setTimeout(() => {
+                closeTimerRef.current = null;
+                setActiveArtifact(null);
+            }, 260);
         } else {
             setActiveArtifact(null);
         }
-    };
+    }, []);
 
     // 获取所有唯一的批次、类型、馆藏
     const batches = useMemo(() => {
@@ -271,14 +292,14 @@ const Wenwu: React.FC = () => {
 
                     {/* 居中搜索框 + 筛选 */}
                     <div className="flex-1 max-w-4xl flex items-center justify-end lg:justify-center gap-3">
-                        <div className="w-full max-w-[260px] relative group hidden md:block">
+                        <div className="w-full max-w-[260px] relative group">
                             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                 <Search className="h-4 w-4 text-slate-400 group-focus-within:text-slate-600 dark:group-focus-within:text-slate-300 transition-colors" />
                             </div>
                             <input
                                 type="text"
                                 className="block w-full pl-9 pr-3 py-1.5 text-sm border-none rounded-full bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 dark:focus:ring-indigo-500/50 transition-all shadow-sm"
-                                placeholder="搜索..."
+                                placeholder="搜索文物、朝代或馆藏..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />

@@ -2,6 +2,7 @@ import piexif from "piexifjs";
 import type {
     CopyrightPreset,
     FileSystemDirectoryHandle,
+    FileSystemFileHandle,
     PhotoExifItem,
 } from "@/pages/photo-exif/types";
 import {
@@ -202,26 +203,66 @@ export const overwriteItemsInPlace = async (
         const output = await generateUpdatedFile(item, options, nextFileName);
         let writeHandle = handle;
 
-        if (options.directoryHandle && nextFileName !== item.file.name) {
+        const writeOutputSafely = async (targetHandle: FileSystemFileHandle, data: Blob | File) => {
+            const writable = await targetHandle.createWritable();
             try {
-                const existingHandle = await options.directoryHandle.getFileHandle(nextFileName);
-                if (existingHandle && nextFileName !== item.file.name) {
-                    throw new Error(`目标文件名 ${nextFileName} 已存在，请先更换名称`);
-                }
+                await writable.write(data);
+                await writable.close();
+            } catch (error) {
+                await writable.abort?.().catch(() => {});
+                throw error;
+            }
+        };
+
+        if (options.directoryHandle && nextFileName !== item.file.name) {
+            let existingHandle: FileSystemFileHandle | null = null;
+            try {
+                existingHandle = await options.directoryHandle.getFileHandle(nextFileName);
             } catch (error) {
                 if ((error as Error).name !== "NotFoundError") {
                     throw error;
                 }
             }
-            writeHandle = await options.directoryHandle.getFileHandle(nextFileName, { create: true });
-        }
 
-        const writable = await writeHandle.createWritable();
-        await writable.write(output);
-        await writable.close();
+            const isCaseOnlySameEntry = existingHandle
+                ? Boolean(await existingHandle.isSameEntry?.(handle))
+                : false;
 
-        if (options.directoryHandle && nextFileName !== item.file.name) {
-            await options.directoryHandle.removeEntry(item.file.name);
+            if (existingHandle && !isCaseOnlySameEntry) {
+                throw new Error(`目标文件名 ${nextFileName} 已存在，请先更换名称`);
+            }
+
+            if (isCaseOnlySameEntry) {
+                if (typeof handle.move === "function") {
+                    await writeOutputSafely(handle, output);
+                    await handle.move(nextFileName);
+                    writeHandle = await options.directoryHandle.getFileHandle(nextFileName);
+                } else {
+                    const tempFileName = `.exif-rename-tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+                    const tempHandle = await options.directoryHandle.getFileHandle(tempFileName, { create: true });
+                    try {
+                        await writeOutputSafely(tempHandle, output);
+                    } catch (error) {
+                        await options.directoryHandle.removeEntry(tempFileName).catch(() => {});
+                        throw error;
+                    }
+                    await options.directoryHandle.removeEntry(item.file.name);
+                    writeHandle = await options.directoryHandle.getFileHandle(nextFileName, { create: true });
+                    await writeOutputSafely(writeHandle, output);
+                    await options.directoryHandle.removeEntry(tempFileName).catch(() => {});
+                }
+            } else {
+                writeHandle = await options.directoryHandle.getFileHandle(nextFileName, { create: true });
+                try {
+                    await writeOutputSafely(writeHandle, output);
+                } catch (error) {
+                    await options.directoryHandle.removeEntry(nextFileName).catch(() => {});
+                    throw error;
+                }
+                await options.directoryHandle.removeEntry(item.file.name);
+            }
+        } else {
+            await writeOutputSafely(writeHandle, output);
         }
 
         const refreshed = await refreshItemFromHandle(

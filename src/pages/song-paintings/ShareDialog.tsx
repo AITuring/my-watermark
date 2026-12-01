@@ -11,7 +11,10 @@ export default function ShareDialog({ catalog, initialScope = "all", onClose }: 
     const [canShare, setCanShare] = useState(false);
     const data = buildShareData(catalog.artworks, scope);
     const currentResult = result?.scope === scope ? result : null;
-    useEffect(() => { dialog.current?.showModal(); }, []);
+    useEffect(() => {
+        const element = dialog.current;
+        if (element && !element.open) element.showModal();
+    }, []);
     useEffect(() => {
         let alive = true;
         let objectUrl = "";

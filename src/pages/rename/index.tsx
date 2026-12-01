@@ -85,6 +85,19 @@ const FileNameTooltip = ({
   </Tooltip>
 );
 
+type PermissionDescriptorOptions = { mode?: 'read' | 'readwrite' };
+type PermissionCapableHandle = FileSystemHandle & {
+  queryPermission?: (options: PermissionDescriptorOptions) => Promise<PermissionState>;
+  requestPermission?: (options: PermissionDescriptorOptions) => Promise<PermissionState>;
+};
+type DirectoryHandleWithValues = FileSystemDirectoryHandle & {
+  values: () => AsyncIterable<FileSystemHandle>;
+};
+type WindowWithFsPicker = Window & {
+  showDirectoryPicker?: (options?: PermissionDescriptorOptions) => Promise<DirectoryHandleWithValues>;
+  showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
+};
+
 const FileRenamer: React.FC = () => {
   const [files, setFiles] = useState<FileItem[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
@@ -100,17 +113,20 @@ const FileRenamer: React.FC = () => {
   // --- File System Access ---
   const handleSelectDirectory = async () => {
     try {
-      // @ts-ignore - verify browser support
-      const handle = await window.showDirectoryPicker();
+      const picker = (window as WindowWithFsPicker).showDirectoryPicker;
+      if (!picker) {
+        toast.error('当前浏览器不支持文件夹访问接口');
+        return;
+      }
+      const handle = await picker();
       setDirHandle(handle);
 
       const fileList: FileItem[] = [];
       for await (const entry of handle.values()) {
         if (entry.kind === 'file') {
-          // Filter out hidden files or system files if needed
           if (!entry.name.startsWith('.')) {
             fileList.push({
-              id: Math.random().toString(36).substr(2, 9),
+              id: Math.random().toString(36).slice(2, 11),
               originalName: entry.name,
               newName: entry.name,
               handle: entry as FileSystemFileHandle,
@@ -131,16 +147,20 @@ const FileRenamer: React.FC = () => {
 
   const handleSelectFiles = async () => {
     try {
-      // @ts-ignore - verify browser support
-      const handles = await window.showOpenFilePicker({ multiple: true });
+      const picker = (window as WindowWithFsPicker).showOpenFilePicker;
+      if (!picker) {
+        toast.error('当前浏览器不支持文件选择接口');
+        return;
+      }
+      const handles = await picker({ multiple: true });
 
       const fileList: FileItem[] = [];
       for (const handle of handles) {
         fileList.push({
-          id: Math.random().toString(36).substr(2, 9),
+          id: Math.random().toString(36).slice(2, 11),
           originalName: handle.name,
           newName: handle.name,
-          handle: handle as FileSystemFileHandle,
+          handle,
           status: 'pending'
         });
       }
@@ -167,32 +187,30 @@ const FileRenamer: React.FC = () => {
     toast.success('已清空列表');
   };
 
-  const verifyPermission = async (handle: any, readWrite: boolean) => {
-    const options: any = {};
-    if (readWrite) {
-      options.mode = 'readwrite';
-    }
+  const verifyPermission = async (handle: PermissionCapableHandle, readWrite: boolean) => {
+    const options: PermissionDescriptorOptions = readWrite ? { mode: 'readwrite' } : {};
     try {
-        if ((await handle.queryPermission(options)) === 'granted') {
-            return true;
-        }
-        if ((await handle.requestPermission(options)) === 'granted') {
-            return true;
-        }
+      if ((await handle.queryPermission?.(options)) === 'granted') {
+        return true;
+      }
+      if ((await handle.requestPermission?.(options)) === 'granted') {
+        return true;
+      }
     } catch (error) {
-        console.error("Permission request failed", error);
+      console.error("Permission request failed", error);
     }
     return false;
   };
 
   // --- Rules Logic ---
-  const addRule = (type: Rule['type'], value: string) => {
+  const addRule = (type: Rule['type'], rawValue: string) => {
+    const value = rawValue.replace(/[\r\n]+/g, '');
     if (!value.trim()) return;
-    setRules(prev => [...prev, { id: Math.random().toString(36).substr(2, 9), type, value }]);
+    setRules(prev => [...prev, { id: Math.random().toString(36).slice(2, 11), type, value }]);
   };
 
   const updateRuleInput = (type: Rule['type'], value: string) => {
-    setRuleInputs(prev => ({ ...prev, [type]: value }));
+    setRuleInputs(prev => ({ ...prev, [type]: value.replace(/[\r\n]+/g, '') }));
   };
 
   const submitRule = (type: Rule['type']) => {
@@ -210,7 +228,7 @@ const FileRenamer: React.FC = () => {
     return files
       .filter(file => file.originalName.toLowerCase().includes(filterKeyword.toLowerCase()))
       .map(file => {
-      let name = file.originalName;
+      const name = file.originalName;
       const extIndex = name.lastIndexOf('.');
       let baseName = extIndex !== -1 ? name.substring(0, extIndex) : name;
       const extension = extIndex !== -1 ? name.substring(extIndex) : '';
@@ -233,8 +251,127 @@ const FileRenamer: React.FC = () => {
   }, [files, rules, filterKeyword]);
 
   // --- Execution ---
+  type RenameWritableStream = {
+    write: (data: Blob | ArrayBuffer) => Promise<void>;
+    close: () => Promise<void>;
+    abort?: () => Promise<void>;
+  };
+  type RenameFileHandle = FileSystemFileHandle & {
+    createWritable?: () => Promise<RenameWritableStream>;
+    isSameEntry?: (other: FileSystemFileHandle) => Promise<boolean>;
+    move?: (newName: string) => Promise<void>;
+  };
+
+  const hasControlChar = (value: string) => {
+    for (let i = 0; i < value.length; i += 1) {
+      const code = value.charCodeAt(i);
+      if (code <= 31 || code === 127) return true;
+    }
+    return false;
+  };
+
+  const validateTargetFileName = (name: string): string | null => {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === '.' || trimmed === '..') {
+      return '目标文件名不能为空或保留名';
+    }
+    if (/[/\\:*?"<>|]/.test(name) || hasControlChar(name)) {
+      return '目标文件名包含非法字符或换行符';
+    }
+    return null;
+  };
+
+  const writeBytesToDirectoryFile = async (
+    dir: FileSystemDirectoryHandle,
+    fileName: string,
+    data: Blob | ArrayBuffer,
+    createNew: boolean
+  ): Promise<FileSystemFileHandle> => {
+    const targetHandle = (await dir.getFileHandle(fileName, { create: true })) as RenameFileHandle;
+    if (typeof targetHandle.createWritable !== 'function') {
+      throw new Error('当前浏览器不支持文件写入接口');
+    }
+    const writable = await targetHandle.createWritable();
+    try {
+      await writable.write(data);
+      await writable.close();
+      return targetHandle;
+    } catch (error) {
+      await writable.abort?.().catch(() => {});
+      if (createNew) {
+        await dir.removeEntry(fileName).catch(() => {});
+      }
+      throw error;
+    }
+  };
+
+  const renameInDirectorySafely = async (
+    dir: FileSystemDirectoryHandle,
+    sourceHandle: FileSystemFileHandle,
+    originalName: string,
+    newName: string
+  ): Promise<FileSystemFileHandle> => {
+    let existingTarget: FileSystemFileHandle | null = null;
+    try {
+      existingTarget = await dir.getFileHandle(newName);
+    } catch (error: unknown) {
+      if (!(error instanceof Error) || error.name !== 'NotFoundError') {
+        throw error;
+      }
+    }
+
+    const isCaseOnlySameEntry = existingTarget
+      ? Boolean(await (existingTarget as RenameFileHandle).isSameEntry?.(sourceHandle))
+      : false;
+
+    if (existingTarget && !isCaseOnlySameEntry) {
+      throw new Error(`目标文件名 "${newName}" 已存在，已跳过以防覆盖`);
+    }
+
+    const movableSource = sourceHandle as RenameFileHandle;
+    if (typeof movableSource.move === 'function') {
+      await movableSource.move(newName);
+      return await dir.getFileHandle(newName);
+    }
+
+    const fileData = await sourceHandle.getFile();
+    const bytes = await fileData.arrayBuffer();
+
+    if (isCaseOnlySameEntry) {
+      // Case-insensitive filesystems (macOS/Windows) map both names to the same
+      // inode; route through a unique temp file so removeEntry never deletes data.
+      const tempName = `.rename-tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      await writeBytesToDirectoryFile(dir, tempName, bytes, true);
+      await dir.removeEntry(originalName);
+      const nextHandle = await writeBytesToDirectoryFile(dir, newName, bytes, true);
+      await dir.removeEntry(tempName).catch(() => {});
+      return nextHandle;
+    }
+
+    const nextHandle = await writeBytesToDirectoryFile(dir, newName, bytes, true);
+    await dir.removeEntry(originalName);
+    return nextHandle;
+  };
+
   const handleRename = async () => {
     if (processedFiles.length === 0) return;
+
+    // 预检：禁止非法文件名与批次内目标重名冲突（忽略大小写）
+    const seenTargets = new Map<string, string>();
+    for (const file of processedFiles) {
+      if (file.originalName === file.newName) continue;
+      const invalidReason = validateTargetFileName(file.newName);
+      if (invalidReason) {
+        toast.error(`"${file.originalName}" -> "${file.newName}"：${invalidReason}`);
+        return;
+      }
+      const key = file.newName.toLowerCase();
+      if (seenTargets.has(key)) {
+        toast.error(`目标文件名冲突："${file.newName}" 与 "${seenTargets.get(key)}" 重名，请调整规则后再执行`);
+        return;
+      }
+      seenTargets.set(key, file.originalName);
+    }
 
     // 尝试获取工作目录句柄，以优化批量处理权限
     let workingDirHandle = dirHandle;
@@ -243,9 +380,11 @@ const FileRenamer: React.FC = () => {
         const confirmMsg = "检测到您选择了多个文件。\n\n为了避免浏览器对每个文件都弹出权限请求，建议您授权这些文件所在的文件夹。\n\n是否现在选择文件夹？";
         if (window.confirm(confirmMsg)) {
             try {
-                // @ts-ignore
-                workingDirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-            } catch (e) {
+                const picker = (window as WindowWithFsPicker).showDirectoryPicker;
+                if (picker) {
+                    workingDirHandle = await picker({ mode: 'readwrite' });
+                }
+            } catch {
                 console.log("User cancelled directory selection");
             }
         }
@@ -271,53 +410,39 @@ const FileRenamer: React.FC = () => {
 
     setIsProcessing(true);
 
-    const newFiles = [...processedFiles];
+    const newFiles = processedFiles.map(file => ({ ...file }));
     let successCount = 0;
     let failCount = 0;
 
     for (let i = 0; i < newFiles.length; i++) {
       const file = newFiles[i];
       if (file.originalName === file.newName) continue;
-      if (file.status === 'success') continue; // Skip already renamed
 
       try {
         let renamed = false;
+        let nextHandle = file.handle;
 
         // 策略 A: 如果有目录句柄，优先通过目录操作（只需要目录权限）
         if (workingDirHandle) {
-            try {
-                const dirFileHandle = await workingDirHandle.getFileHandle(file.originalName);
-                // @ts-ignore
-                const isSame = await dirFileHandle.isSameEntry(file.handle);
+            const dirFileHandle = (await workingDirHandle.getFileHandle(file.originalName)) as RenameFileHandle;
+            const isSame = await dirFileHandle.isSameEntry?.(file.handle);
 
-                if (isSame) {
-                    // @ts-ignore
-                    if (dirFileHandle.move) {
-                        // @ts-ignore
-                        await dirFileHandle.move(file.newName);
-                    } else {
-                        // Fallback: Copy and Delete
-                        const fileData = await dirFileHandle.getFile();
-                        const newHandle = await workingDirHandle.getFileHandle(file.newName, { create: true });
-                        // @ts-ignore
-                        const writable = await newHandle.createWritable();
-                        await writable.write(fileData);
-                        await writable.close();
-                        await workingDirHandle.removeEntry(file.originalName);
-                    }
-                    renamed = true;
-                }
-            } catch (e) {
-                console.warn(`Directory strategy failed for ${file.originalName}`, e);
+            if (isSame) {
+                nextHandle = await renameInDirectorySafely(
+                  workingDirHandle,
+                  dirFileHandle,
+                  file.originalName,
+                  file.newName
+                );
+                renamed = true;
             }
         }
 
         // 策略 B: 直接操作文件句柄（可能需要单独权限）
         if (!renamed) {
-            // @ts-ignore
-            if (file.handle.move) {
-               // 再次检查单个文件权限
-               await file.handle.move(file.newName);
+            const movable = file.handle as RenameFileHandle;
+            if (typeof movable.move === 'function') {
+               await movable.move(file.newName);
                renamed = true;
             }
         }
@@ -326,7 +451,9 @@ const FileRenamer: React.FC = () => {
             throw new Error("无法重命名：浏览器不支持直接操作且未提供有效目录权限");
         }
 
+        newFiles[i].handle = nextHandle;
         newFiles[i].status = 'success';
+        newFiles[i].error = undefined;
         newFiles[i].originalName = file.newName; // Update for next run
         successCount++;
       } catch (err) {
@@ -464,7 +591,7 @@ const FileRenamer: React.FC = () => {
                           <Badge variant="secondary" className="bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-300 border-0">
                             {rule.type === 'delete' ? '删除' : rule.type === 'add_prefix' ? '前缀' : '后缀'}
                           </Badge>
-                          <span className="text-sm font-medium text-foreground">"{rule.value}"</span>
+                          <span className="text-sm font-medium text-foreground">&quot;{rule.value}&quot;</span>
                         </div>
                         <button
                           type="button"

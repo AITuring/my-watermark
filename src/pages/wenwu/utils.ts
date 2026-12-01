@@ -45,7 +45,7 @@ export const extractMuseumNames = (collectionLocation: string): string[] => {
         .replace(/(等)?(单位|博物馆)?(共同)?(收藏|保管).*/g, "");
 
     const parts = raw
-        .split(/[、，,；;\/\|]|和|与|及/g)
+        .split(/[、，,；;/|]|和|与|及/g)
         .map((item) => item.trim())
         .filter(Boolean);
 
@@ -178,7 +178,7 @@ export const getEraRank = (eraRaw: string) => {
 };
 
 export const normalizeMuseumQuery = (name: string) => {
-    let query = (name || "").trim();
+    const query = (name || "").trim();
 
     const aliases: Record<string, string> = {
         故宫: "故宫博物院",
@@ -191,17 +191,28 @@ export const normalizeMuseumQuery = (name: string) => {
         陕历博: "陕西历史博物馆",
         山西博物馆: "山西博物院",
         河南省博物馆: "河南博物院",
-        浙博: "浙江省博物馆之江馆区",
-        浙江省博物馆: "浙江省博物馆之江馆区",
-        浙江博物馆: "浙江省博物馆之江馆区",
+        浙博: "浙江省博物馆",
+        浙江省博物馆: "浙江省博物馆",
+        浙江博物馆: "浙江省博物馆",
         敦煌研究院: "敦煌研究院",
         天博: "天津博物馆",
+        成都金沙遗址博物馆: "金沙遗址博物馆",
+        定州市博物馆: "定州博物馆",
+        广汉三星堆博物馆: "三星堆博物馆",
     };
 
     if (aliases[query]) return aliases[query];
 
-    if (!query.includes("博物") && !query.includes("博物院")) {
-        query = `${query} 博物馆`;
+    if (
+        !query.includes("博物") &&
+        !query.includes("文博") &&
+        !query.includes("研究院") &&
+        !query.includes("研究所") &&
+        !query.includes("图书馆") &&
+        !query.includes("书院") &&
+        !query.includes("大学")
+    ) {
+        return `${query} 博物馆`;
     }
 
     return query;
@@ -217,11 +228,18 @@ export const deduceCityFromName = (name: string): string | null => {
 
 export const normalizeForCompare = (value: string) =>
     (value || "")
-        .replace(/\\s+/g, "")
+        .replace(/\s+/g, "")
         .replace(/博物院/g, "博物馆")
         .toLowerCase();
 
-export const scorePoi = (poi: any, query: string, cityHint?: string) => {
+interface PoiCandidate {
+    name?: string;
+    type?: string;
+    cityname?: string;
+    adname?: string;
+}
+
+export const scorePoi = (poi: PoiCandidate | null | undefined, query: string, cityHint?: string) => {
     const name = poi?.name || "";
     const type = poi?.type || "";
     const cityname = poi?.cityname || "";

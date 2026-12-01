@@ -87,9 +87,11 @@ export async function createTextWatermark(config:MixedWatermarkConfig,onLayout?:
     const spacing=size*letterSpacing;
     await Promise.all([document.fonts.load(`${size}px ${family}`,[...runs.map(run=>run.text),lineOverride].filter(Boolean).join('')||'秋'),...(author?[document.fonts.load(`${size}px ${authorFamily}`,author)]:[])]);ctx.font=`${size}px ${family}`;
     const single=preset==='single'||runs.length<2;
-    const joined=lineOverride?[{text:lineOverride,field:'textLine1' as const}]:buildSingleLineCaptionRuns(runs[0]?.text||'',runs[1]?.text||'',config.compactMode?'era-first':config.singleLineOrder,vertical);
+    const titleText=config.textLine1.trim();
+    const captionText=compactCaption.trim();
+    const joined=lineOverride?[{text:lineOverride,field:'textLine1' as const}]:buildSingleLineCaptionRuns(titleText,captionText,config.compactMode?'era-first':config.singleLineOrder,vertical);
     const multiplePlan=!single&&!vertical
-        ? splitLongCaptionForMultiple(runs[0]?.text||'',runs[1]?.text||'',config.promoteEra!==false)
+        ? splitLongCaptionForMultiple(titleText,captionText,config.promoteEra!==false)
         : undefined;
     const shapes=config.compactMode
         ? (runs.length?[measureShape(ctx,joined,vertical,size,spacing,family)]:[])

@@ -121,6 +121,7 @@ export interface FileSystemPermissionDescriptor {
 export interface FileSystemWritableFileStream {
     write(data: Blob | BufferSource | string): Promise<void>;
     close(): Promise<void>;
+    abort?(): Promise<void>;
 }
 
 export interface FileSystemHandle {
@@ -128,12 +129,14 @@ export interface FileSystemHandle {
     name: string;
     queryPermission(descriptor?: FileSystemPermissionDescriptor): Promise<"granted" | "denied" | "prompt">;
     requestPermission(descriptor?: FileSystemPermissionDescriptor): Promise<"granted" | "denied" | "prompt">;
+    isSameEntry?(other: FileSystemHandle): Promise<boolean>;
 }
 
 export interface FileSystemFileHandle extends FileSystemHandle {
     kind: "file";
     getFile(): Promise<File>;
     createWritable(): Promise<FileSystemWritableFileStream>;
+    move?(newName: string): Promise<void>;
 }
 
 export interface FileSystemDirectoryHandle extends FileSystemHandle {

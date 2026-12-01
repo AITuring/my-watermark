@@ -142,7 +142,7 @@ export function arrangeWatermark(shapes:LayoutShape[],vertical:boolean,centered:
 export function arrangeCompactWatermark(main:LayoutShape|undefined,author:LayoutShape|undefined,vertical:boolean,fontSize:number,iconRatio?:number,paired=true){
     const items:LayoutItem[]=[];
     const gap=fontSize*.65,authorGap=fontSize*1.1;
-    // Size by visible width so tall, narrow logos still look slightly wider than a glyph.
+    // Size by visible width so tall, narrow logos stay balanced against a glyph column.
     const sealWidth=fontSize*.85;
     const seal=iconRatio?{width:sealWidth,height:sealWidth/iconRatio}:undefined;
     const add=(role:'text'|'icon',shape:LayoutShape,x:number,y:number,index?:number)=>items.push({role,...shape,x,y,index});

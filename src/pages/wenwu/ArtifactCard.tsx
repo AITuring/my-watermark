@@ -2,7 +2,7 @@ import React from "react";
 import { Landmark } from "lucide-react";
 
 import { ArtifactImage } from "./ArtifactImage";
-import { HighlightText, MarkdownContent } from "./components";
+import { HighlightText } from "./components";
 import type { Artifact } from "./types";
 
 interface ArtifactCardProps {
@@ -102,10 +102,9 @@ export const ArtifactCard: React.FC<ArtifactCardProps> = ({
                             contextLength={40}
                         />
                     ) : (
-                        <MarkdownContent
-                            content={artifact.desc}
-                            className="[&>p]:mb-0 text-slate-500 dark:text-slate-400"
-                        />
+                        <span className="text-slate-500 dark:text-slate-400">
+                            {artifact.desc}
+                        </span>
                     )}
                 </div>
             </div>

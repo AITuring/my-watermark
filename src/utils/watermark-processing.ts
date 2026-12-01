@@ -18,7 +18,7 @@ import { TRANSPARENT_WATERMARK_CONTRAST_OPACITY, TRANSPARENT_WATERMARK_OPACITY, 
 class CanvasPool {
     private static instance: CanvasPool;
     private pool: HTMLCanvasElement[] = [];
-    private readonly maxPoolSize = 10;
+    private readonly maxPoolSize = 4;
 
     static getInstance(): CanvasPool {
         if (!CanvasPool.instance) {
@@ -35,14 +35,16 @@ class CanvasPool {
     }
 
     releaseCanvas(canvas: HTMLCanvasElement): void {
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+            ctx.globalCompositeOperation = "source-over";
+            ctx.globalAlpha = 1;
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+        // Release the full-resolution GPU/RGBA backing store immediately.
+        canvas.width = 0;
+        canvas.height = 0;
         if (this.pool.length < this.maxPoolSize) {
-            const ctx = canvas.getContext("2d");
-            if (ctx) {
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                ctx.globalCompositeOperation = "source-over";
-                ctx.globalAlpha = 1;
-                ctx.setTransform(1, 0, 0, 1, 0, 0);
-            }
             this.pool.push(canvas);
         }
     }
@@ -527,6 +529,10 @@ export async function processImage(
 
                 canvas.width = imageWidth;
                 canvas.height = imageHeight;
+                if (getExportMimeType(file) === "image/jpeg") {
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillRect(0, 0, imageWidth, imageHeight);
+                }
                 ctx.drawImage(image as CanvasImageSource, 0, 0, imageWidth, imageHeight);
 
                 const watermarkPosition = calculateWatermarkPosition(
@@ -545,6 +551,8 @@ export async function processImage(
                         x: watermarkX, y: watermarkY, width: watermarkWidth, height: watermarkHeight,
                     });
                     ctx.drawImage(patch.canvas, patch.x, patch.y, patch.width, patch.height);
+                    patch.canvas.width = 0;
+                    patch.canvas.height = 0;
                 }
 
                 ctx.globalCompositeOperation = "source-over";
@@ -573,6 +581,8 @@ export async function processImage(
                     );
                     drawWatermarkContrastMask(ctx, contrastMask, protectionPlacement.x, protectionPlacement.y,
                         protectionPlacement.width, protectionPlacement.height, protectionPlacement.opacity);
+                    contrastMask.width = 0;
+                    contrastMask.height = 0;
                     ctx.save();
                     ctx.globalAlpha = protectionPlacement.opacity;
                     ctx.drawImage(

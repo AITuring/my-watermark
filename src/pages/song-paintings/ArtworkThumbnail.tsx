@@ -12,7 +12,7 @@ function ThumbnailPreview({ artwork, sample, onClose }: { artwork: Artwork; samp
     useEffect(() => {
         const element = dialog.current;
         const previousOverflow = document.body.style.overflow;
-        element?.showModal();
+        if (element && !element.open) element.showModal();
         document.body.style.overflow = "hidden";
         return () => {
             document.body.style.overflow = previousOverflow;

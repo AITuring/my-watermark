@@ -11,6 +11,16 @@ type Source = { path: string; width: number; height: number; preview: Buffer;
   lastCrop?: { key: string; data: Buffer }; lastAccess: number };
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_CROP_PIXELS = 120_000_000;
+const MAX_SOURCES = 32;
+
+function isAllowedLocalOrigin(origin?: string): boolean {
+  if (!origin) return true;
+  try {
+    return ['localhost', '127.0.0.1'].includes(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+}
 
 export function localSplitPlugin(): Plugin {
   const sources = new Map<string, Source>();
@@ -44,7 +54,7 @@ export function localSplitPlugin(): Plugin {
         const client = req.socket.remoteAddress || '';
         const origin = req.headers.origin;
         if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(client) ||
-            (origin && !['localhost', '127.0.0.1'].includes(new URL(origin).hostname))) {
+            !isAllowedLocalOrigin(origin)) {
           return sendError(403, '本地大图服务仅允许本机页面访问');
         }
 
@@ -71,6 +81,13 @@ export function localSplitPlugin(): Plugin {
               const preview = await sharp(filePath, { limitInputPixels: false })
                 .resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true })
                 .jpeg({ quality: 85 }).toBuffer();
+              if (sources.size >= MAX_SOURCES) {
+                const oldest = [...sources.entries()].sort((a, b) => a[1].lastAccess - b[1].lastAccess)[0];
+                if (oldest) {
+                  sources.delete(oldest[0]);
+                  void fs.rm(oldest[1].path, { force: true });
+                }
+              }
               sources.set(id, { path: filePath, width: metadata.width, height: metadata.height,
                 preview, lastAccess: Date.now() });
               res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -240,7 +257,11 @@ export function localSplitPlugin(): Plugin {
           sendError(405, '不支持的请求方法');
         } catch (error) {
           console.error('Local split service:', error);
-          if (!res.headersSent) sendError(500, error instanceof Error ? error.message : '本地处理失败');
+          if (!res.headersSent) {
+            sendError(500, error instanceof Error ? error.message : '本地处理失败');
+          } else if (!res.destroyed) {
+            res.destroy(error instanceof Error ? error : new Error('本地处理失败'));
+          }
         }
       });
 
