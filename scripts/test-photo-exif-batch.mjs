@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
-const result = await build({ stdin: { contents: `export * from './src/pages/photo-exif/actions/item-actions'; export * from './src/pages/photo-exif/missing-info'; export { applySourceMetadataToItem, editableGpsToPoint, isPhotoExifImageName, listDirectoryImageEntries, buildPhotoExifItemsSequentially } from './src/pages/photo-exif/utils'; export { EMPTY_EDITABLE, EMPTY_GPS, DEFAULT_IMPORT_SCOPE_SELECTION } from './src/pages/photo-exif/constants';`, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'node', format: 'esm', packages: 'external', alias: { '@': './src' } });
+const result = await build({ stdin: { contents: `export * from './src/pages/photo-exif/actions/item-actions'; export * from './src/pages/photo-exif/missing-info'; export { applyEditableToExif, applySourceMetadataToItem, bindDirectoryEntriesToItems, createEmptyExifObject, editableGpsToPoint, isPhotoExifImageName, listDirectoryImageEntries, buildPhotoExifItemsSequentially, shouldUseOriginalPreview } from './src/pages/photo-exif/utils'; export { EMPTY_EDITABLE, EMPTY_GPS, DEFAULT_IMPORT_SCOPE_SELECTION } from './src/pages/photo-exif/constants';`, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'node', format: 'esm', packages: 'external', alias: { '@': './src' } });
 // Resolve external dependencies relative to this project's scripts directory.
 const { writeFile, unlink } = await import('node:fs/promises');
 const path = new URL('./.photo-exif-test-bundle.mjs', import.meta.url);
@@ -75,6 +75,77 @@ try {
     assert.equal(directoryEntries.length, 1);
     assert.equal(directoryEntries[0].file, photoFile);
     assert.deepEqual(await m.buildPhotoExifItemsSequentially([{ file: { name: '._DSC00598.jpg' } }], {}), []);
+
+    // Large-batch preview fallback must still decode TIFF files instead of returning raw .tif ObjectURLs.
+    assert.equal(m.shouldUseOriginalPreview({ name: 'a.jpg', type: 'image/jpeg' }, true, false), true);
+    assert.equal(m.shouldUseOriginalPreview({ name: 'a.jpg', type: 'image/jpeg' }, true, true), false);
+    assert.equal(m.shouldUseOriginalPreview({ name: 'scan.tif', type: 'image/tiff' }, true, false), false);
+    assert.equal(m.shouldUseOriginalPreview({ name: 'scan.TIFF', type: '' }, true, false), false);
+
+    // Pure directory binding (StrictMode-safe): exact match, size fallback, missing, ambiguous, already linked.
+    const h1 = { kind: 'file', name: 'exact.jpg' };
+    const h2 = { kind: 'file', name: 'fallback.jpg' };
+    const h3 = { kind: 'file', name: 'dup.jpg' };
+    const h4 = { kind: 'file', name: 'dup.jpg' };
+    const bindingResult = m.bindDirectoryEntriesToItems(
+        [
+            { id: 'already', file: { name: 'exact.jpg', size: 100, lastModified: 10 }, fileHandle: h1 },
+            { id: 'exact', file: { name: 'exact.jpg', size: 100, lastModified: 10 }, fileHandle: null },
+            { id: 'fallback', file: { name: 'fallback.jpg', size: 200, lastModified: 10 }, fileHandle: null },
+            { id: 'ambig', file: { name: 'dup.jpg', size: 300, lastModified: 10 }, fileHandle: null },
+            { id: 'missing', file: { name: 'nope.jpg', size: 400, lastModified: 10 }, fileHandle: null },
+        ],
+        [
+            { fileHandle: h1, file: { name: 'exact.jpg', size: 100, lastModified: 10 } },
+            { fileHandle: h2, file: { name: 'fallback.jpg', size: 200, lastModified: 99 } },
+            { fileHandle: h3, file: { name: 'dup.jpg', size: 300, lastModified: 10 } },
+            { fileHandle: h4, file: { name: 'dup.jpg', size: 300, lastModified: 10 } },
+        ],
+    );
+    assert.equal(bindingResult.matched, 2);
+    assert.equal(bindingResult.exactMatched, 1);
+    assert.equal(bindingResult.fallbackMatched, 1);
+    assert.equal(bindingResult.ambiguous, 1);
+    assert.equal(bindingResult.missing, 1);
+    assert.equal(bindingResult.boundHandles.get('exact'), h1);
+    assert.equal(bindingResult.boundHandles.get('fallback'), h2);
+    assert.equal(bindingResult.boundHandles.has('already'), false);
+
+    // Chinese / UTF-8 EXIF fields must round-trip without silent deletion across standard EXIF & XP tags.
+    const piexifModule = await import('piexifjs');
+    const piexif = piexifModule.default ?? piexifModule;
+    const exifReaderModule = await import('exifreader');
+    const ExifReader = exifReaderModule.default ?? exifReaderModule;
+    const tinyJpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+    const chineseExif = m.applyEditableToExif(
+        m.createEmptyExifObject(),
+        {
+            ...m.EMPTY_EDITABLE,
+            make: '索尼',
+            model: '微单 A7R5',
+            lensModel: '索尼 35mm 定焦',
+            software: '光影魔术手',
+            artist: '笑谈间气吐霓虹',
+            copyright: 'Copyright 2026 笑谈间气吐霓虹',
+            imageDescription: '西湖日落',
+            dateTimeOriginal: '2026:11:21 10:00:00',
+        },
+        m.EMPTY_GPS,
+    );
+    const updatedJpeg = piexif.insert(piexif.dump(chineseExif), tinyJpeg);
+    const parsedTags = ExifReader.load(Buffer.from(updatedJpeg.split(',')[1], 'base64'));
+    assert.equal(parsedTags.Make?.description, '索尼');
+    assert.equal(parsedTags.Model?.description, '微单 A7R5');
+    assert.equal(parsedTags.LensModel?.description, '索尼 35mm 定焦');
+    assert.equal(parsedTags.Software?.description, '光影魔术手');
+    assert.equal(parsedTags.Artist?.description, '笑谈间气吐霓虹');
+    assert.equal(parsedTags.Copyright?.description, 'Copyright 2026 笑谈间气吐霓虹');
+    assert.equal(parsedTags.ImageDescription?.description, '西湖日落');
+    assert.equal(parsedTags.XPAuthor?.description, '笑谈间气吐霓虹');
+    assert.equal(parsedTags.XPSubject?.description, 'Copyright 2026 笑谈间气吐霓虹');
+    assert.equal(parsedTags.XPComment?.description, '西湖日落');
+    assert.equal(parsedTags.DateTimeOriginal?.description, '2026:11:21 10:00:00');
+
     console.log('Photo EXIF batch regression checks passed');
 } finally {
     await unlink(path);

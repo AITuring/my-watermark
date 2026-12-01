@@ -43,11 +43,19 @@ export const usePhotoExifWorkbench = () => {
     }, [items]);
 
     useEffect(() => {
-        window.localStorage.setItem(COPYRIGHT_PRESET_STORAGE_KEY, JSON.stringify(copyrightPreset));
+        try {
+            window.localStorage.setItem(COPYRIGHT_PRESET_STORAGE_KEY, JSON.stringify(copyrightPreset));
+        } catch {
+            // Ignore storage errors in private/restricted browser environments.
+        }
     }, [copyrightPreset]);
 
     useEffect(() => {
-        window.localStorage.setItem(COPYRIGHT_PRESET_ENABLED_STORAGE_KEY, String(copyrightPresetEnabled));
+        try {
+            window.localStorage.setItem(COPYRIGHT_PRESET_ENABLED_STORAGE_KEY, String(copyrightPresetEnabled));
+        } catch {
+            // Ignore storage errors in private/restricted browser environments.
+        }
     }, [copyrightPresetEnabled]);
 
     useEffect(() => () => {
@@ -111,7 +119,9 @@ export const usePhotoExifWorkbench = () => {
                 const resolved = await reverseGeocodePointWithAmap(point);
                 if (resolved) {
                     locationName = resolved;
-                    selection.setLocationSearchQuery(resolved);
+                    if (selection.selectedItemRef.current?.id === activeItem.id) {
+                        selection.setLocationSearchQuery(resolved);
+                    }
                 }
             } catch (error) {
                 console.error(error);
@@ -177,7 +187,9 @@ export const usePhotoExifWorkbench = () => {
                 lng: formatGpsValue(point.point.lng),
                 locationName: point.title,
             }));
-            selection.setLocationSearchQuery(point.title);
+            if (selection.selectedItemRef.current?.id === activeItem.id) {
+                selection.setLocationSearchQuery(point.title);
+            }
             toast.success("已根据地点名称更新 GPS 坐标");
         } catch (error) {
             console.error(error);

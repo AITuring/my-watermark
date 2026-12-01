@@ -29,6 +29,7 @@ export const usePhotoExifMap = ({
     const mapRef = useRef<MapInstanceLike | null>(null);
     const markerRef = useRef<MarkerLike | null>(null);
     const onPointSelectRef = useRef(onPointSelect);
+    const draggableRef = useRef(draggable);
     const pointLat = point?.lat ?? null;
     const pointLng = point?.lng ?? null;
     const hasPoint = pointLat != null && pointLng != null;
@@ -36,6 +37,10 @@ export const usePhotoExifMap = ({
     useEffect(() => {
         onPointSelectRef.current = onPointSelect;
     }, [onPointSelect]);
+
+    useEffect(() => {
+        draggableRef.current = draggable;
+    }, [draggable]);
 
     const reverseGeocodePoint = useCallback(reverseGeocodePointWithAmap, []);
 
@@ -57,7 +62,7 @@ export const usePhotoExifMap = ({
                         center: [pointLng ?? DEFAULT_MAP_CENTER.lng, pointLat ?? DEFAULT_MAP_CENTER.lat],
                     });
                     mapRef.current.on("click", (event: unknown) => {
-                        if (!draggable) return;
+                        if (!draggableRef.current) return;
                         const nextPoint = extractLngLat((event as { lnglat?: unknown } | null | undefined)?.lnglat);
                         if (nextPoint) {
                             onPointSelectRef.current(nextPoint);
@@ -75,7 +80,7 @@ export const usePhotoExifMap = ({
                         draggable,
                     } as Record<string, unknown>);
                     marker.on("dragend", (event: unknown) => {
-                        if (!draggable) return;
+                        if (!draggableRef.current) return;
                         const markerEvent = event as { lnglat?: unknown; target?: { getPosition?: () => unknown } } | null | undefined;
                         const nextPoint = extractLngLat(markerEvent?.lnglat ?? markerEvent?.target?.getPosition?.());
                         if (nextPoint) {
@@ -105,6 +110,8 @@ export const usePhotoExifMap = ({
 
     useEffect(() => () => {
         mapRef.current?.destroy?.();
+        mapRef.current = null;
+        markerRef.current = null;
     }, []);
 
     return {

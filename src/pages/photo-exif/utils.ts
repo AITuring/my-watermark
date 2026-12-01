@@ -54,8 +54,13 @@ const yieldToMainThread = (): Promise<void> =>
 const PREVIEW_FALLBACK_BATCH_COUNT = 64;
 const PREVIEW_FALLBACK_TOTAL_BYTES = 120 * 1024 * 1024;
 
-const createPreviewUrl = async (file: File): Promise<string> => {
-    const largeAsset = await getLargeImageAsset(file);
+const createPreviewUrl = async (
+    file: File,
+    preloadedLargeAsset?: Awaited<ReturnType<typeof getLargeImageAsset>>,
+): Promise<string> => {
+    const largeAsset = preloadedLargeAsset === undefined
+        ? await getLargeImageAsset(file)
+        : preloadedLargeAsset;
     if (largeAsset) return largeAsset.previewUrl;
     if (typeof window === "undefined") {
         return URL.createObjectURL(file);
@@ -74,19 +79,24 @@ const createPreviewUrl = async (file: File): Promise<string> => {
             canvas.width = width;
             canvas.height = height;
 
-            const context = canvas.getContext("2d");
-            if (!context) {
-                return URL.createObjectURL(file);
-            }
+            try {
+                const context = canvas.getContext("2d");
+                if (!context) {
+                    return URL.createObjectURL(file);
+                }
 
-            context.drawImage(source as CanvasImageSource, 0, 0, width, height);
-            const previewBlob = await new Promise<Blob | null>((resolve) => {
-                canvas.toBlob(resolve, "image/jpeg", 0.82);
-            });
-            if (!previewBlob) {
-                return URL.createObjectURL(file);
+                context.drawImage(source as CanvasImageSource, 0, 0, width, height);
+                const previewBlob = await new Promise<Blob | null>((resolve) => {
+                    canvas.toBlob(resolve, "image/jpeg", 0.82);
+                });
+                if (!previewBlob) {
+                    return URL.createObjectURL(file);
+                }
+                return URL.createObjectURL(previewBlob);
+            } finally {
+                canvas.width = 0;
+                canvas.height = 0;
             }
-            return URL.createObjectURL(previewBlob);
         } finally {
             disposeImageSource(source);
         }
@@ -95,6 +105,12 @@ const createPreviewUrl = async (file: File): Promise<string> => {
         return URL.createObjectURL(file);
     }
 };
+
+export const shouldUseOriginalPreview = (
+    file: File,
+    preferOriginalPreview: boolean,
+    hasLargeAsset: boolean,
+): boolean => preferOriginalPreview && !hasLargeAsset && !isTiffFile(file);
 
 export const convertImageToJpegDataUrl = async (file: File): Promise<string> => {
     const source = await loadImageSource(file);
@@ -106,15 +122,20 @@ export const convertImageToJpegDataUrl = async (file: File): Promise<string> => 
         canvas.width = Math.max(1, Math.round(width));
         canvas.height = Math.max(1, Math.round(height));
 
-        const context = canvas.getContext("2d");
-        if (!context) {
-            throw new Error("Canvas 上下文不可用");
-        }
+        try {
+            const context = canvas.getContext("2d");
+            if (!context) {
+                throw new Error("Canvas 上下文不可用");
+            }
 
-        context.fillStyle = "#ffffff";
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(source as CanvasImageSource, 0, 0, canvas.width, canvas.height);
-        return canvas.toDataURL("image/jpeg", 0.95);
+            context.fillStyle = "#ffffff";
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(source as CanvasImageSource, 0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL("image/jpeg", 0.95);
+        } finally {
+            canvas.width = 0;
+            canvas.height = 0;
+        }
     } finally {
         disposeImageSource(source);
     }
@@ -761,10 +782,18 @@ const setOrDelete = (target: Record<number, unknown>, key: number, value: string
 const containsNonLatin1 = (value: string): boolean =>
     Array.from(value).some((char) => char.charCodeAt(0) > 0xff);
 
+const utf8Encoder = new TextEncoder();
+
 const toLatin1ExifText = (value: string): string => {
     const trimmed = value.trim();
     if (!trimmed || containsNonLatin1(trimmed)) return "";
     return trimmed.replaceAll("\0", "");
+};
+
+const toUtf8ExifText = (value: string): string => {
+    const trimmed = value.trim().replaceAll("\0", "");
+    if (!trimmed) return "";
+    return bytesToBinaryString(utf8Encoder.encode(trimmed));
 };
 
 const encodeXpUtf16Le = (value: string): number[] => {
@@ -853,14 +882,14 @@ export const applyEditableToExif = (source: PiexifData, editable: EditableExif, 
         thumbnail: source.thumbnail ?? null,
     };
 
-    setOrDelete(exifObject["0th"], piexif.ImageIFD.Make, toLatin1ExifText(editable.make));
-    setOrDelete(exifObject["0th"], piexif.ImageIFD.Model, toLatin1ExifText(editable.model));
-    setOrDelete(exifObject["0th"], piexif.ImageIFD.Software, toLatin1ExifText(editable.software));
-    setOrDelete(exifObject["0th"], piexif.ImageIFD.Artist, toLatin1ExifText(editable.artist));
-    setOrDelete(exifObject["0th"], piexif.ImageIFD.Copyright, toLatin1ExifText(editable.copyright));
-    setOrDelete(exifObject["0th"], piexif.ImageIFD.ImageDescription, toLatin1ExifText(editable.imageDescription));
+    setOrDelete(exifObject["0th"], piexif.ImageIFD.Make, toUtf8ExifText(editable.make));
+    setOrDelete(exifObject["0th"], piexif.ImageIFD.Model, toUtf8ExifText(editable.model));
+    setOrDelete(exifObject["0th"], piexif.ImageIFD.Software, toUtf8ExifText(editable.software));
+    setOrDelete(exifObject["0th"], piexif.ImageIFD.Artist, toUtf8ExifText(editable.artist));
+    setOrDelete(exifObject["0th"], piexif.ImageIFD.Copyright, toUtf8ExifText(editable.copyright));
+    setOrDelete(exifObject["0th"], piexif.ImageIFD.ImageDescription, toUtf8ExifText(editable.imageDescription));
     setOrDelete(exifObject["0th"], piexif.ImageIFD.DateTime, toLatin1ExifText(editable.dateTimeOriginal || editable.dateTimeDigitized));
-    setOrDelete(exifObject.Exif, piexif.ExifIFD.LensModel, toLatin1ExifText(editable.lensModel));
+    setOrDelete(exifObject.Exif, piexif.ExifIFD.LensModel, toUtf8ExifText(editable.lensModel));
     setOrDeleteRational(exifObject.Exif, piexif.ExifIFD.FocalLength, editable.focalLength);
     setOrDeleteRational(exifObject.Exif, piexif.ExifIFD.FNumber, editable.fNumber);
     setOrDeleteRational(exifObject.Exif, piexif.ExifIFD.ExposureTime, editable.exposureTime);
@@ -926,6 +955,80 @@ export const listDirectoryImageEntries = async (handle: FileSystemDirectoryHandl
     return entries;
 };
 
+export interface DirectoryBindingSummary {
+    boundHandles: Map<string, FileSystemFileHandle>;
+    matched: number;
+    exactMatched: number;
+    fallbackMatched: number;
+    ambiguous: number;
+    missing: number;
+}
+
+export const bindDirectoryEntriesToItems = (
+    items: PhotoExifItem[],
+    entries: DirectoryImageEntry[],
+): DirectoryBindingSummary => {
+    const entriesByName = new Map<string, Array<DirectoryImageEntry & { index: number }>>();
+    entries.forEach((entry, index) => {
+        const list = entriesByName.get(entry.file.name) ?? [];
+        list.push({ ...entry, index });
+        entriesByName.set(entry.file.name, list);
+    });
+
+    const boundHandles = new Map<string, FileSystemFileHandle>();
+    const usedEntryIndexes = new Set<number>();
+    let matched = 0;
+    let exactMatched = 0;
+    let fallbackMatched = 0;
+    let ambiguous = 0;
+    let missing = 0;
+
+    for (const item of items) {
+        if (item.fileHandle) continue;
+        const candidates = (entriesByName.get(item.file.name) ?? []).filter(
+            (entry) => !usedEntryIndexes.has(entry.index),
+        );
+        if (!candidates.length) {
+            missing += 1;
+            continue;
+        }
+
+        const exactCandidates = candidates.filter(
+            (entry) => entry.file.size === item.file.size && entry.file.lastModified === item.file.lastModified,
+        );
+        if (exactCandidates.length === 1) {
+            usedEntryIndexes.add(exactCandidates[0].index);
+            boundHandles.set(item.id, exactCandidates[0].fileHandle);
+            matched += 1;
+            exactMatched += 1;
+            continue;
+        }
+        if (exactCandidates.length > 1) {
+            ambiguous += 1;
+            continue;
+        }
+
+        if (candidates.length === 1 && candidates[0].file.size === item.file.size) {
+            usedEntryIndexes.add(candidates[0].index);
+            boundHandles.set(item.id, candidates[0].fileHandle);
+            matched += 1;
+            fallbackMatched += 1;
+            continue;
+        }
+
+        ambiguous += 1;
+    }
+
+    return {
+        boundHandles,
+        matched,
+        exactMatched,
+        fallbackMatched,
+        ambiguous,
+        missing,
+    };
+};
+
 export const buildPhotoExifItem = async (
     file: File,
     options?: {
@@ -951,9 +1054,11 @@ export const buildPhotoExifItem = async (
     }
 
     const largeAsset = await getLargeImageAsset(file);
-    const previewUrl = options?.preferOriginalPreview && !largeAsset
-        ? URL.createObjectURL(file)
-        : await createPreviewUrl(file);
+    const previewUrl = largeAsset
+        ? largeAsset.previewUrl
+        : shouldUseOriginalPreview(file, Boolean(options?.preferOriginalPreview), false)
+            ? URL.createObjectURL(file)
+            : await createPreviewUrl(file, null);
     const gpsPoint = parseGpsPoint(tags);
     const editable = buildEditable(tags);
     const editableGps = buildEditableGps(gpsPoint);

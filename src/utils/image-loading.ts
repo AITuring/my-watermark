@@ -192,11 +192,25 @@ export async function createPreviewUrl(
     }
     const canvas = await decodeTiffToCanvas(file);
     const previewCanvas = downscaleCanvas(canvas, options?.maxDimension ?? 1600);
-    return canvasToObjectUrl(previewCanvas);
+    if (previewCanvas !== canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+    }
+    try {
+        return await canvasToObjectUrl(previewCanvas);
+    } finally {
+        previewCanvas.width = 0;
+        previewCanvas.height = 0;
+    }
 }
 
 export function disposeImageSource(source: LoadedImage) {
     if ("close" in source && typeof source.close === "function") {
         source.close();
+        return;
+    }
+    if (typeof HTMLCanvasElement !== "undefined" && source instanceof HTMLCanvasElement) {
+        source.width = 0;
+        source.height = 0;
     }
 }

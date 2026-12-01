@@ -5,13 +5,13 @@ import { DEFAULT_IMPORT_SCOPE_SELECTION, IMPORT_SCOPE_DEFINITIONS, pickerWindow 
 import { overwriteItemsInPlace } from "@/pages/photo-exif/services/file-operations";
 import type {
     CopyrightPreset,
-    DirectoryImageEntry,
     FileSystemDirectoryHandle,
     ImportScopeSelection,
     PhotoExifItem,
 } from "@/pages/photo-exif/types";
 import {
     applySourceMetadataToItem,
+    bindDirectoryEntriesToItems,
     buildImportDiffRows,
     buildPhotoExifItemsSequentially,
     createImportScopeSelection,
@@ -170,54 +170,24 @@ export const usePhotoExifImportFlow = ({
             }
 
             const entries = await listDirectoryImageEntries(handle);
-            const entriesByName = new Map<string, Array<DirectoryImageEntry & { index: number }>>();
-            entries.forEach((entry, index) => {
-                const list = entriesByName.get(entry.file.name) ?? [];
-                list.push({ ...entry, index });
-                entriesByName.set(entry.file.name, list);
-            });
+            const {
+                boundHandles,
+                matched,
+                exactMatched,
+                fallbackMatched,
+                ambiguous,
+                missing,
+            } = bindDirectoryEntriesToItems(items, entries);
 
-            let matched = 0;
-            let exactMatched = 0;
-            let fallbackMatched = 0;
-            let ambiguous = 0;
-            let missing = 0;
-            const usedEntryIndexes = new Set<number>();
-
-            setItems((previous) =>
-                previous.map((item) => {
-                    if (item.fileHandle) return item;
-                    const candidates = (entriesByName.get(item.file.name) ?? []).filter((entry) => !usedEntryIndexes.has(entry.index));
-                    if (!candidates.length) {
-                        missing += 1;
-                        return item;
-                    }
-
-                    const exactCandidates = candidates.filter(
-                        (entry) => entry.file.size === item.file.size && entry.file.lastModified === item.file.lastModified,
-                    );
-                    if (exactCandidates.length === 1) {
-                        usedEntryIndexes.add(exactCandidates[0].index);
-                        matched += 1;
-                        exactMatched += 1;
-                        return { ...item, fileHandle: exactCandidates[0].fileHandle, source: "linked" };
-                    }
-                    if (exactCandidates.length > 1) {
-                        ambiguous += 1;
-                        return item;
-                    }
-
-                    if (candidates.length === 1 && candidates[0].file.size === item.file.size) {
-                        usedEntryIndexes.add(candidates[0].index);
-                        matched += 1;
-                        fallbackMatched += 1;
-                        return { ...item, fileHandle: candidates[0].fileHandle, source: "linked" };
-                    }
-
-                    ambiguous += 1;
-                    return item;
-                }),
-            );
+            if (boundHandles.size > 0) {
+                setItems((previous) =>
+                    previous.map((item) => {
+                        if (item.fileHandle) return item;
+                        const fileHandle = boundHandles.get(item.id);
+                        return fileHandle ? { ...item, fileHandle, source: "linked" } : item;
+                    }),
+                );
+            }
 
             setDirectoryHandle(handle);
             if (matched > 0) {

@@ -59,7 +59,7 @@ export const EDITABLE_FIELDS: EditableFieldDefinition[] = [
     { key: "dateTimeDigitized", label: "数字化时间", placeholder: "格式 2026:07:12 18:30:00" },
 ];
 
-export const pickerWindow = window as PickerWindow;
+export const pickerWindow = (typeof window !== "undefined" ? window : {}) as PickerWindow;
 export const IMAGE_FILE_PATTERN = /\.(jpg|jpeg|png|webp|heic|heif|tif|tiff)$/i;
 export const DEFAULT_MAP_CENTER: GpsPoint = { lat: 39.90923, lng: 116.397428 };
 

@@ -102,14 +102,16 @@ export const usePhotoExifSelection = ({ items, setItems }: UsePhotoExifSelection
     }, [selectedItem, updateItemDateTimeField]);
 
     const removeItem = useCallback((id: string) => {
-        setItems((previous) => {
-            const item = previous.find((entry) => entry.id === id);
-            if (item) URL.revokeObjectURL(item.previewUrl);
-            const nextItems = previous.filter((entry) => entry.id !== id);
-            if (selectedId === id) setSelectedId(nextItems[0]?.id ?? null);
-            return nextItems;
-        });
-    }, [selectedId, setItems]);
+        const removedItem = items.find((entry) => entry.id === id);
+        const nextItems = items.filter((entry) => entry.id !== id);
+        setItems((previous) => previous.filter((entry) => entry.id !== id));
+        if (removedItem) {
+            URL.revokeObjectURL(removedItem.previewUrl);
+        }
+        if (selectedId === id) {
+            setSelectedId(nextItems[0]?.id ?? null);
+        }
+    }, [items, selectedId, setItems]);
 
     const toggleImportSource = useCallback((itemId: string) => {
         setSelectedImportSourceId((previous) => (previous === itemId ? "" : itemId));
