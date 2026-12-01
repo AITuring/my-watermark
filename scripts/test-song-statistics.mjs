@@ -77,10 +77,10 @@ test("rankings use total catalog coverage, preserve every group, and do not muta
     assert.deepEqual(new Set(ranked.map((group) => group.id)), new Set(before));
 });
 
-test("real catalog keeps the 451/647 split, eight volumes and 31 separate books", () => {
-    const stats = buildReadingStats(catalog.artworks.map((artwork, index) => ({ ...artwork, read: index === 0 || index === 1097 })));
-    assert.deepEqual([stats.total, stats.read, stats.unread], [1098, 2, 1096]);
-    assert.deepEqual(stats.editions.map((group) => group.total), [451, 647]);
+test("real catalog keeps the 451/649 split, eight volumes and 31 separate books", () => {
+    const stats = buildReadingStats(catalog.artworks.map((artwork, index) => ({ ...artwork, read: index === 0 || index === catalog.artworks.length - 1 })));
+    assert.deepEqual([stats.total, stats.read, stats.unread], [1100, 2, 1098]);
+    assert.deepEqual(stats.editions.map((group) => group.total), [451, 649]);
     assert.equal(stats.volumes.length, 8);
     assert.equal(stats.books.length, 31);
     assert.equal(stats.artists.find((group) => group.id === "artist:missing").total, 2);

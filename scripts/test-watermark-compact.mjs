@@ -30,11 +30,11 @@ test('single vertical column keeps logo first and author directly after name',()
 });
 
 
-test('narrow logos remain slightly wider than a full-size glyph',()=>{
+test('narrow logos size by visible width at 0.85x glyph size while keeping aspect ratio',()=>{
     for(const ratio of [.4,1,3]){
         const {items}=api.arrangeCompactWatermark({width:100,height:900},{width:100,height:450},true,100,ratio,false);
         const seal=items.find(item=>item.role==='icon');
-        assert.ok(seal.width>100&&seal.width<120);
+        assert.ok(Math.abs(seal.width-85)<1e-8);
         assert.ok(Math.abs(seal.width/seal.height-ratio)<1e-8);
     }
 });

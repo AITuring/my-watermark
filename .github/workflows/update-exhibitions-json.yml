@@ -1,10 +1,6 @@
 name: update-exhibitions-json
 
 on:
-  push:
-    paths-ignore:
-      - "backend/data/**"
-      - "backend/backend/data/**"
   schedule:
     - cron: "0 16 * * *"
   workflow_dispatch:

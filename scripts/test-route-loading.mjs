@@ -170,3 +170,54 @@ test("a persistent CSS failure after reload reaches the boundary without another
     assert.equal(afterReload.counts.reloads, 0);
     assert.equal(afterReload.counts.retryTimers, 0);
 });
+
+test("blocked sessionStorage does not break route imports or manual recovery, and offline AI caches survive recovery", async () => {
+    const deletedCaches = [];
+    const unregisteredScopes = [];
+    let reloads = 0;
+    const browserWindow = new EventTarget();
+    const cacheStorage = {
+        keys: async () => ["mytools-pages-v1", "mytools-ocr-offline-v2", "people-sort-onnx-v1", "page-assets-cache"],
+        delete: async (name) => { deletedCaches.push(name); return true; },
+    };
+    Object.assign(browserWindow, {
+        caches: cacheStorage,
+        location: { reload: () => { reloads += 1; } },
+        setTimeout: (callback) => { queueMicrotask(callback); return 1; },
+    });
+    const deniedStorage = {
+        getItem() { throw new Error("SecurityError: storage denied"); },
+        setItem() { throw new Error("SecurityError: storage denied"); },
+        removeItem() { throw new Error("SecurityError: storage denied"); },
+    };
+    const exports = {};
+    vm.runInNewContext(recoveryCompiled, {
+        exports,
+        require: () => ({ lazy: (importer) => importer }),
+        Error,
+        console,
+        window: browserWindow,
+        navigator: {
+            serviceWorker: {
+                getRegistrations: async () => [
+                    { scope: "https://example.com/", unregister: async () => { unregisteredScopes.push("/"); return true; } },
+                    { scope: "https://example.com/ocr", unregister: async () => { unregisteredScopes.push("/ocr"); return true; } },
+                ],
+            },
+        },
+        caches: cacheStorage,
+        sessionStorage: deniedStorage,
+    });
+
+    const loaded = { default: () => null };
+    assert.equal(await exports.importWithRecovery(async () => loaded, "route:ok"), loaded);
+
+    const chunkError = new Error("Failed to fetch dynamically imported module");
+    await assert.rejects(exports.importWithRecovery(async () => { throw chunkError; }, "route:broken"), chunkError);
+    assert.equal(reloads, 0, "automatic reload must not loop when storage cannot record a reload marker");
+
+    assert.equal(await exports.recoverFromStaleDeployment(true), true);
+    assert.equal(reloads, 1);
+    assert.deepEqual(deletedCaches, ["mytools-pages-v1", "page-assets-cache"]);
+    assert.deepEqual(unregisteredScopes, ["/"]);
+});

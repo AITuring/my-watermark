@@ -24,7 +24,7 @@ test("all three share sources use edition boundaries, not collection location or
     const artworks = catalog.artworks.map((artwork, index) => ({ ...artwork, read: index % 3 === 0 }));
     const snapshot = JSON.stringify(artworks);
     assert.deepEqual(SHARE_SCOPES.map((choice) => choice.value), ["all", "domestic", "overseas"]);
-    for (const [scope, total] of [["all", 1098], ["domestic", 451], ["overseas", 647]]) {
+    for (const [scope, total] of [["all", 1100], ["domestic", 451], ["overseas", 649]]) {
         const data = buildShareData(artworks, scope);
         const expected = artworks.filter((artwork) => scope === "all" || artwork.edition === scope);
         assert.equal(data.stats.total, total);

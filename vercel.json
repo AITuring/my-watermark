@@ -5,12 +5,40 @@
   "outputDirectory": "dist",
   "routes": [
     {
+      "src": "/(.*)",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-Frame-Options": "SAMEORIGIN"
+      },
+      "continue": true
+    },
+    {
       "src": "/sw\\.js",
       "headers": {
         "Cache-Control": "no-store, max-age=0, must-revalidate",
         "CDN-Cache-Control": "no-store",
         "Cloudflare-CDN-Cache-Control": "no-store",
         "Service-Worker-Allowed": "/"
+      },
+      "continue": true
+    },
+    {
+      "src": "/ocr-offline-sw\\.js",
+      "headers": {
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        "CDN-Cache-Control": "no-store",
+        "Cloudflare-CDN-Cache-Control": "no-store",
+        "Service-Worker-Allowed": "/ocr"
+      },
+      "continue": true
+    },
+    {
+      "src": "/ocr-offline-manifest\\.json",
+      "headers": {
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        "CDN-Cache-Control": "no-store",
+        "Cloudflare-CDN-Cache-Control": "no-store"
       },
       "continue": true
     },
@@ -54,7 +82,32 @@
     {
       "src": "/wasm-vips/(.*)",
       "headers": {
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
+        "CDN-Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
         "Cross-Origin-Resource-Policy": "same-origin"
+      },
+      "continue": true
+    },
+    {
+      "src": "/wenwu/thumbnails/(.*)",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "CDN-Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
+    },
+    {
+      "src": "/(?:song-paintings/thumbnails|wenwu/artifacts|textures|ancient-waves|river|models/people-sort)/(.*)",
+      "headers": {
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
+        "CDN-Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000"
+      },
+      "continue": true
+    },
+    {
+      "src": "/manifest\\.webmanifest",
+      "headers": {
+        "Cache-Control": "public, max-age=3600, must-revalidate"
       },
       "continue": true
     },
@@ -92,7 +145,7 @@
       }
     },
     {
-      "src": "/(?:sw\\.js|manifest\\.webmanifest)",
+      "src": "/(?:sw\\.js|ocr-offline-sw\\.js|ocr-offline-manifest\\.json|manifest\\.webmanifest)",
       "status": 404,
       "headers": {
         "Cache-Control": "no-store, max-age=0, must-revalidate",

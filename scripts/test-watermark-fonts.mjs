@@ -124,8 +124,8 @@ test('inline edit regions match rendered title and caption in both directions',a
         assert.equal(regions.length,2);
         assert.equal(regions[0].field,'textLine1');assert.equal(regions[1].field,'textLine2');
         assert.ok(regions.every(region=>region.width>0&&region.height>0&&region.fontSize>0));
-        if(layout==='horizontal') assert.ok(regions[0].y+regions[0].height<regions[1].y);
-        else assert.ok(regions[1].x+regions[1].width<regions[0].x);
+        assert.ok(regions[0].y+regions[0].height<regions[1].y);
+        if(layout==='vertical') assert.ok(Math.abs((regions[0].x+regions[0].width/2)-(regions[1].x+regions[1].width/2))<0.01);
         for(const region of regions) {
             assert.ok(region.x>=0&&region.y>=0);
             assert.ok(region.x+region.width<=r.canvases[0].width);

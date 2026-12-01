@@ -52,6 +52,11 @@ function environment(code, { saved = new Map(), storageError = null } = {}) {
             if (changed(slots[index]?.deps, deps)) slots[index] = { deps, callback };
             return slots[index].callback;
         },
+        useMemo(factory, deps) {
+            const index = cursor++;
+            if (changed(slots[index]?.deps, deps)) slots[index] = { deps, value: factory() };
+            return slots[index].value;
+        },
         startTransition(callback) { counts.transitions += 1; callback(); },
     };
     const exports = {};

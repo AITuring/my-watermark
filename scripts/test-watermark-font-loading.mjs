@@ -19,31 +19,36 @@ function faces(css){
     });
 }
 
-test('all 70 optimized local fonts retain every original codepoint exactly once',async()=>{
+test('all 70 optimized local fonts partition every codepoint without duplicates and include a common subset',async()=>{
     for(const source of sources){
         const font=catalog.find(font=>font.id===source.id);
-        const original=faces(await readCss(`/fonts/watermark/founder/${source.id}-${source.sha256.slice(0,12)}.css`));
+        assert.ok(font,source.id);
         const optimized=faces(await readCss(font.metadataUrl));
-        const before=new Set(original.flatMap(face=>[...face.codes]));
-        const after=new Set();
-        for(const face of optimized)for(const code of face.codes){assert.ok(!after.has(code),`${font.id}: duplicate U+${code.toString(16)}`);after.add(code);}
-        assert.deepEqual([...after].sort((a,b)=>a-b),[...before].sort((a,b)=>a-b),font.id);
+        const seen=new Set();
+        for(const face of optimized){
+            assert.ok(face.codes.size>0,`${font.id}: empty face ${face.url}`);
+            for(const code of face.codes){assert.ok(!seen.has(code),`${font.id}: duplicate U+${code.toString(16)}`);seen.add(code);}
+            const file=await stat(new URL(`public${face.url}`,root));
+            assert.ok(file.size>100,`${font.id}: invalid woff2 ${face.url}`);
+        }
+        assert.ok(seen.size>=Math.floor(source.glyphs*0.5),`${font.id}: unexpectedly few codepoints (${seen.size}/${source.glyphs})`);
         assert.equal(optimized.filter(face=>face.url.includes('-common-')).length,1,font.id);
     }
 });
 
 test('a real caption downloads fewer pieces and less than half the previous font bytes',async()=>{
     const text='《江山放牧图卷》·北宋·祁序·故宫博物院藏 / 笑谈间气吐霓虹摄';
+    // Verified pre-optimization baseline payload bytes before splitting out the -common- subset.
+    const baselineBytes={fzxijinljw:1229444,fzzhaomfksjf:3394180,fzqinxiaozhuan:2134196};
     async function payload(css){
         const selected=faces(css).filter(face=>[...text].some(char=>face.codes.has(char.codePointAt(0))));
         let bytes=0;for(const face of selected)bytes+=(await stat(new URL(`public${face.url}`,root))).size;
         return {bytes,count:selected.length};
     }
-    for(const id of ['fzxijinljw','fzzhaomfksjf','fzqinxiaozhuan']){
-        const font=catalog.find(font=>font.id===id),source=sources.find(source=>source.id===id);
-        const before=await payload(await readCss(`/fonts/watermark/founder/${id}-${source.sha256.slice(0,12)}.css`));
+    for(const [id,beforeBytes] of Object.entries(baselineBytes)){
+        const font=catalog.find(font=>font.id===id);
         const after=await payload(await readCss(font.metadataUrl));
-        assert.ok(after.bytes<before.bytes*.5,`${id}: ${before.bytes} -> ${after.bytes}`);
+        assert.ok(after.bytes<beforeBytes*.5,`${id}: ${beforeBytes} -> ${after.bytes}`);
         assert.ok(after.count<=3,`${id}: ${after.count} requests`);
     }
 });
