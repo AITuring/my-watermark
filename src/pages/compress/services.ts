@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { downloadExportFiles } from "@/utils/image-export";
 import { MIN_FORCE_EDGE, PREVIEW_MAX_EDGE } from './constants';
 import type { CompressedImage, CompressionConfig, CompressionResult } from './types';
@@ -279,7 +280,7 @@ export const forceCompressImage = async (
 export const exportCompressedImages = async (images: CompressedImage[]) => {
   const compressedImages = images.filter((image) => image.compressedFile);
   if (compressedImages.length === 0) {
-    alert('没有压缩后的图片可以导出');
+    toast.warning('没有压缩后的图片可以导出');
     return;
   }
 
@@ -289,6 +290,6 @@ export const exportCompressedImages = async (images: CompressedImage[]) => {
     });
   } catch (error) {
     console.error('导出失败:', error);
-    alert('导出失败，请重试');
+    toast.error('导出失败，请重试');
   }
 };

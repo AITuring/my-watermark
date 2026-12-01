@@ -44,9 +44,10 @@ test('empty jobs do nothing; empty/path-only names receive a safe basename', asy
 test('compress export failure keeps the existing user-facing error instead of an unhandled rejection', async () => {
     const notifications=[];
     const serviceLoad=createTypeScriptLoader({
+        'sonner': {toast: {error: message=>notifications.push(message), warning: message=>notifications.push(message)}},
         '@/utils/image-export': {downloadExportFiles: async () => {throw new Error('archive failed');}},
         '@/utils/lazy-deps': {}, '@/utils/large-image': {},
-    }, {alert: message=>notifications.push(message), console:{...console,error:()=>{}}});
+    }, {console:{...console,error:()=>{}}});
     const {exportCompressedImages}=serviceLoad('src/pages/compress/services.ts');
     await exportCompressedImages([{compressedFile:new File(['image'],'photo.jpg',{type:'image/jpeg'})}]);
     assert.deepEqual(notifications,['导出失败，请重试']);

@@ -5,6 +5,7 @@ import PreviewZoomControl from "@/components/image-workbench/PreviewZoomControl"
 import {fitPreviewImage, previewPositionForCenter, previewCenterForPosition} from "@/components/image-workbench/preview-zoom";
 import { useStableWatermarkImage } from "../hooks/useStableWatermarkImage";
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { toast } from "sonner";
 import {
     Select,
     SelectContent,
@@ -749,7 +750,7 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
             void onSmartPosition(isBatch, currentScale)
                 .catch((error) => {
                     console.error("智能定位失败:", error);
-                    alert(error instanceof Error ? error.message : "智能定位失败，请重试");
+                    toast.error(error instanceof Error ? error.message : "智能定位失败，请重试");
                 })
                 .finally(() => {
                     setIsFindingPosition(false);

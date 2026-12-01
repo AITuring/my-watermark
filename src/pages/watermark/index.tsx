@@ -7,6 +7,7 @@ import { getWatermarkLineModel } from './watermark-lines';
 import { rebaseTextWatermarkScale } from './layout-metrics';
 import { createSmartWatermark, createSizedTextWatermark } from "./smart-watermark";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -530,7 +531,7 @@ const Watermark: React.FC = () => {
             );
 
             if (uploadImages.length === 0) {
-                alert("没有可用的图片被读取，请检查文件格式后重试。");
+                toast.error("没有可用的图片被读取，请检查文件格式后重试。");
                 return false;
             }
 
@@ -565,14 +566,14 @@ const Watermark: React.FC = () => {
                           } 张`
                         : failedFiles.join("、");
 
-                alert(
+                toast.warning(
                     `已导入 ${uploadImages.length} 张图片，跳过 ${failedFiles.length} 张不支持或读取失败的图片：${summary}`
                 );
             }
             return true;
         } catch (error) {
             console.error("批量上传图片失败:", error);
-            alert(
+            toast.error(
                 error instanceof Error
                     ? error.message
                     : "批量上传失败，请检查图片文件后重试。"
@@ -855,7 +856,7 @@ const Watermark: React.FC = () => {
         const byId = new Map(positions.map((position) => [position.id, position]));
         setWatermarkPositions((prev) => prev.map((position) => byId.get(position.id) || position));
         if (positions.length !== targets.length) {
-            alert(`${targets.length - positions.length} 张图片未能完成智能定位，请手动调整。`);
+            toast.warning(`${targets.length - positions.length} 张图片未能完成智能定位，请手动调整。`);
         }
     };
 
@@ -865,7 +866,7 @@ const Watermark: React.FC = () => {
     ) => {
         if (exportInFlight.current || smartPending) return;
         if (!watermarkUrl) {
-            alert(watermarkMode === "image" ? "请上传水印图片！" : "请输入水印文字，并等待预览生成。");
+            toast.warning(watermarkMode === "image" ? "请上传水印图片！" : "请输入水印文字，并等待预览生成。");
             return;
         }
 
@@ -873,7 +874,7 @@ const Watermark: React.FC = () => {
             ? (currentImg ? [currentImg] : [])
             : images;
         if (!targetImages.length) {
-            alert(scope === "current" ? "请先选择要导出的图片。" : "请先上传图片。");
+            toast.warning(scope === "current" ? "请先选择要导出的图片。" : "请先上传图片。");
             return;
         }
 
@@ -908,7 +909,7 @@ const Watermark: React.FC = () => {
             );
         } catch (error) {
             console.error("处理水印失败:", error);
-            alert(error instanceof Error ? error.message : "处理水印失败，请重试。");
+            toast.error(error instanceof Error ? error.message : "处理水印失败，请重试。");
         } finally { exportInFlight.current = false; }
     };
 

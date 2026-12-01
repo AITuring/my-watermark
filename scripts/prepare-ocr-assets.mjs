@@ -4,7 +4,7 @@ import path from 'node:path';
 const root = 'public/ocr/assets/v2';
 const sdk=JSON.parse(await readFile('node_modules/@paddleocr/paddleocr-js/package.json','utf8'));
 if(sdk.version!=='0.4.2')throw new Error('Review the pinned PaddleOCR worker protocol before upgrading the SDK.');
-const runtime=JSON.parse(await readFile('node_modules/ocr-onnxruntime/package.json','utf8'));
+const runtime=JSON.parse(await readFile('node_modules/onnxruntime-web/package.json','utf8'));
 if(runtime.version!=='1.24.3')throw new Error('PaddleOCR 0.4.2 worker requires matching ONNX Runtime 1.24.3 assets.');
 const models=JSON.parse(await readFile('scripts/ocr-models.json','utf8'));
 await mkdir(`${root}/models`,{recursive:true});
@@ -24,7 +24,7 @@ const workerFile=(await readdir('node_modules/@paddleocr/paddleocr-js/dist/asset
 if(!workerFile)throw new Error('Official PaddleOCR worker not found');
 await cp(`node_modules/@paddleocr/paddleocr-js/dist/assets/${workerFile}`,`${root}/paddle-worker.js`);
 await mkdir(`${root}/ort`,{recursive:true});
-for(const file of ['ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm'])await cp(`node_modules/ocr-onnxruntime/dist/${file}`,`${root}/ort/${file}`);
+for(const file of ['ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm'])await cp(`node_modules/onnxruntime-web/dist/${file}`,`${root}/ort/${file}`);
 await mkdir(`${root}/raw`,{recursive:true});
 for(const file of ['index.js','worker.js','libraw.js','libraw.wasm'])await cp(`node_modules/libraw-wasm/dist/${file}`,`${root}/raw/${file}`);
 await writeFile(`${root}/THIRD-PARTY.txt`,[

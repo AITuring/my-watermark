@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { consumePendingCropTransfer, setPendingCropTransfer, type TransferTarget } from '@/utils/crop-transfer';
 import { releaseLargeImage } from '@/utils/large-image';
 import { buildCompressedImage, compressImage, exportCompressedImages, forceCompressImage } from '../services';
@@ -134,7 +135,7 @@ export const useCompressWorkbench = () => {
 
   const handleForceCompressToTarget = useCallback(async () => {
     if (imagesExceedingTarget.length === 0) {
-      alert('当前所有图片都已经达到目标体积');
+      toast.info('当前所有图片都已经达到目标体积');
       return;
     }
 
@@ -217,7 +218,7 @@ export const useCompressWorkbench = () => {
       .filter((file): file is File => Boolean(file));
 
     if (!files.length) {
-      alert('没有压缩后的图片可发送');
+      toast.warning('没有压缩后的图片可发送');
       return;
     }
 

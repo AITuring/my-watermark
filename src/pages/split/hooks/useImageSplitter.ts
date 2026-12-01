@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 
 import type {
   GeneratedResultMode,
@@ -677,7 +678,7 @@ export function useImageSplitter() {
         setGeneratedImagesWithCleanup([]);
       } catch (error) {
         console.error('Error loading source images:', error);
-        alert(error instanceof Error ? error.message : '读取图片时出错');
+        toast.error(error instanceof Error ? error.message : '读取图片时出错');
       } finally {
         setIsImporting(false);
         setLoadingStatus(null);
@@ -764,7 +765,7 @@ export function useImageSplitter() {
       setGeneratedImagesWithCleanup(nextImages);
     } catch (error) {
       console.error('Error processing images:', error);
-      alert(error instanceof Error ? error.message : '处理图片时出错');
+      toast.error(error instanceof Error ? error.message : '处理图片时出错');
     } finally {
       setIsProcessing(false);
       setLoadingStatus(null);
@@ -846,7 +847,7 @@ export function useImageSplitter() {
       setGeneratedImagesWithCleanup(nextImages);
     } catch (error) {
       console.error('Error processing images:', error);
-      alert(error instanceof Error ? error.message : '处理图片时出错');
+      toast.error(error instanceof Error ? error.message : '处理图片时出错');
     } finally {
       setIsProcessing(false);
       setLoadingStatus(null);

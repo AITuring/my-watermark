@@ -1,6 +1,6 @@
 # 人物分类：浏览器本地识别
 
-页面：`/people-sort`。默认使用 ONNX Runtime Web 1.23.2 的 WebAssembly 后端，在独立 Web Worker 中运行 YuNet + SFace，不需要 Python 服务、后端 API 或跨源隔离。照片与人脸特征不会发送到服务器。当前没有启用 WebGPU。
+页面：`/people-sort`。默认使用 ONNX Runtime Web 1.24.3 的 WebAssembly 后端，在独立 Web Worker 中运行 YuNet + SFace，不需要 Python 服务、后端 API 或跨源隔离。照片与人脸特征不会发送到服务器。当前没有启用 WebGPU。
 
 ## 使用与部署
 

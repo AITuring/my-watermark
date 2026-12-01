@@ -20,7 +20,7 @@
 
 `npm run dev`、`npm run build` 及相关变体会先运行 `scripts/prepare-ocr-assets.mjs`。模型由 `scripts/ocr-models.json` 固定官方 URL、大小和 SHA-256；已下载且校验正确时无需重新下载。资源生成至被 Git 忽略的 `public/ocr/assets/v2/`，发布构建会复制到网站。构建时首次下载需要网络，网页离线推理不需要。
 
-官方 SDK 的 Worker 预编译了 ONNX Runtime 1.24.3，因此通过独立 npm alias `ocr-onnxruntime` 提供精确匹配的 WASM，保留项目其他功能原用的运行时版本。SDK 固定 0.4.2；主线程轻量适配器使用其 Worker 消息协议，升级 SDK 时需同时复核协议和运行时资源。构建脚本会拒绝未匹配的版本。
+官方 SDK 的 Worker 预编译了 ONNX Runtime 1.24.3，项目已统一使用 `onnxruntime-web@1.24.3` 提供精确匹配的 WASM（与 `/people-sort` 共享同一版本）。SDK 固定 0.4.2；主线程轻量适配器使用其 Worker 消息协议，升级 SDK 时需同时复核协议和运行时资源。构建脚本会拒绝未匹配的版本。
 
 缓存版本升级至 v2，避免旧 Tesseract 代码或模型误用。每个版本只缓存自身清单，不缓存用户图片，也不清除其他工具的缓存。
 
