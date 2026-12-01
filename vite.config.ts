@@ -41,11 +41,7 @@ export default defineConfig({
         },
     },
     server: {
-        proxy: { "/api/people-sort": { target: "http://127.0.0.1:8131", rewrite: path => path.replace(/^\/api\/people-sort/, "") } },
         port: 8123,
-    },
-    preview: {
-        proxy: { "/api/people-sort": { target: "http://127.0.0.1:8131", rewrite: path => path.replace(/^\/api\/people-sort/, "") } },
     },
     worker: {
         format: "iife",

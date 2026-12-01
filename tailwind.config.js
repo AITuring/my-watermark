@@ -21,13 +21,13 @@ module.exports = {
 					DEFAULT: 'hsl(var(--secondary))',
 					foreground: 'hsl(var(--secondary-foreground))'
 				},
-				default: 'colors.slate',
+				default: colors.slate,
 				accent: {
 					DEFAULT: 'hsl(var(--accent))',
 					foreground: 'hsl(var(--accent-foreground))'
 				},
-				success: 'colors.emerald',
-				danger: 'colors.red',
+				success: colors.emerald,
+				danger: colors.red,
 				background: 'hsl(var(--background))',
 				card: {
 					DEFAULT: 'hsl(var(--card))',

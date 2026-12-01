@@ -77,3 +77,12 @@ backend/people_models/*.part
 
 # Generated browser OCR models and decoders (prebuild/predev)
 public/ocr/assets/
+
+# Lockfiles (use yarn.lock only)
+package-lock.json
+pnpm-lock.yaml
+
+# Local temporary & debug artifacts
+.tmp/
+.dbg/
+.watermark-review.local/

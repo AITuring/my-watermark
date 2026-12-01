@@ -18,15 +18,6 @@ export const appCatalog: AppCatalogItem[] = [
         description: "批量提取图片和 RAW 中的中英文，支持暗图增强与文本打包导出",
         component: () => import("../pages/ocr"),
     },
-
-    // {
-    //     id: "reading-notes",
-    //     label: "读书笔记合集",
-    //     url: "/reading-notes",
-    //     icon: "material-symbols:auto-stories-outline-rounded",
-    //     description: "按书架浏览微信读书笔记，沉浸式查看封面、书摘与章节划线",
-    //     component: () => import("../pages/reading-notes"),
-    // },
     {
         id: "watermark",
         label: "水印添加",
@@ -91,14 +82,6 @@ export const appCatalog: AppCatalogItem[] = [
         description: "按相册流式浏览照片，适合沉浸式回看和筛图",
         component: () => import("../pages/google-photo"),
     },
-    // {
-    //     id: "frame",
-    //     label: "简约相框",
-    //     url: "/frame",
-    //     icon: "ri:image-edit-line",
-    //     description: "为照片加统一边框和留白，适合发朋友圈或打印",
-    //     component: () => import("../pages/photo-frame"),
-    // },
     {
         id: "photo-exif",
         label: "照片 EXIF",
@@ -124,14 +107,6 @@ export const appCatalog: AppCatalogItem[] = [
         component: () => import("../pages/crop"),
     },
     {
-        id: "stitch",
-        label: "全景拼接",
-        url: "/stitch",
-        icon: "material-symbols:photo-library-outline",
-        description: "上传有重叠区域的照片自动合成为一张全景大图",
-        component: () => import("../pages/stitch"),
-    },
-    {
         id: "artifact-ai",
         label: "文物百科",
         url: "/artifact-ai",
@@ -139,22 +114,6 @@ export const appCatalog: AppCatalogItem[] = [
         description: "输入问题快速查文物背景，适合做讲解和科普笔记",
         component: () => import("../pages/artifact-ai"),
     },
-    // {
-    //     id: "restaurant",
-    //     label: "餐厅搜索",
-    //     url: "/restaurant",
-    //     icon: "ri:restaurant-2-line",
-    //     description: "按位置和偏好筛餐厅，快速决定去哪吃",
-    //     component: () => import("../pages/restaurant"),
-    // },
-    // {
-    //     id: "change",
-    //     label: "图片颜色调整",
-    //     url: "/change",
-    //     icon: "material-symbols:palette-outline",
-    //     description: "调亮度、对比度和色调，快速修正照片观感",
-    //     component: () => import("./ChangeColor"),
-    // },
     {
         id: "song-paintings",
         label: "宋画全集",
@@ -179,14 +138,6 @@ export const appCatalog: AppCatalogItem[] = [
         description: "按地图查看重点馆藏与分布，快速了解文物脉络",
         component: () => import("../pages/wenwu"),
     },
-    // {
-    //     id: "news",
-    //     label: "新闻",
-    //     url: "/news",
-    //     icon: "ri:news-line",
-    //     description: "聚合热点资讯，快速浏览当天重要信息",
-    //     component: () => import("./News"),
-    // },
     {
         id: "collage",
         label: "图片拼贴",
@@ -211,14 +162,6 @@ export const appCatalog: AppCatalogItem[] = [
         description: "做有边框和排版感的年度照片合集，一键导出",
         component: () => import("../pages/gallery"),
     },
-    // {
-    //     id: "christmas",
-    //     label: "圣诞树",
-    //     url: "/christmas",
-    //     icon: "mdi:pine-tree",
-    //     description: "节日互动小工具，适合屏幕展示和氛围装饰",
-    //     component: () => import("./ChristmasTreeHand"),
-    // },
     {
         id: "calendar",
         label: "日历",
