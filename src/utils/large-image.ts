@@ -50,9 +50,11 @@ export async function isLargeJpeg(file: File): Promise<boolean> {
 export async function getLargeImageAsset(file: File, preferLocal = false): Promise<LargeImageAsset | null> {
   let task = pending.get(file);
   if (!task) {
+    // Check eligibility before caching so a non-preferLocal null result never
+    // blocks a later preferLocal=true request for the same File.
+    if (!preferLocal && !await isLargeJpeg(file)) return null;
+    if (!canUseLocalLargeImageService()) return null;
     task = (async () => {
-      if (!preferLocal && !await isLargeJpeg(file)) return null;
-      if (!canUseLocalLargeImageService()) return null;
       const toastId = `large-image-${Date.now()}-${Math.random()}`;
       toast.loading(`正在传入大图：${file.name}`, { id: toastId });
       try {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createProgress, parseProgress, VISITOR_STORAGE_KEY, type Artwork, type Catalog } from "./model";
 
 export type CatalogMode = "visitor" | "personal";
@@ -142,8 +142,10 @@ export function useCatalog(source: Catalog, mode: CatalogMode) {
         ? saveLocal({ readIds: [...ids] })
         : saveVisitor((latest) => { ids.forEach((id) => latest.add(id)); });
 
+    const readIds = useMemo(() => idsFor(state.catalog), [state.catalog]);
+
     return {
-        catalog: state.catalog, readIds: idsFor(state.catalog), warning: state.warning, saving,
+        catalog: state.catalog, readIds, warning: state.warning, saving,
         canEditReading: mode === "visitor" ? visitorReady.current && !state.blocked : devPersonal && connected,
         canEditMetadata: devPersonal && connected,
         toggleRead, mergeProgress, saveArtwork: (id: string, changes: ArtworkChanges) => saveLocal({ id, changes }),

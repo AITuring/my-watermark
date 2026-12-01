@@ -6,7 +6,7 @@ export function scannedRocks(parent:THREE.Object3D,placements:RockPlacement[],on
     let disposed=false;const owned:THREE.Object3D[]=[],textures=new Set<THREE.Texture>(),geometries:THREE.BufferGeometry[]=[],materials:THREE.Material[]=[],refreshers:(()=>void)[]=[];
     let modelReady=false,maskReady=!alphaUrl,notified=false,alpha:THREE.Texture|null=null;
     const notify=()=>{if(!disposed&&modelReady&&maskReady&&!notified){notified=true;owned.forEach(o=>o.visible=true);onReady();}};
-    if(alphaUrl)new THREE.TextureLoader().load(alphaUrl,t=>{if(disposed){t.dispose();return;}alpha=t;t.flipY=false;t.needsUpdate=true;textures.add(t);t.anisotropy=8;for(const m of materials){const mat=m as THREE.MeshStandardMaterial;mat.alphaMap=t;mat.alphaTest=.4;mat.alphaToCoverage=true;mat.needsUpdate=true;}maskReady=true;notify();},undefined,error=>console.error('Plant mask unavailable',error));
+    if(alphaUrl)new THREE.TextureLoader().load(alphaUrl,t=>{if(disposed){t.dispose();return;}alpha=t;t.flipY=false;t.needsUpdate=true;textures.add(t);t.anisotropy=8;for(const m of materials){const mat=m as THREE.MeshStandardMaterial;mat.alphaMap=t;mat.alphaTest=.4;mat.alphaToCoverage=true;mat.needsUpdate=true;}maskReady=true;notify();},undefined,error=>{console.error('Plant mask unavailable',error);maskReady=true;notify();});
     new GLTFLoader().load(assetUrl,gltf=>{
         gltf.scene.updateMatrixWorld(true);const originals:THREE.Mesh[]=[];gltf.scene.traverse(o=>{if(o instanceof THREE.Mesh)originals.push(o);});
         for(const mesh of originals){
@@ -26,7 +26,7 @@ export function scannedRocks(parent:THREE.Object3D,placements:RockPlacement[],on
             instances.visible=maskReady;instances.castShadow=!wind;instances.receiveShadow=true;parent.add(instances);owned.push(instances);geometries.push(geometry);materials.push(material);
             source.geometry.dispose();(Array.isArray(source.material)?source.material:[source.material]).forEach(m=>m.dispose());
         });modelReady=true;notify();
-    },undefined,error=>console.error('Scanned asset unavailable',assetUrl,error));
+    },undefined,error=>{console.error('Scanned asset unavailable',assetUrl,error);modelReady=true;notify();});
     const dispose=()=>{disposed=true;owned.forEach(o=>parent.remove(o));geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());};
     return Object.assign(dispose,{update:()=>refreshers.forEach(fn=>fn())});
 }

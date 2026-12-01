@@ -21,8 +21,14 @@ import {
     X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { downloadExportFiles } from "@/utils/image-export";
-import { applyColorMatch, deriveColorMatch, type ColorMatchAdjustment } from "./color-match";
+import { exportImages } from "@/utils/image-export";
+import {
+    analyzeColorImageData,
+    applyColorMatch,
+    deriveColorMatchFromStats,
+    type ColorMatchAdjustment,
+    type ColorMatchStats,
+} from "./color-match";
 import "./color-match.css";
 
 const ACCEPTED_TYPES = {
@@ -89,21 +95,32 @@ const loadBitmap = async (file: File): Promise<ImageBitmap | HTMLImageElement> =
     }
 };
 
+const releaseCanvas = (canvas: HTMLCanvasElement) => {
+    canvas.width = 0;
+    canvas.height = 0;
+};
+
 const drawFileToCanvas = async (file: File, maxEdge?: number) => {
     const source = await loadBitmap(file);
-    const sourceWidth = "naturalWidth" in source ? source.naturalWidth : source.width;
-    const sourceHeight = "naturalHeight" in source ? source.naturalHeight : source.height;
-    const scale = maxEdge ? Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight)) : 1;
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
-    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("无法创建图片处理画布");
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = "high";
-    context.drawImage(source, 0, 0, canvas.width, canvas.height);
-    if ("close" in source && typeof source.close === "function") source.close();
-    return canvas;
+    try {
+        const sourceWidth = "naturalWidth" in source ? source.naturalWidth : source.width;
+        const sourceHeight = "naturalHeight" in source ? source.naturalHeight : source.height;
+        const scale = maxEdge ? Math.min(1, maxEdge / Math.max(sourceWidth, sourceHeight)) : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+        canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) {
+            releaseCanvas(canvas);
+            throw new Error("无法创建图片处理画布");
+        }
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = "high";
+        context.drawImage(source, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    } finally {
+        if ("close" in source && typeof source.close === "function") source.close();
+    }
 };
 
 const canvasToBlob = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
@@ -118,47 +135,63 @@ const canvasToUrl = async (canvas: HTMLCanvasElement, type: string) => {
 
 const createPreviewItem = async (file: File): Promise<MatchItem> => {
     const canvas = await drawFileToCanvas(file, PREVIEW_MAX_EDGE);
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("无法读取图片像素");
-    return {
-        id: makeId(),
-        file,
-        name: file.name,
-        previewUrl: await canvasToUrl(canvas, getOutputType(file)),
-        afterUrl: null,
-        adjustment: null,
-        status: "queued",
-        error: null,
-    };
+    try {
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) throw new Error("无法读取图片像素");
+        return {
+            id: makeId(),
+            file,
+            name: file.name,
+            previewUrl: await canvasToUrl(canvas, getOutputType(file)),
+            afterUrl: null,
+            adjustment: null,
+            status: "queued",
+            error: null,
+        };
+    } finally {
+        releaseCanvas(canvas);
+    }
 };
 
-const getImageDataForFile = async (file: File) => {
+const getReferenceStatsForFile = async (file: File): Promise<ColorMatchStats> => {
     const canvas = await drawFileToCanvas(file, PREVIEW_MAX_EDGE);
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("无法读取基准图像素");
-    return context.getImageData(0, 0, canvas.width, canvas.height);
+    try {
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) throw new Error("无法读取基准图像素");
+        return analyzeColorImageData(context.getImageData(0, 0, canvas.width, canvas.height));
+    } finally {
+        releaseCanvas(canvas);
+    }
 };
 
-const processPreview = async (item: MatchItem, referenceData: ImageData, strength: number) => {
+const processPreview = async (item: MatchItem, referenceStats: ColorMatchStats, strength: number) => {
     const canvas = await drawFileToCanvas(item.file, PREVIEW_MAX_EDGE);
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("无法读取目标图像素");
-    const targetData = context.getImageData(0, 0, canvas.width, canvas.height);
-    const adjustment = deriveColorMatch(referenceData, targetData);
-    context.putImageData(applyColorMatch(targetData, adjustment, { strength }), 0, 0);
-    return { afterUrl: await canvasToUrl(canvas, getOutputType(item.file)), adjustment };
+    try {
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) throw new Error("无法读取目标图像素");
+        const targetData = context.getImageData(0, 0, canvas.width, canvas.height);
+        const adjustment = deriveColorMatchFromStats(referenceStats, targetData);
+        context.putImageData(applyColorMatch(targetData, adjustment, { strength }), 0, 0);
+        return { afterUrl: await canvasToUrl(canvas, getOutputType(item.file)), adjustment };
+    } finally {
+        releaseCanvas(canvas);
+    }
 };
 
-const processFullResolution = async (item: MatchItem, referenceData: ImageData, strength: number) => {
+const processFullResolution = async (item: MatchItem, referenceStats: ColorMatchStats, strength: number) => {
     const canvas = await drawFileToCanvas(item.file);
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("无法创建原图处理画布");
-    const targetData = context.getImageData(0, 0, canvas.width, canvas.height);
-    const adjustment = deriveColorMatch(referenceData, targetData);
-    context.putImageData(applyColorMatch(targetData, adjustment, { strength }), 0, 0);
-    const type = getOutputType(item.file);
-    const blob = await canvasToBlob(canvas, type, type === "image/png" ? undefined : EXPORT_QUALITY);
-    return new File([blob], outputName(item.file), { type });
+    try {
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) throw new Error("无法创建原图处理画布");
+        const targetData = context.getImageData(0, 0, canvas.width, canvas.height);
+        const adjustment = deriveColorMatchFromStats(referenceStats, targetData);
+        context.putImageData(applyColorMatch(targetData, adjustment, { strength }), 0, 0);
+        const type = getOutputType(item.file);
+        const blob = await canvasToBlob(canvas, type, type === "image/png" ? undefined : EXPORT_QUALITY);
+        return new File([blob], outputName(item.file), { type });
+    } finally {
+        releaseCanvas(canvas);
+    }
 };
 
 const cloneReferenceFile = (item: MatchItem) => new File([item.file], outputName(item.file), {
@@ -184,7 +217,7 @@ const ColorMatchPage = () => {
 
     const itemsRef = useRef<MatchItem[]>([]);
     const referenceIdRef = useRef<string | null>(null);
-    const referenceDataRef = useRef<ImageData | null>(null);
+    const referenceStatsRef = useRef<ColorMatchStats | null>(null);
     const strengthRef = useRef(strength);
     const runIdRef = useRef(0);
 
@@ -192,6 +225,7 @@ const ColorMatchPage = () => {
     useEffect(() => { referenceIdRef.current = referenceId; }, [referenceId]);
     useEffect(() => { strengthRef.current = strength; }, [strength]);
     useEffect(() => () => {
+        runIdRef.current += 1;
         itemsRef.current.forEach(releaseItemUrls);
     }, []);
 
@@ -203,7 +237,7 @@ const ColorMatchPage = () => {
         });
     }, []);
 
-    const processItems = useCallback(async (targets: MatchItem[], referenceData: ImageData, nextStrength: number) => {
+    const processItems = useCallback(async (targets: MatchItem[], referenceStats: ColorMatchStats, nextStrength: number) => {
         const runId = ++runIdRef.current;
         const currentReferenceId = referenceIdRef.current;
         for (const item of targets) {
@@ -218,8 +252,11 @@ const ColorMatchPage = () => {
                 ? { ...entry, status: "processing", error: null }
                 : entry));
             try {
-                const result = await processPreview(item, referenceData, nextStrength / 100);
-                if (runId !== runIdRef.current) return;
+                const result = await processPreview(item, referenceStats, nextStrength / 100);
+                if (runId !== runIdRef.current) {
+                    revoke(result.afterUrl, item.previewUrl);
+                    return;
+                }
                 updateItems((current) => current.map((entry) => {
                     if (entry.id !== item.id) return entry;
                     revoke(entry.afterUrl, entry.previewUrl);
@@ -235,9 +272,9 @@ const ColorMatchPage = () => {
         }
     }, [updateItems]);
 
-    const processAll = useCallback(async (referenceData: ImageData, reference: string | null = referenceIdRef.current) => {
+    const processAll = useCallback(async (referenceStats: ColorMatchStats, reference: string | null = referenceIdRef.current) => {
         if (!reference || referenceIdRef.current !== reference) return;
-        await processItems(itemsRef.current, referenceData, strengthRef.current);
+        await processItems(itemsRef.current, referenceStats, strengthRef.current);
     }, [processItems]);
 
     const handleFiles = useCallback(async (files: File[]) => {
@@ -253,8 +290,8 @@ const ColorMatchPage = () => {
         if (!freshItems.length) return;
         updateItems((current) => current.concat(freshItems));
         setSelectedId((current) => current || freshItems[0].id);
-        if (referenceDataRef.current && referenceIdRef.current) {
-            void processAll(referenceDataRef.current, referenceIdRef.current);
+        if (referenceStatsRef.current && referenceIdRef.current) {
+            void processAll(referenceStatsRef.current, referenceIdRef.current);
         }
     }, [processAll, updateItems]);
 
@@ -270,9 +307,9 @@ const ColorMatchPage = () => {
         if (!target) return;
         const selectionRunId = ++runIdRef.current;
         try {
-            const referenceData = await getImageDataForFile(target.file);
+            const referenceStats = await getReferenceStatsForFile(target.file);
             if (selectionRunId !== runIdRef.current) return;
-            referenceDataRef.current = referenceData;
+            referenceStatsRef.current = referenceStats;
             referenceIdRef.current = id;
             setReferenceId(id);
             updateItems((current) => current.map((entry) => {
@@ -283,7 +320,7 @@ const ColorMatchPage = () => {
                 revoke(entry.afterUrl, entry.previewUrl);
                 return { ...entry, afterUrl: null, adjustment: null, status: "queued", error: null };
             }));
-            await processAll(referenceData, id);
+            await processAll(referenceStats, id);
             toast.success("已将「" + target.name + "」设为基准图");
         } catch (error) {
             toast.error(error instanceof Error ? error.message : "基准图读取失败");
@@ -291,9 +328,9 @@ const ColorMatchPage = () => {
     }, [processAll, updateItems]);
 
     useEffect(() => {
-        if (!referenceDataRef.current || !referenceIdRef.current || !itemsRef.current.length) return;
+        if (!referenceStatsRef.current || !referenceIdRef.current || !itemsRef.current.length) return;
         const timer = window.setTimeout(() => {
-            void processAll(referenceDataRef.current!, referenceIdRef.current);
+            void processAll(referenceStatsRef.current!, referenceIdRef.current);
         }, 180);
         return () => window.clearTimeout(timer);
     }, [strength, processAll]);
@@ -303,7 +340,7 @@ const ColorMatchPage = () => {
         if (target) releaseItemUrls(target);
         if (id === referenceIdRef.current) {
             runIdRef.current += 1;
-            referenceDataRef.current = null;
+            referenceStatsRef.current = null;
             referenceIdRef.current = null;
             setReferenceId(null);
         }
@@ -316,7 +353,7 @@ const ColorMatchPage = () => {
         itemsRef.current.forEach(releaseItemUrls);
         updateItems(() => []);
         referenceIdRef.current = null;
-        referenceDataRef.current = null;
+        referenceStatsRef.current = null;
         setReferenceId(null);
         setSelectedId(null);
     }, [updateItems]);
@@ -324,7 +361,7 @@ const ColorMatchPage = () => {
     const clearReference = useCallback(() => {
         runIdRef.current += 1;
         referenceIdRef.current = null;
-        referenceDataRef.current = null;
+        referenceStatsRef.current = null;
         setReferenceId(null);
         updateItems((current) => current.map((entry) => {
             revoke(entry.afterUrl, entry.previewUrl);
@@ -337,36 +374,37 @@ const ColorMatchPage = () => {
     const readyCount = items.filter((item) => item.status === "ready").length;
     const processingCount = items.filter((item) => item.status === "processing" || item.status === "queued").length;
 
-    const renderExportFiles = useCallback(async (targets: MatchItem[]) => {
-        if (!referenceDataRef.current || !referenceIdRef.current) throw new Error("请先选择一张基准图");
-        const files: File[] = [];
-        for (const item of targets) {
-            files.push(item.id === referenceIdRef.current
-                ? cloneReferenceFile(item)
-                : await processFullResolution(item, referenceDataRef.current, strengthRef.current / 100));
-        }
-        return files;
-    }, []);
-
     const runExport = useCallback(async (mode: Exclude<ExportMode, null>, targets: MatchItem[]) => {
-        if (!targets.length || !referenceDataRef.current) return;
+        const referenceStats = referenceStatsRef.current;
+        const currentReferenceId = referenceIdRef.current;
+        if (!targets.length || !referenceStats || !currentReferenceId) return;
         setIsExporting(true);
         setExportMode(mode);
         setExportProgress(0);
+        const exportStrength = strengthRef.current / 100;
         try {
-            const files = await renderExportFiles(targets);
-            await downloadExportFiles(files.map(file => ({ data: file, name: file.name })), {
-                mode: mode === "single" ? "current" : mode === "zip" ? "zip" : "files",
-                archiveName: `color-match-${files.length}.zip`, onProgress: setExportProgress,
-            });
-            toast.success(mode === "single" ? "已导出当前图片" : "已导出 " + files.length + " 张图片");
+            await exportImages(
+                targets,
+                async (item) => {
+                    const file = item.id === currentReferenceId
+                        ? cloneReferenceFile(item)
+                        : await processFullResolution(item, referenceStats, exportStrength);
+                    return { data: file, name: file.name };
+                },
+                {
+                    mode: mode === "single" ? "current" : mode === "zip" ? "zip" : "files",
+                    archiveName: `color-match-${targets.length}.zip`,
+                    onProgress: setExportProgress,
+                }
+            );
+            toast.success(mode === "single" ? "已导出当前图片" : "已导出 " + targets.length + " 张图片");
         } catch (error) {
             toast.error(error instanceof Error ? error.message : "导出失败，请重试");
         } finally {
             setIsExporting(false);
             setExportMode(null);
         }
-    }, [renderExportFiles]);
+    }, []);
 
     const shiftSelected = useCallback((direction: -1 | 1) => {
         if (!selected) return;

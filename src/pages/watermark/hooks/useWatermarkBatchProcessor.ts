@@ -26,7 +26,7 @@ interface UseWatermarkBatchProcessorOptions {
         files: File[];
         thresholdBytes: number;
         largestFileSizeBytes: number;
-    }) => Promise<"download" | "compress">;
+    }) => Promise<"download" | "compress" | "cancel">;
 }
 
 const DEFAULT_OVERSIZE_THRESHOLD_BYTES = 30 * 1024 * 1024;
@@ -226,6 +226,9 @@ export function useWatermarkBatchProcessor({
                           })
                         : "download";
 
+                    if (decision === "cancel") {
+                        return;
+                    }
                     if (decision === "download") {
                         outputFiles.push(...oversizedFiles);
                     } else if (onOversizedFiles) {
@@ -256,7 +259,14 @@ export function useWatermarkBatchProcessor({
                 if (downloadLink.parentNode) {
                     downloadLink.parentNode.removeChild(downloadLink);
                 }
-                generatedDownloadUrls.forEach((url) => URL.revokeObjectURL(url));
+                const urlsToRevoke = [...generatedDownloadUrls];
+                generatedDownloadUrls.length = 0;
+                if (urlsToRevoke.length > 0) {
+                    // Keep blob URLs alive long enough for browser Save-As dialogs and slow disk writes.
+                    window.setTimeout(() => {
+                        urlsToRevoke.forEach((url) => URL.revokeObjectURL(url));
+                    }, 60_000);
+                }
                 watermarkImageCache.clear();
                 setLoading(false);
                 window.setTimeout(() => {

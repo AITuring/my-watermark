@@ -1,21 +1,25 @@
-import { useState, useRef, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { Icon } from "@iconify/react";
-import { RowsPhotoAlbum } from "react-photo-album";
+import { RowsPhotoAlbum, type RenderImageContext, type RenderImageProps } from "react-photo-album";
 import "react-photo-album/rows.css";
 import photosData from "@/photos.json";
 import ImagePreview from "@/components/ImagePreview";
-import { getLargeImageAsset } from '@/utils/large-image';
 
+interface PhotoSrcSetItem {
+    src: string;
+    width: number;
+    height: number;
+}
 
 interface PhotoType {
     src: string;
     width: number;
     height: number;
-    srcSet?: { src: string; width: number; height: number }[];
+    srcSet?: PhotoSrcSetItem[];
 }
 
 const GooglePhoto = () => {
-    const [images, setImages] = useState<PhotoType[]>(
+    const [images] = useState<PhotoType[]>(
         (photosData as PhotoType[]) || []
     );
 
@@ -28,7 +32,7 @@ const GooglePhoto = () => {
     const getLargestSrc = (photo: PhotoType) => {
         let fullSrc = photo?.src;
         if (photo?.srcSet && Array.isArray(photo.srcSet) && photo.srcSet.length > 0) {
-            const largest = photo.srcSet.reduce((prev: any, current: any) => {
+            const largest = photo.srcSet.reduce((prev: PhotoSrcSetItem, current: PhotoSrcSetItem) => {
                 return prev.width > current.width ? prev : current;
             });
             if (largest && largest.src) {
@@ -38,7 +42,7 @@ const GooglePhoto = () => {
         return fullSrc;
     };
 
-    const renderImage = (props: any, ctx: any) => {
+    const renderImage = (props: RenderImageProps, ctx: RenderImageContext) => {
         const { alt = "", style, ...restImageProps } = props;
         return (
             <div className="relative group">
@@ -69,7 +73,9 @@ const GooglePhoto = () => {
         );
     };
 
-    const renderContainer = (containerProps: any) => (
+    const renderContainer = (
+        containerProps: React.HTMLAttributes<HTMLDivElement> & { ref?: React.Ref<HTMLDivElement> }
+    ) => (
         <div id="container">
             <div
                 {...containerProps}
@@ -84,32 +90,6 @@ const GooglePhoto = () => {
             </div>
         </div>
     );
-
-    const pickLocalDirectory = async () => {
-        if (!('showDirectoryPicker' in window)) return;
-        const dir = await (window as any).showDirectoryPicker();
-        const newImages: PhotoType[] = [];
-        for await (const [name, handle] of (dir as any).entries()) {
-            if (!/\.(jpe?g|png)$/i.test(name)) continue;
-            const file = await (handle as any).getFile();
-            const largeAsset = await getLargeImageAsset(file);
-            if (largeAsset) {
-                newImages.push({ src: largeAsset.previewUrl,
-                    width: largeAsset.width, height: largeAsset.height });
-                continue;
-            }
-            const url = URL.createObjectURL(file);
-            await new Promise<void>((resolve) => {
-                const imgEl = new Image();
-                imgEl.onload = () => {
-                    newImages.push({ src: url, width: imgEl.width, height: imgEl.height });
-                    resolve();
-                };
-                imgEl.src = url;
-            });
-        }
-        setImages(newImages);
-    };
 
     // 使用 useMemo 优化渲染的图片列表
     const memoizedPhotoAlbum = useMemo(

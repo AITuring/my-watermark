@@ -20,7 +20,7 @@ function openDatabase(): Promise<IDBDatabase> {
         return databasePromise;
     }
 
-    databasePromise = new Promise((resolve, reject) => {
+    databasePromise = new Promise<IDBDatabase>((resolve, reject) => {
         if (typeof window === "undefined" || !window.indexedDB) {
             reject(new Error("IndexedDB unavailable"));
             return;
@@ -38,6 +38,9 @@ function openDatabase(): Promise<IDBDatabase> {
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
+    }).catch((error) => {
+        databasePromise = null;
+        throw error;
     });
 
     return databasePromise;

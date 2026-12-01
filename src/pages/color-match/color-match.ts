@@ -53,6 +53,13 @@ function clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
 }
 
+const SRGB_TO_LINEAR_LUT = Float64Array.from({ length: 256 }, (_, index) => {
+    const value = index / 255;
+    return value <= 0.04045
+        ? value / 12.92
+        : Math.pow((value + 0.055) / 1.055, 2.4);
+});
+
 function srgbToLinear(value: number): number {
     return value <= 0.04045
         ? value / 12.92
@@ -80,12 +87,8 @@ function inversePivotLab(value: number): number {
         : 3 * delta * delta * (value - 4 / 29);
 }
 
-function rgbToLab(red: number, green: number, blue: number): [number, number, number] {
-    const r = srgbToLinear(red);
-    const g = srgbToLinear(green);
-    const b = srgbToLinear(blue);
-
-    // sRGB -> XYZ (D65), then XYZ -> CIE Lab.
+function linearRgbToLab(r: number, g: number, b: number): [number, number, number] {
+    // linear sRGB -> XYZ (D65), then XYZ -> CIE Lab.
     const x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / D65_X;
     const y = (0.2126729 * r + 0.7151522 * g + 0.072175 * b) / D65_Y;
     const z = (0.0193339 * r + 0.119192 * g + 0.9503041 * b) / D65_Z;
@@ -96,20 +99,8 @@ function rgbToLab(red: number, green: number, blue: number): [number, number, nu
     return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
 }
 
-function labToRgb(lightness: number, a: number, b: number): [number, number, number] {
-    const fy = (lightness + 16) / 116;
-    const fx = a / 500 + fy;
-    const fz = fy - b / 200;
-    const x = D65_X * inversePivotLab(fx);
-    const y = D65_Y * inversePivotLab(fy);
-    const z = D65_Z * inversePivotLab(fz);
-
-    // XYZ (D65) -> linear sRGB.
-    const r = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z;
-    const g = -0.969266 * x + 1.8760108 * y + 0.041556 * z;
-    const blue = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z;
-
-    return [linearToSrgb(r), linearToSrgb(g), linearToSrgb(blue)];
+function rgbToLab(red: number, green: number, blue: number): [number, number, number] {
+    return linearRgbToLab(srgbToLinear(red), srgbToLinear(green), srgbToLinear(blue));
 }
 
 function percentile(values: number[], fraction: number): number {
@@ -209,13 +200,12 @@ export function analyzeColorImageData(
     };
 }
 
-/** Derive a global correction that moves the target distribution toward the reference. */
-export function deriveColorMatch(
-    referenceData: ImageData,
+/** Derive a global correction from precomputed reference statistics. */
+export function deriveColorMatchFromStats(
+    reference: ColorMatchStats,
     targetData: ImageData,
     options: ColorMatchOptions = {}
 ): ColorMatchAdjustment {
-    const reference = analyzeColorImageData(referenceData, options);
     const target = analyzeColorImageData(targetData, options);
 
     // Lab a/b are approximately green-red and blue-yellow axes. Keep shifts
@@ -231,6 +221,15 @@ export function deriveColorMatch(
     const saturation = clamp(referenceChroma / Math.max(targetChroma, 3), 0.65, 1.5);
 
     return { temperature, tint, exposure, contrast, saturation, reference, target };
+}
+
+/** Derive a global correction that moves the target distribution toward the reference. */
+export function deriveColorMatch(
+    referenceData: ImageData,
+    targetData: ImageData,
+    options: ColorMatchOptions = {}
+): ColorMatchAdjustment {
+    return deriveColorMatchFromStats(analyzeColorImageData(referenceData, options), targetData, options);
 }
 
 /** Apply a correction to an ImageData object, preserving the source alpha channel. */
@@ -262,22 +261,33 @@ export function applyColorMatch(
             continue;
         }
 
-        const originalRed = input[offset] / 255;
-        const originalGreen = input[offset + 1] / 255;
-        const originalBlue = input[offset + 2] / 255;
-        const exposedRed = clamp(srgbToLinear(originalRed) * exposureScale, 0, 1);
-        const exposedGreen = clamp(srgbToLinear(originalGreen) * exposureScale, 0, 1);
-        const exposedBlue = clamp(srgbToLinear(originalBlue) * exposureScale, 0, 1);
-        const [exposedSR, exposedSG, exposedSB] = [
-            linearToSrgb(exposedRed),
-            linearToSrgb(exposedGreen),
-            linearToSrgb(exposedBlue),
-        ];
-        let [light, a, b] = rgbToLab(exposedSR, exposedSG, exposedSB);
-        light = clamp(50 + (light - 50) * contrast, 0, 100);
-        a = clamp(a * saturation + tint, -128, 127);
-        b = clamp(b * saturation + temperature, -128, 127);
-        const [matchedRed, matchedGreen, matchedBlue] = labToRgb(light, a, b);
+        const rByte = input[offset];
+        const gByte = input[offset + 1];
+        const bByte = input[offset + 2];
+        const originalRed = rByte / 255;
+        const originalGreen = gByte / 255;
+        const originalBlue = bByte / 255;
+        const exposedRed = clamp(SRGB_TO_LINEAR_LUT[rByte] * exposureScale, 0, 1);
+        const exposedGreen = clamp(SRGB_TO_LINEAR_LUT[gByte] * exposureScale, 0, 1);
+        const exposedBlue = clamp(SRGB_TO_LINEAR_LUT[bByte] * exposureScale, 0, 1);
+        // Convert directly from exposed linear RGB to CIE Lab without an extra sRGB round-trip.
+        const x = (0.4124564 * exposedRed + 0.3575761 * exposedGreen + 0.1804375 * exposedBlue) / D65_X;
+        const y = (0.2126729 * exposedRed + 0.7151522 * exposedGreen + 0.072175 * exposedBlue) / D65_Y;
+        const z = (0.0193339 * exposedRed + 0.119192 * exposedGreen + 0.9503041 * exposedBlue) / D65_Z;
+        const fx = pivotLab(x);
+        const fy = pivotLab(y);
+        const fz = pivotLab(z);
+        const light = clamp(50 + ((116 * fy - 16) - 50) * contrast, 0, 100);
+        const a = clamp(500 * (fx - fy) * saturation + tint, -128, 127);
+        const b = clamp(200 * (fy - fz) * saturation + temperature, -128, 127);
+
+        const outFy = (light + 16) / 116;
+        const outX = D65_X * inversePivotLab(a / 500 + outFy);
+        const outY = D65_Y * inversePivotLab(outFy);
+        const outZ = D65_Z * inversePivotLab(outFy - b / 200);
+        const matchedRed = linearToSrgb(3.2404542 * outX - 1.5371385 * outY - 0.4985314 * outZ);
+        const matchedGreen = linearToSrgb(-0.969266 * outX + 1.8760108 * outY + 0.041556 * outZ);
+        const matchedBlue = linearToSrgb(0.0556434 * outX - 0.2040259 * outY + 1.0572252 * outZ);
 
         output[offset] = Math.round(clamp((originalRed + (matchedRed - originalRed) * strength) * 255, 0, 255));
         output[offset + 1] = Math.round(clamp((originalGreen + (matchedGreen - originalGreen) * strength) * 255, 0, 255));

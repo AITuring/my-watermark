@@ -29,7 +29,7 @@ import "react-photo-album/styles.css";
 
 import ImagePreview from "@/components/ImagePreview";
 import ThreeLanding from "@/components/ThreeLanding";
-import { isLargeJpeg } from '@/utils/large-image';
+import { isLargeJpeg, releaseLargeImage } from '@/utils/large-image';
 import { aspectRatioOptions, getRandomColor } from "./constants";
 import {
     calculateOverlayPagination,
@@ -135,17 +135,49 @@ const Gallery = () => {
         setActiveId(undefined);
     }, []);
 
+    const imagesRef = useRef<ImgProp[]>(images);
+    const filesRef = useRef<File[]>(files);
+
+    useEffect(() => {
+        imagesRef.current = images;
+    }, [images]);
+
+    useEffect(() => {
+        filesRef.current = files;
+    }, [files]);
+
+    useEffect(() => {
+        return () => {
+            imagesRef.current.forEach((img) => {
+                if (img.src.startsWith("blob:")) {
+                    URL.revokeObjectURL(img.src);
+                }
+            });
+            filesRef.current.forEach((file) => {
+                void releaseLargeImage(file);
+            });
+        };
+    }, []);
+
     const handleDelete = useCallback(
         (id: UniqueIdentifier) => {
+            const targetIndex = imagesRef.current.findIndex((img) => img.id === id);
+            const targetImage = targetIndex >= 0 ? imagesRef.current[targetIndex] : null;
+            const targetFile = targetIndex >= 0 ? filesRef.current[targetIndex] : null;
             setImages((prevImages) =>
                 prevImages.filter((img) => img.id !== id)
             );
-            setFiles((prevFiles) => {
-                const imageIndex = images.findIndex((img) => img.id === id);
-                return prevFiles.filter((_, index) => index !== imageIndex);
-            });
+            setFiles((prevFiles) =>
+                targetIndex >= 0 ? prevFiles.filter((_, index) => index !== targetIndex) : prevFiles
+            );
+            if (targetImage?.src.startsWith("blob:")) {
+                URL.revokeObjectURL(targetImage.src);
+            }
+            if (targetFile) {
+                void releaseLargeImage(targetFile);
+            }
         },
-        [images]
+        []
     );
 
     const renderImage = useCallback(
@@ -381,7 +413,7 @@ const Gallery = () => {
 
         resizeObserver.observe(container);
         return () => resizeObserver.disconnect();
-    }, []);
+    }, [isUpload]);
 
     useEffect(() => {
         const idealColumns = getIdealColumnsFromContainer({

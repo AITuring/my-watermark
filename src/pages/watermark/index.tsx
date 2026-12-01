@@ -2,9 +2,9 @@ import { DEFAULT_FONT_ID, missingFontCharacters } from "./fonts/registry";
 import { applyColorToWatermark, extractDominantColors, getAdaptiveWatermarkRenderMetrics, getWatermarkMaximumScale, fitWatermarkPosition } from "@/utils/watermark-editor";
 import { analyzeWatermarkCaption, extractWatermarkCaption } from "./filename-watermark";
 import { clearCaptionCorrection, getCaptionCorrection, loadCaptionCorrections, saveCaptionCorrections, setCaptionCorrection, type CaptionCorrectionMap } from "./caption-corrections";
-import { resolveWatermarkTypography } from './font-selection';
-import { getWatermarkLayoutMetrics } from './layout-metrics';
-import { getWatermarkPreset, shouldJoinWatermarkLines } from './layout-presets';
+import { resolveWatermarkTypography, suggestWatermarkFont } from './font-selection';
+import { getWatermarkLineModel } from './watermark-lines';
+import { rebaseTextWatermarkScale } from './layout-metrics';
 import { createSmartWatermark, createSizedTextWatermark } from "./smart-watermark";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,13 @@ import type {WatermarkDownloadMode} from './export-downloads';
 import { TRANSPARENT_WATERMARK_OPACITY, TRANSPARENT_WATERMARK_SCALE } from '@/utils/transparent-watermark';
 
 const WATERMARK_OVERSIZE_THRESHOLD_BYTES = 30 * 1024 * 1024;
+// Fields that hold the watermark's words. They always belong to the current image only
+// and are remembered per filename.
+const TEXT_CONTENT_KEYS = ['textLine1', 'textLine2', 'singleLineText', 'promoteEra'] as const;
+/** Changing the title or caption means a hand-typed one-line text must follow them again. */
+function withLineReset(patch: Partial<MixedWatermarkConfig>): Partial<MixedWatermarkConfig> {
+    return ('textLine1' in patch || 'textLine2' in patch) && !('singleLineText' in patch) ? {...patch, singleLineText: undefined} : patch;
+}
 
 type OversizePromptState = {
     files: File[];
@@ -84,12 +91,17 @@ const Watermark: React.FC = () => {
     const [watermarkMode, setWatermarkMode] = useState<WatermarkMode>(
         "image"
     );
+    // Per-image choices made while the scope is "current".
     const [watermarkModes, setWatermarkModes] = useState<Record<string, WatermarkMode>>({});
+    // The one type chosen while the scope is "all"; null keeps the filename-based default.
+    const [batchWatermarkMode, setBatchWatermarkMode] = useState<WatermarkMode | null>(null);
+    // Image-mode material: one batch default plus images given their own in "current" scope.
     const [storedImageWatermarkUrl, setStoredImageWatermarkUrl] =
         useState<string>(DEFAULT_WATERMARK_URL);
+    const [imageWatermarkUrls, setImageWatermarkUrls] = useState<Record<string, string>>({});
     const [baseWatermarkConfig, setBaseWatermarkConfig] =
         useState<MixedWatermarkConfig>({ ...DEFAULT_MIXED_WATERMARK_CONFIG });
-    const [smartEnabled, setSmartEnabled] = useState(true);
+    const smartEnabled = true;
     const [previewZoom,setPreviewZoom] = useState(1);
     const [imageTints,setImageTints] = useState<Record<string,string>>({});
     const imageTint = currentImg ? imageTints[currentImg.id] || '' : '';
@@ -106,13 +118,26 @@ const Watermark: React.FC = () => {
     const [smartPending, setSmartPending] = useState(false);
     const [manualConfigs, setManualConfigs] = useState<Record<string, Partial<MixedWatermarkConfig>>>({});
     const [captionCorrections, setCaptionCorrections] = useState<CaptionCorrectionMap>({});
-    const [batchReferenceTextHeight, setBatchReferenceTextHeight] = useState<number | undefined>();
     const [automaticStyle, setAutomaticStyle] = useState<Partial<MixedWatermarkConfig>>({});
     const manualPositions = useRef(new Set<string>());
+    const generatedTextScales = useRef(new Map<string,number>());
     useEffect(() => { setCaptionCorrections(loadCaptionCorrections()); }, []);
 
+    const resolveImageMaterial = (imageId: string) => imageWatermarkUrls[imageId] ?? storedImageWatermarkUrl;
+    const currentImageMaterial = currentImg ? resolveImageMaterial(currentImg.id) : storedImageWatermarkUrl;
+
+    const resolveImageWatermarkMode = (image: ImageType): WatermarkMode =>
+        watermarkModes[image.id]
+            ?? batchWatermarkMode
+            ?? (extractWatermarkCaption(image.file.name) ? "mixed" : "image");
+
+    // "All" makes every image, including ones added later, use one type;
+    // "current" only sets the type of the image being edited.
     const handleWatermarkModeChange = (mode: WatermarkMode) => {
-        if (currentImg) {
+        if (editScope === "all") {
+            setBatchWatermarkMode(mode);
+            setWatermarkModes({});
+        } else if (currentImg) {
             setWatermarkModes(previous => ({...previous, [currentImg.id]: mode}));
         }
         setWatermarkMode(mode);
@@ -120,11 +145,8 @@ const Watermark: React.FC = () => {
 
     useEffect(() => {
         if (!currentImg) return;
-        setWatermarkMode(
-            watermarkModes[currentImg.id]
-                ?? (extractWatermarkCaption(currentImg.file.name) ? "mixed" : "image")
-        );
-    }, [currentImg?.id, currentImg?.file.name, watermarkModes]);
+        setWatermarkMode(resolveImageWatermarkMode(currentImg));
+    }, [currentImg?.id, currentImg?.file.name, watermarkModes, batchWatermarkMode]);
 
     const getCaptionForImage = (image: ImageType | null) => {
         if (!image) return {};
@@ -136,10 +158,9 @@ const Watermark: React.FC = () => {
     const desiredConfig = useMemo(() => ({
         ...baseWatermarkConfig,
         ...getCaptionForImage(currentImg),
-        ...(editScope === 'all' && batchReferenceTextHeight ? {referenceTextHeight:batchReferenceTextHeight} : {}),
         ...(currentImg ? manualConfigs[currentImg.id] : null),
         ...resolveWatermarkTypography(currentImg?.file.name||'',baseWatermarkConfig,currentImg?manualConfigs[currentImg.id]:{},smartEnabled),
-    }), [baseWatermarkConfig, currentImg, manualConfigs, smartEnabled, captionCorrections, editScope, batchReferenceTextHeight]);
+    }), [baseWatermarkConfig, currentImg, manualConfigs, smartEnabled, captionCorrections]);
     const mixedWatermarkConfig = {...desiredConfig, ...automaticStyle,
         ...(currentImg ? manualConfigs[currentImg.id] : null),
         ...resolveWatermarkTypography(currentImg?.file.name||'',baseWatermarkConfig,currentImg?manualConfigs[currentImg.id]:{},smartEnabled)};
@@ -147,14 +168,43 @@ const Watermark: React.FC = () => {
     configRef.current = mixedWatermarkConfig;
     const patchWatermarkConfig = (patch:Partial<MixedWatermarkConfig>) => {
         patch=unifyWatermarkFontPatch(patch);
+        patch = withLineReset(patch);
+        // Font selection is shared by the whole batch.  Layout/text edits can
+        // remain scoped to the current image, while the name/caption/author
+        // font choices must never diverge when moving between images.
+        const globalFontPatch: Partial<MixedWatermarkConfig> = {};
+        for (const key of ['fontId', 'captionFontId', 'authorFontId'] as const) {
+            if (patch[key] !== undefined) Object.assign(globalFontPatch, {[key]: patch[key]});
+        }
+        if (Object.keys(globalFontPatch).length) {
+            setBaseWatermarkConfig(previous => ({...previous, ...globalFontPatch}));
+            setManualConfigs(previous => {
+                const next = {...previous};
+                for (const image of images) {
+                    next[image.id] = {...(previous[image.id] || {}), ...globalFontPatch};
+                }
+                return next;
+            });
+            patch = Object.fromEntries(Object.entries(patch).filter(([key]) => !(key in globalFontPatch))) as Partial<MixedWatermarkConfig>;
+        }
         if (!currentImg) {setBaseWatermarkConfig(prev=>({...prev,...patch}));return;}
-        const targets = editScope === "all" ? images : [currentImg];
-        setManualConfigs(prev => applyWatermarkConfigPatch(prev, targets.map(image=>image.id), patch));
-        const captionPatch = Object.fromEntries(Object.entries(patch).filter(([key]) => key === 'textLine1' || key === 'textLine2')) as Partial<MixedWatermarkConfig>;
+        // Text content is never batch-edited: one typo must not overwrite every caption.
+        // Appearance follows the 当前/全部 switch.
+        const isText = (key: string) => (TEXT_CONTENT_KEYS as readonly string[]).includes(key);
+        const textPatch = Object.fromEntries(Object.entries(patch).filter(([key]) => isText(key))) as Partial<MixedWatermarkConfig>;
+        const stylePatch = Object.fromEntries(Object.entries(patch).filter(([key]) => !isText(key))) as Partial<MixedWatermarkConfig>;
+        const styleTargets = editScope === "all" ? images : [currentImg];
+        const currentId = currentImg.id;
+        setManualConfigs(prev => {
+            let next = Object.keys(stylePatch).length ? applyWatermarkConfigPatch(prev, styleTargets.map(image=>image.id), stylePatch) : prev;
+            if (Object.keys(textPatch).length) next = applyWatermarkConfigPatch(next, [currentId], textPatch);
+            return next;
+        });
+        const captionPatch = textPatch;
         if (Object.keys(captionPatch).length) {
+            const filename = currentImg.file.name;
             setCaptionCorrections(previous => {
-                let next = previous;
-                for (const image of targets) next = setCaptionCorrection(next, image.file.name, captionPatch);
+                const next = setCaptionCorrection(previous, filename, captionPatch);
                 saveCaptionCorrections(next);
                 return next;
             });
@@ -183,13 +233,24 @@ const Watermark: React.FC = () => {
     const [quality, setQuality] = useState(0.95);
     const [watermarkBlur, setWatermarkBlur] = useState(true);
     const [watermarkOpacity, setWatermarkOpacity] = useState(1);
+    // Independent watermark: one setting for every image. The 当前/全部 switch never applies to it,
+    // so turning it on can never leave some exports unprotected.
     const [transparentWatermarkEnabled, setTransparentWatermarkEnabled] = useState(false);
-    const [transparentWatermarkOpacities, setTransparentWatermarkOpacities] = useState<Record<string, number>>({});
-    const [transparentWatermarkScales, setTransparentWatermarkScales] = useState<Record<string, number>>({});
-    const [transparentWatermarkPositions, setTransparentWatermarkPositions] = useState<Record<string, {x: number; y: number}>>({});
+    const [transparentWatermarkOpacity, setTransparentWatermarkOpacity] = useState(TRANSPARENT_WATERMARK_OPACITY);
+    const [transparentWatermarkScale, setTransparentWatermarkScale] = useState(TRANSPARENT_WATERMARK_SCALE);
+    const [transparentWatermarkPosition, setTransparentWatermarkPosition] = useState({x: 0.5, y: 0.5});
     const [transparentWatermarkUrl] = useState(DEFAULT_TRANSPARENT_WATERMARK_URL);
     const [transparentWatermarkColor, setTransparentWatermarkColor] = useState('');
-    const [transparentWatermarkColorUrl, setTransparentWatermarkColorUrl] = useState(DEFAULT_TRANSPARENT_WATERMARK_URL);
+    // Tinted copies of the independent watermark, keyed by color.
+    const [transparentTintUrls, setTransparentTintUrls] = useState<Record<string, string>>({});
+    const transparentWatermark = {
+        enabled: transparentWatermarkEnabled,
+        color: transparentWatermarkColor,
+        url: transparentWatermarkColor ? transparentTintUrls[transparentWatermarkColor] ?? transparentWatermarkUrl : transparentWatermarkUrl,
+        opacity: transparentWatermarkOpacity,
+        scale: transparentWatermarkScale,
+        position: transparentWatermarkPosition,
+    };
     const [copyrightStatement, setCopyrightStatement] = useState(DEFAULT_COPYRIGHT_STATEMENT);
     const [mobileView, setMobileView] = useState<"editor" | "gallery">(
         "editor"
@@ -201,7 +262,7 @@ const Watermark: React.FC = () => {
     const dropzoneRef = useRef<HTMLDivElement>(null);
     const previewUrlLeaseRef = useRef(new PreviewUrlLease());
     const oversizeDecisionResolverRef = useRef<
-        ((decision: "download" | "compress") => void) | null
+        ((decision: "download" | "compress" | "cancel") => void) | null
     >(null);
     const restoreStartedRef = useRef(false);
     const persistedImagesKeyRef = useRef<string | null>(null);
@@ -215,20 +276,15 @@ const Watermark: React.FC = () => {
         watermarkColorUrls,
         watermarkOpacity,
         watermarkBlur,
-        transparentWatermarkEnabled,
-        transparentWatermarkUrl: transparentWatermarkColorUrl,
-        transparentWatermarkOpacities,
-        transparentWatermarkScales,
-        transparentWatermarkPositions,
+        transparentWatermark,
         copyrightStatement,
         quality,
         resolveWatermark: async (item) => {
             const image = images.find(candidate => candidate.id === item.id);
             if (!image) throw new Error("图片不存在");
-            const effectiveMode = watermarkModes[image.id]
-                ?? (extractWatermarkCaption(image.file.name) ? "mixed" : "image");
+            const effectiveMode = resolveImageWatermarkMode(image);
             if (effectiveMode === "image") {
-                const imageWatermarkUrl = watermarkColorUrls[image.id] || storedImageWatermarkUrl;
+                const imageWatermarkUrl = watermarkColorUrls[image.id] || resolveImageMaterial(image.id);
                 const imageWatermark = await loadPositionImage(imageWatermarkUrl);
                 const sourcePosition = !watermarkModes[image.id] && !manualPositions.current.has(image.id)
                     ? {...item.position, scaleX: 1, scaleY: 1}
@@ -239,14 +295,21 @@ const Watermark: React.FC = () => {
                 };
             }
             const config = {...baseWatermarkConfig, ...getCaptionForImage(image),
-                ...(editScope === 'all' && batchReferenceTextHeight ? {referenceTextHeight:batchReferenceTextHeight} : {}),
                 ...manualConfigs[image.id], ...resolveWatermarkTypography(image.file.name,baseWatermarkConfig,manualConfigs[image.id],smartEnabled),textOnly: effectiveMode === "text"};
             if (smartEnabled) {
                 const result = await createSmartWatermark(image, config, manualConfigs[image.id]);
-                return {url: result.url, position: result.url && manualPositions.current.has(image.id) ? fitWatermarkPosition(image.width,image.height,await loadPositionImage(result.url),{...item.position,scaleX:result.position.scaleX,scaleY:result.position.scaleY}) : result.position};
+                const manuallyPlaced = manualPositions.current.has(image.id);
+                const position = result.url && manuallyPlaced
+                    ? fitWatermarkPosition(image.width,image.height,await loadPositionImage(result.url),item.position)
+                    : result.position;
+                return {url: result.url, position};
             }
             const result=await createSizedTextWatermark(image,config);
-            return {url:result.url,position:result.url?fitWatermarkPosition(image.width,image.height,await loadPositionImage(result.url),{...item.position,scaleX:result.scale,scaleY:result.scale}):item.position};
+            const manuallyPlaced = manualPositions.current.has(image.id);
+            const position = result.url
+                ? fitWatermarkPosition(image.width,image.height,await loadPositionImage(result.url),manuallyPlaced ? item.position : {...item.position,scaleX:result.scale,scaleY:result.scale})
+                : item.position;
+            return {url:result.url,position};
         },
         oversizeThresholdBytes: WATERMARK_OVERSIZE_THRESHOLD_BYTES,
         onOversizedFiles: async (files) => {
@@ -255,7 +318,7 @@ const Watermark: React.FC = () => {
         },
         confirmOversizedFiles: async (payload) => {
             setOversizePrompt(payload);
-            return await new Promise<"download" | "compress">((resolve) => {
+            return await new Promise<"download" | "compress" | "cancel">((resolve) => {
                 oversizeDecisionResolverRef.current = resolve;
             });
         },
@@ -277,51 +340,36 @@ const Watermark: React.FC = () => {
         const analysis = analyzeWatermarkCaption(image.file.name);
         const correction = getCaptionCorrection(captionCorrections, image.file.name);
         const config = {...baseWatermarkConfig, ...getCaptionForImage(image), ...manualConfigs[image.id]};
-        const direction = config.layout || baseWatermarkConfig.layout || 'horizontal';
-        const preset = getWatermarkPreset(config, direction);
-        const hasBothLines = Boolean(config.textLine1?.trim() && config.textLine2?.trim());
-        const displayMode = direction === 'vertical'
-            ? (hasBothLines ? 'multiple' : 'single')
-            : (shouldJoinWatermarkLines(config, direction) || preset === 'single' ? 'single' : 'multiple');
+        // The direction the preview actually chose applies to the image on screen,
+        // unless the user picked one for it.
+        const layout = manualConfigs[image.id]?.layout
+            || (image.id === currentImg?.id ? automaticStyle.layout : undefined)
+            || config.layout || baseWatermarkConfig.layout || 'horizontal';
+        const mode = resolveImageWatermarkMode(image);
         return {
             id: image.id,
             filename: image.file.name,
             analysis,
             textLine1: config.textLine1 || '',
             textLine2: config.textLine2 || '',
-            time: correction?.time ?? analysis.metadata.time,
-            place: correction?.place ?? analysis.metadata.place,
-            collection: correction?.collection ?? analysis.metadata.collection,
-            displayMode,
-            displayLines: displayMode === 'single' ? 1 : (direction === 'horizontal' && preset === 'centered' && hasBothLines ? 3 : 2),
+            model: getWatermarkLineModel({...config, layout}, mode === 'text'),
+            imageMode: mode === 'image',
             corrected: Boolean(correction),
         };
-    }), [images, captionCorrections, manualConfigs, baseWatermarkConfig]);
+    }), [images, captionCorrections, manualConfigs, baseWatermarkConfig, automaticStyle.layout, currentImg?.id, watermarkModes, batchWatermarkMode]);
     const captionPendingCount = captionReviewItems.filter(item => !item.corrected && item.analysis.confidence !== 'high').length;
-    const saveCaptionReview = (changes: Record<string, {textLine1:string;textLine2:string;time:string;place:string;collection:string}>) => {
-        setManualConfigs(previous => {
+    // Saves the lines edited in the dialog to their images, and marks every listed image as reviewed.
+    const saveCaptionReview = (edits: Record<string, Partial<MixedWatermarkConfig>>) => {
+        const patches = Object.fromEntries(Object.entries(edits).map(([id, patch]) => [id, withLineReset(patch)]));
+        if (Object.keys(patches).length) setManualConfigs(previous => {
             const next = {...previous};
-            for (const [id, values] of Object.entries(changes)) {
-                const item = captionReviewItems.find(candidate => candidate.id === id);
-                const photographer = item?.textLine2.split(' / ').slice(1).join(' / ') || '';
-                const structuredChanged = item && (values.time!==item.time || values.place!==item.place || values.collection!==item.collection);
-                const details = [values.time,values.place,values.collection].filter(Boolean).join('·');
-                const textLine2 = structuredChanged ? [details,photographer].filter(Boolean).join(' / ') : values.textLine2;
-                next[id] = {...next[id], textLine1:values.textLine1, textLine2};
-            }
+            for (const [id, patch] of Object.entries(patches)) next[id] = {...previous[id], ...patch};
             return next;
         });
         setCaptionCorrections(previous => {
             let next = previous;
             for (const item of captionReviewItems) {
-                const values = changes[item.id];
-                if (values) {
-                    const photographer = item.textLine2.split(' / ').slice(1).join(' / ');
-                    const structuredChanged = values.time!==item.time || values.place!==item.place || values.collection!==item.collection;
-                    const details = [values.time,values.place,values.collection].filter(Boolean).join('·');
-                    const textLine2 = structuredChanged ? [details,photographer].filter(Boolean).join(' / ') : values.textLine2;
-                    next = setCaptionCorrection(next, item.filename, {...values,textLine2});
-                }
+                next = setCaptionCorrection(next, item.filename, {textLine1: item.textLine1, textLine2: item.textLine2, ...patches[item.id]});
             }
             saveCaptionCorrections(next);
             return next;
@@ -339,8 +387,7 @@ const Watermark: React.FC = () => {
             const next = {...previous};
             for (const item of captionReviewItems) if (selected.has(item.id)) {
                 const entry = {...(next[item.id] || {})};
-                delete entry.textLine1;
-                delete entry.textLine2;
+                for (const key of TEXT_CONTENT_KEYS) delete entry[key];
                 next[item.id] = entry;
             }
             return next;
@@ -355,8 +402,8 @@ const Watermark: React.FC = () => {
         setSmartError("");
         if (watermarkMode === "image") {
             setSmartPending(false);
-            setWatermarkUrl(storedImageWatermarkUrl);
-            if (currentImg) void loadPositionImage(storedImageWatermarkUrl).then(logo=>{
+            setWatermarkUrl(currentImageMaterial);
+            if (currentImg) void loadPositionImage(currentImageMaterial).then(logo=>{
                 if(cancelled) return;
                 setWatermarkMaxScale(getWatermarkMaximumScale(currentImg.width,currentImg.height,logo));
                 setWatermarkPositions(prev=>prev.map(position=>{
@@ -383,20 +430,37 @@ const Watermark: React.FC = () => {
                 const url = result ? result.url : sized?sized.url:await createMixedWatermark(config);
                 const logo = url ? await loadPositionImage(url) : null;
                 if (!cancelled) {
-                    setWatermarkColorUrls({});
                     setWatermarkUrl(url);
-                    const missing = missingFontCharacters(config.fontId || DEFAULT_FONT_ID,config.textLine1)
+                    const missing = missingFontCharacters(config.fontId || DEFAULT_FONT_ID,config.textLine1 + (config.singleLineText ?? ''))
                         + missingFontCharacters(config.captionFontId || DEFAULT_FONT_ID,config.textLine2);
                     setFontNotice(missing ? `所选字体缺少「${[...new Set(Array.from(missing))].join("")}」，这些字使用系统宋体补齐。` : "");
-                    setAutomaticStyle(result ? {color:result.config.color, layout:result.config.layout} : {});
+                    setAutomaticStyle(result ? {color:result.config.color, iconColor:result.config.iconColor, layout:result.config.layout} : {});
                     if (logo && currentImg) {
+                        const generatedScale=result?.position.scaleX??sized?.scale??1;
+                        const previousGeneratedScale=generatedTextScales.current.get(currentImg.id);
+                        generatedTextScales.current.set(currentImg.id,generatedScale);
                         setWatermarkMaxScale(getWatermarkMaximumScale(currentImg.width,currentImg.height,logo));
-                        setWatermarkPositions(prev => prev.map(position => position.id === currentImg.id
-                            ? fitWatermarkPosition(currentImg.width,currentImg.height,logo,
-                                result && !manualPositions.current.has(currentImg.id)
-                                    ? result.position
-                                    : {...position,scaleX:result?.position.scaleX??sized?.scale??position.scaleX,scaleY:result?.position.scaleY??sized?.scale??position.scaleY})
-                            : position));
+                        setWatermarkPositions(prev => prev.map(position => {
+                            if (position.id !== currentImg.id) return position;
+                            // A manually moved/resized watermark belongs to this
+                            // image. Re-generating the text (for example after
+                            // switching away and back) must not replace its
+                            // saved scale with the newly generated smart scale.
+                            // Keep the saved position and only clamp it if a
+                            // changed footprint would otherwise leave the image.
+                            const manuallyPlaced = manualPositions.current.has(currentImg.id);
+                            // Block-relative scale changes with the layout's width.
+                            // Preserve the user's resize ratio, not the old block scale.
+                            const rebasedScale=rebaseTextWatermarkScale(position.scaleX,previousGeneratedScale,generatedScale);
+                            const next = manuallyPlaced
+                                ? {...position,scaleX:rebasedScale,scaleY:rebasedScale}
+                                : result?.position ?? {
+                                    ...position,
+                                    scaleX: sized?.scale ?? position.scaleX,
+                                    scaleY: sized?.scale ?? position.scaleY,
+                                };
+                            return fitWatermarkPosition(currentImg.width,currentImg.height,logo,next);
+                        }));
                     }
                 }
             } catch (error) {
@@ -407,7 +471,7 @@ const Watermark: React.FC = () => {
             }
         }, 100);
         return () => { cancelled = true; window.clearTimeout(timer); };
-    }, [watermarkMode, desiredConfig, storedImageWatermarkUrl, smartEnabled, currentImg, manualConfigs]);
+    }, [watermarkMode, desiredConfig, currentImageMaterial, smartEnabled, currentImg, manualConfigs]);
 
     useEffect(() => {
         const lease = previewUrlLeaseRef.current;
@@ -442,7 +506,7 @@ const Watermark: React.FC = () => {
     useEffect(() => {
         return () => {
             if (oversizeDecisionResolverRef.current) {
-                oversizeDecisionResolverRef.current("download");
+                oversizeDecisionResolverRef.current("cancel");
                 oversizeDecisionResolverRef.current = null;
             }
         };
@@ -476,6 +540,13 @@ const Watermark: React.FC = () => {
 
             setImages((prevImages) => {
                 if (prevImages.length === 0) {
+                    // Pick the initial automatic font once for the batch. The
+                    // choice is shared by every image; later images must not
+                    // derive a different font from their own filenames.
+                    const initialFont = suggestWatermarkFont(uploadImages[0].file.name);
+                    setBaseWatermarkConfig(previous => previous.fontId || previous.captionFontId
+                        ? previous
+                        : {...previous, fontId: initialFont, captionFontId: initialFont});
                     setCurrentImg(uploadImages[0]);
                     setImageUploaderVisible(false);
                     setWatermarkPositions(newPositions);
@@ -562,44 +633,35 @@ const Watermark: React.FC = () => {
         });
     };
 
+    const handleLogoColorChange = (color: string, batch = editScope === "all") => {
+        const targets = batch ? images : currentImg ? [currentImg] : [];
+        setManualConfigs(prev => {
+            const next = {...prev};
+            for (const image of targets) {
+                const config = {...prev[image.id]};
+                if (color === "transparent") delete config.iconColor;
+                else config.iconColor = color;
+                next[image.id] = config;
+            }
+            return next;
+        });
+    };
+
     const handleTransparentWatermarkColorChange = async (color: string) => {
         if (color === 'transparent') {
             setTransparentWatermarkColor('');
-            setTransparentWatermarkColorUrl(transparentWatermarkUrl);
             return;
         }
         try {
-            const url = await applyColorToWatermark(transparentWatermarkUrl, color);
+            if (!transparentTintUrls[color]) {
+                const url = await applyColorToWatermark(transparentWatermarkUrl, color);
+                setTransparentTintUrls(previous => ({...previous, [color]: url}));
+            }
             setTransparentWatermarkColor(color);
-            setTransparentWatermarkColorUrl(url);
         } catch {
             setSmartError('独立水印颜色更新失败，请重试');
         }
     };
-
-    const currentTransparentWatermarkPosition = currentImg
-        ? transparentWatermarkPositions[currentImg.id] || {x: 0.5, y: 0.5}
-        : {x: 0.5, y: 0.5};
-    const currentTransparentWatermarkOpacity = currentImg
-        ? transparentWatermarkOpacities[currentImg.id] ?? TRANSPARENT_WATERMARK_OPACITY
-        : TRANSPARENT_WATERMARK_OPACITY;
-    const currentTransparentWatermarkScale = currentImg
-        ? transparentWatermarkScales[currentImg.id] ?? TRANSPARENT_WATERMARK_SCALE
-        : TRANSPARENT_WATERMARK_SCALE;
-    const setCurrentTransparentWatermarkOpacity = (value: number) => {
-        if (!currentImg) return;
-        setTransparentWatermarkOpacities(previous => ({...previous, [currentImg.id]: value}));
-    };
-    const setCurrentTransparentWatermarkScale = (value: number) => {
-        if (!currentImg) return;
-        setTransparentWatermarkScales(previous => ({...previous, [currentImg.id]: value}));
-    };
-
-    const handleTransparentWatermarkTransform = (position: {x: number; y: number}) => {
-        if (!currentImg) return;
-        setTransparentWatermarkPositions(previous => ({...previous, [currentImg.id]: position}));
-    };
-
 
     const handleWatermarkColorChange = (
         imageId: string,
@@ -632,13 +694,26 @@ const Watermark: React.FC = () => {
     const changeImageTint = async (color: string, batch = editScope === 'all') => {
         if (!currentImg) return;
         const request = ++colorRequest.current;
-        const imageId = currentImg.id;
-        const targetIds = batch ? images.map(image => image.id) : [imageId];
+        const targetIds = batch ? images.map(image => image.id) : [currentImg.id];
         try {
-            const url = color === 'transparent' ? watermarkUrl : await applyColorToWatermark(watermarkUrl,color);
+            // Images can carry different materials, so each material is tinted on its own.
+            const tinted = new Map<string, string>();
+            if (color !== 'transparent') {
+                for (const id of targetIds) {
+                    const material = resolveImageMaterial(id);
+                    if (!tinted.has(material)) tinted.set(material, await applyColorToWatermark(material, color));
+                }
+            }
             if (request !== colorRequest.current) return;
             setImageTints(previous => {const next = {...previous}; for (const id of targetIds) {if (color === 'transparent') delete next[id]; else next[id] = color;} return next;});
-            handleWatermarkColorChange(imageId,url,batch);
+            setWatermarkColorUrls(previous => {
+                const next = {...previous};
+                for (const id of targetIds) {
+                    if (color === 'transparent') delete next[id];
+                    else next[id] = tinted.get(resolveImageMaterial(id))!;
+                }
+                return next;
+            });
         } catch {setSmartError('水印颜色更新失败，请重试');}
     };
 
@@ -647,7 +722,16 @@ const Watermark: React.FC = () => {
         reader.onload = (event) => {
             const url = event.target?.result as string;
             if (watermarkMode === "image") {
-                setStoredImageWatermarkUrl(url);
+                if (editScope === "all" || !currentImg) {
+                    setStoredImageWatermarkUrl(url);
+                    setImageWatermarkUrls({});
+                } else {
+                    // A new material drops this image's old tint, as a batch change drops all tints.
+                    const id = currentImg.id;
+                    setImageWatermarkUrls(previous => ({...previous, [id]: url}));
+                    setImageTints(previous => {const next = {...previous}; delete next[id]; return next;});
+                    setWatermarkColorUrls(previous => {const next = {...previous}; delete next[id]; return next;});
+                }
                 setWatermarkUrl(url);
                 return;
             }
@@ -662,9 +746,11 @@ const Watermark: React.FC = () => {
         position: Omit<WatermarkPosition, "id">
     ) => {
         manualPositions.current.add(imageId);
+        // The editor's payload may still carry the previously shown image's
+        // id; the saved entry must stay keyed by the image being edited.
         setWatermarkPositions((prev) =>
             prev.map((pos) =>
-                pos.id === imageId ? { ...pos, ...position } : pos
+                pos.id === imageId ? { ...pos, ...position, id: imageId } : pos
             )
         );
         console.log(watermarkPositions, "watermarkPositions");
@@ -682,6 +768,11 @@ const Watermark: React.FC = () => {
         );
     };
 
+    // Image-mode images are measured with their own material; text watermarks only exist for the image on screen.
+    const positionWatermarkUrl = (image: ImageType) => resolveImageWatermarkMode(image) === 'image'
+        ? watermarkColorUrls[image.id] || resolveImageMaterial(image.id)
+        : watermarkUrl;
+
     const handlePlacementChange = React.useCallback(async (placement?: string, scale?: number) => {
         if (!currentImg || !watermarkUrl) return;
         if (smartPending) {
@@ -694,9 +785,10 @@ const Watermark: React.FC = () => {
         }
         const request = ++placementRequest.current;
         try {
-            const logo = await loadPositionImage(watermarkUrl);
-            if (request !== placementRequest.current) return;
             const targets = editScope === "all" ? images : [currentImg];
+            const logos = new Map<string, HTMLImageElement>();
+            for (const url of new Set(targets.map(positionWatermarkUrl))) logos.set(url, await loadPositionImage(url));
+            if (request !== placementRequest.current) return;
             targets.forEach(image => manualPositions.current.add(image.id));
             const ids = new Set(targets.map(image => image.id));
             const anchors: Record<string,[number,number]> = {
@@ -707,6 +799,7 @@ const Watermark: React.FC = () => {
             setWatermarkPositions(prev => prev.map(position => {
                 if (!ids.has(position.id)) return position;
                 const image = targets.find(image => image.id === position.id)!;
+                const logo = logos.get(positionWatermarkUrl(image))!;
                 const nextScale = Math.min(scale ?? position.scaleX,getWatermarkMaximumScale(image.width,image.height,logo));
                 const metrics = getAdaptiveWatermarkRenderMetrics(image.width,image.height,logo,nextScale);
                 const maxX = Math.max(0,1-metrics.width/image.width), maxY = Math.max(0,1-metrics.height/image.height);
@@ -716,7 +809,7 @@ const Watermark: React.FC = () => {
                     y:anchor ? anchor[1]*maxY : Math.min(position.y,maxY)};
             }));
         } catch(error) { setSmartError(error instanceof Error ? error.message : "位置设置失败"); }
-    }, [currentImg,watermarkUrl,smartPending,editScope,images]);
+    }, [currentImg,watermarkUrl,smartPending,editScope,images,watermarkColorUrls,imageWatermarkUrls,storedImageWatermarkUrl,watermarkModes,batchWatermarkMode]);
 
     const handleWatermarkScaleChange = (scale:number) => {
         if (watermarkMode !== 'image') {
@@ -726,15 +819,8 @@ const Watermark: React.FC = () => {
         void handlePlacementChange(undefined,scale);
     };
 
-    const handleEditScopeChange = (scope:'current'|'all') => {
-        setEditScope(scope);
-        if (scope === 'all' && images.length) {
-            const heights = images.map(image => getWatermarkLayoutMetrics(image.width,image.height).title).sort((a,b)=>a-b);
-            setBatchReferenceTextHeight(heights[Math.floor(heights.length/2)]);
-        } else {
-            setBatchReferenceTextHeight(undefined);
-        }
-    };
+    // Changing the scope only decides which images later edits reach; it never changes a watermark itself.
+    const handleEditScopeChange = (scope:'current'|'all') => setEditScope(scope);
 
     useEffect(() => {
         if (smartPending || !queuedPlacement.current) return;
@@ -755,7 +841,7 @@ const Watermark: React.FC = () => {
                 if (!image.previewUrl) throw new Error("图片预览不存在");
                 const [photo, logo] = await Promise.all([
                     loadPositionImage(image.previewUrl),
-                    loadPositionImage(watermarkColorUrls[image.id] || watermarkUrl),
+                    loadPositionImage(positionWatermarkUrl(image)),
                 ]);
                 positions.push(findSmartWatermarkPosition(
                     photo, logo, image.id, scale, image.width, image.height
@@ -875,9 +961,6 @@ const Watermark: React.FC = () => {
                     {mobileView === "editor" && currentImg ? (
                         <div className="flex min-h-0 flex-1 flex-col">
                         {watermarkMode !== "image" && <div className="px-2 pt-1"><CaptionReviewDialog pendingCount={captionPendingCount} items={captionReviewItems} onSave={saveCaptionReview} onClear={clearCaptionReview}/></div>}
-                        {watermarkMode !== "image" && <label className="flex items-center gap-2 p-2 text-sm">
-                            <input type="checkbox" checked={smartEnabled} onChange={event => setSmartEnabled(event.target.checked)} />智能适配大小、颜色和排版
-                        </label>}
                         <MobileWatermarkEditor
                             watermarkUrl={watermarkUrl}
                             backgroundOriginalWidth={currentImg.width}
@@ -906,14 +989,14 @@ const Watermark: React.FC = () => {
                             setWatermarkOpacity={setWatermarkOpacity}
                             transparentWatermarkEnabled={transparentWatermarkEnabled}
                             setTransparentWatermarkEnabled={setTransparentWatermarkEnabled}
-                            transparentWatermarkUrl={transparentWatermarkColorUrl}
+                            transparentWatermarkUrl={transparentWatermark.url}
                             transparentWatermarkBaseUrl={transparentWatermarkUrl}
-                            transparentWatermarkOpacity={currentTransparentWatermarkOpacity}
-                            transparentWatermarkScale={currentTransparentWatermarkScale}
-                            transparentWatermarkPosition={currentTransparentWatermarkPosition}
-                            onTransparentWatermarkTransform={handleTransparentWatermarkTransform}
-                            setTransparentWatermarkOpacity={setCurrentTransparentWatermarkOpacity}
-                            setTransparentWatermarkScale={setCurrentTransparentWatermarkScale}
+                            transparentWatermarkOpacity={transparentWatermarkOpacity}
+                            transparentWatermarkScale={transparentWatermarkScale}
+                            transparentWatermarkPosition={transparentWatermarkPosition}
+                            onTransparentWatermarkTransform={setTransparentWatermarkPosition}
+                            setTransparentWatermarkOpacity={setTransparentWatermarkOpacity}
+                            setTransparentWatermarkScale={setTransparentWatermarkScale}
                             transparentWatermarkColor={transparentWatermarkColor}
                             onTransparentWatermarkColorChange={color => void handleTransparentWatermarkColorChange(color)}
                             copyrightStatement={copyrightStatement}
@@ -926,6 +1009,7 @@ const Watermark: React.FC = () => {
                             setQuality={setQuality}
                             onConfigPatch={patchWatermarkConfig}
                             onAutoColor={() => handleTextColorChange("transparent")}
+                            onAutoLogoColor={() => handleLogoColorChange("transparent")}
                             watermarkMode={watermarkMode}
                             setWatermarkMode={handleWatermarkModeChange}
                             mixedWatermarkConfig={mixedWatermarkConfig}
@@ -985,6 +1069,9 @@ const Watermark: React.FC = () => {
                             setImageUploaderVisible={setImageUploaderVisible}
                             setCurrentImg={setCurrentImg}
                             height={editorHeight}
+                            onUpload={async (files) => {
+                                await handleImagesUpload(files);
+                            }}
                         />
                     )}
                     {currentImg && (
@@ -1005,7 +1092,7 @@ const Watermark: React.FC = () => {
                                 handleSmartWatermarkPosition(currentImg.id, batch, scale)
                             }
                             watermarkColor={
-                                watermarkColorUrls[currentImg.id] || ""
+                                watermarkMode === 'image' ? watermarkColorUrls[currentImg.id] || "" : ""
                             }
                             selectedColor={watermarkMode === 'image' ? imageTint : mixedWatermarkConfig.color}
                             automaticColor={watermarkMode === 'image' ? !imageTint : !manualConfigs[currentImg.id]?.color}
@@ -1017,17 +1104,17 @@ const Watermark: React.FC = () => {
                             previewZoom={previewZoom}
                             onPreviewZoomChange={setPreviewZoom}
                             batchEditing={editScope === "all"}
-                            onBatchEditingChange={batch => setEditScope(batch ? "all" : "current")}
+                            onBatchEditingChange={batch => handleEditScopeChange(batch ? "all" : "current")}
                             watermarkBlur={watermarkBlur}
                             watermarkOpacity={watermarkOpacity}
                             onWatermarkOpacityChange={setWatermarkOpacity}
                             transparentWatermarkEnabled={transparentWatermarkEnabled}
-                            transparentWatermarkUrl={transparentWatermarkColorUrl}
+                            transparentWatermarkUrl={transparentWatermark.url}
                             transparentWatermarkBaseUrl={transparentWatermarkUrl}
-                            transparentWatermarkOpacity={currentTransparentWatermarkOpacity}
-                            transparentWatermarkScale={currentTransparentWatermarkScale}
-                            transparentWatermarkPosition={currentTransparentWatermarkPosition}
-                            onTransparentWatermarkTransform={handleTransparentWatermarkTransform}
+                            transparentWatermarkOpacity={transparentWatermarkOpacity}
+                            transparentWatermarkScale={transparentWatermarkScale}
+                            transparentWatermarkPosition={transparentWatermarkPosition}
+                            onTransparentWatermarkTransform={setTransparentWatermarkPosition}
                         />
                     )}
                 </div>
@@ -1046,32 +1133,37 @@ const Watermark: React.FC = () => {
                     scale={watermarkMode === 'image' ? (currentWatermarkPosition?.scaleX || 1) : (mixedWatermarkConfig.textScale || 1)}
                     onScaleChange={handleWatermarkScaleChange}
                     onAutoColor={() => handleTextColorChange("transparent")}
+                    onAutoLogoColor={() => handleLogoColorChange("transparent")}
                     fontNotice={fontNotice}
                     smartPending={smartPending}
                     smartError={smartError}
-                    smartEnabled={smartEnabled}
-                    setSmartEnabled={setSmartEnabled}
                     onResetSmart={() => {
                         if (currentImg) {
                             const targets = editScope === "all" ? images : [currentImg];
+                            const currentId = currentImg.id, filename = currentImg.file.name;
                             targets.forEach(image => manualPositions.current.delete(image.id));
                             setManualConfigs(prev => {
                                 const next = {...prev};
-                                targets.forEach(image => {next[image.id] = prev[image.id]?.icon ? {icon:prev[image.id].icon} : {};});
+                                targets.forEach(image => {
+                                    const kept: Partial<MixedWatermarkConfig> = prev[image.id]?.icon ? {icon:prev[image.id].icon} : {};
+                                    // Text is only ever reset on the image being edited.
+                                    if (image.id !== currentId) for (const key of TEXT_CONTENT_KEYS) {
+                                        if (prev[image.id] && key in prev[image.id]) Object.assign(kept, {[key]: prev[image.id][key]});
+                                    }
+                                    next[image.id] = kept;
+                                });
                                 return next;
                             });
                             setCaptionCorrections(previous => {
-                let next = previous;
-                for (const image of targets) next = clearCaptionCorrection(next, image.file.name);
-                saveCaptionCorrections(next);
-                return next;
-            });
+                                const next = clearCaptionCorrection(previous, filename);
+                                saveCaptionCorrections(next);
+                                return next;
+                            });
                         }
-                        setSmartEnabled(true);
                     }}
                     watermarkMode={watermarkMode}
                     setWatermarkMode={handleWatermarkModeChange}
-                    storedImageWatermarkUrl={storedImageWatermarkUrl}
+                    storedImageWatermarkUrl={currentImageMaterial}
                     mixedWatermarkConfig={mixedWatermarkConfig}
                     onConfigPatch={patchWatermarkConfig}
                     onWatermarkUpload={handleWatermarkUpload}
@@ -1083,10 +1175,10 @@ const Watermark: React.FC = () => {
                     setWatermarkOpacity={setWatermarkOpacity}
                     transparentWatermarkEnabled={transparentWatermarkEnabled}
                     setTransparentWatermarkEnabled={setTransparentWatermarkEnabled}
-                    transparentWatermarkOpacity={currentTransparentWatermarkOpacity}
-                    setTransparentWatermarkOpacity={setCurrentTransparentWatermarkOpacity}
-                    transparentWatermarkScale={currentTransparentWatermarkScale}
-                    setTransparentWatermarkScale={setCurrentTransparentWatermarkScale}
+                    transparentWatermarkOpacity={transparentWatermarkOpacity}
+                    setTransparentWatermarkOpacity={setTransparentWatermarkOpacity}
+                    transparentWatermarkScale={transparentWatermarkScale}
+                    setTransparentWatermarkScale={setTransparentWatermarkScale}
                     transparentWatermarkColor={transparentWatermarkColor}
                     onTransparentWatermarkColorChange={color => void handleTransparentWatermarkColorChange(color)}
                     copyrightStatement={copyrightStatement}

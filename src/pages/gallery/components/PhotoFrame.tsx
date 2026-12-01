@@ -13,6 +13,26 @@ import { useSortable } from "@dnd-kit/sortable";
 
 import type { ImgProp, PhotoFrameProps, SortablePhotoProps } from "../types";
 
+function colorWithOpacity(color: string | undefined, opacity: number): string {
+    const raw = (color || "#ffffff").trim();
+    const clamped = Math.max(0, Math.min(1, opacity));
+    const hexMatch = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hexMatch) {
+        const hex = hexMatch[1].length === 3
+            ? hexMatch[1].split("").map((ch) => ch + ch).join("")
+            : hexMatch[1];
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        return `rgba(${r}, ${g}, ${b}, ${clamped})`;
+    }
+    const rgbMatch = raw.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (rgbMatch) {
+        return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${clamped})`;
+    }
+    return raw;
+}
+
 export const PhotoFrame = memo(
     forwardRef<HTMLDivElement, PhotoFrameProps>(function PhotoFrame(props, ref) {
         const {
@@ -28,6 +48,7 @@ export const PhotoFrame = memo(
             radius,
             onPreview,
             index,
+            frameColor = "#ffffff",
             frameThickness = 20,
             hasMat = true,
             matColor = "#f0f0f0",
@@ -37,7 +58,7 @@ export const PhotoFrame = memo(
         const { alt, style = {}, ...restImageProps } = imageProps;
 
         const frameStyle = {
-            backgroundColor: `rgba(255, 255, 255, ${frameOpacity})`,
+            backgroundColor: colorWithOpacity(frameColor, frameOpacity),
             backdropFilter: "blur(40px) saturate(100%)",
             WebkitBackdropFilter: "blur(40px) saturate(100%)",
             boxShadow: `
@@ -156,6 +177,11 @@ export const PhotoFrame = memo(
         prevProps.active === nextProps.active &&
         prevProps.insertPosition === nextProps.insertPosition &&
         prevProps.overlay === nextProps.overlay &&
+        prevProps.index === nextProps.index &&
+        prevProps.radius === nextProps.radius &&
+        prevProps.margin === nextProps.margin &&
+        prevProps.onPreview === nextProps.onPreview &&
+        prevProps.onDelete === nextProps.onDelete &&
         prevProps.frameColor === nextProps.frameColor &&
         prevProps.frameThickness === nextProps.frameThickness &&
         prevProps.hasMat === nextProps.hasMat &&

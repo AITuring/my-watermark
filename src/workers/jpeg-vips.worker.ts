@@ -70,7 +70,10 @@ const getVips = async (): Promise<VipsApi> => {
         dynamicLibraries: [],
         locateFile: (path: string) => new URL(`/wasm-vips/${path}${WASM_ASSET_QUERY}`, self.location.origin).href,
       });
-    })();
+    })().catch((error) => {
+      vipsPromise = null;
+      throw error;
+    });
   }
   return vipsPromise;
 };

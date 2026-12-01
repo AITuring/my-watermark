@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Pause, Play, RotateCcw, Camera, Droplets, ChevronDown, Waves, SlidersHorizontal, ArrowUpRight, Eye, Activity } from 'lucide-react';
 import { createRiverScene, type RiverScene } from './scene';
@@ -35,7 +35,15 @@ export default function WaterSystem(){
     const choose=(kind:WaterKind)=>{setSettings(s=>settingsFor(kind,s.playing));setTab('environment');};
     const change=(key:Parameter,value:number)=>setSettings(s=>constrainSettings({...s,[key]:value}));
     const velocity=currentSpeed(settings),k=waveNumber(settings.period,settings.depth),wavelength=2*Math.PI/k,phaseSpeed=wavelength/settings.period;
-    const spectrum=buildSpectrum(settings),spectrumMax=Math.max(...spectrum.map(w=>w.amplitude*w.amplitude),.000001);
+    const { spectrum, spectrumMax } = useMemo(() => {
+        const nextSpectrum = buildSpectrum(settings);
+        let maxEnergy = 0.000001;
+        for (const w of nextSpectrum) {
+            const energy = w.amplitude * w.amplitude;
+            if (energy > maxEnergy) maxEnergy = energy;
+        }
+        return { spectrum: nextSpectrum, spectrumMax: maxEnergy };
+    }, [settings]);
     const fields: [Parameter,string,number,number,number,string][] = tab==='environment' ? [
         ...(isFlow?[['discharge','断面流量',...env.flowRange,channel?.1:100,'m³/s'] as [Parameter,string,number,number,number,string]]:[]),
         ['depth',channel?'中心水深':'代表水深',...env.depthRange,channel?.01:1,'m'],

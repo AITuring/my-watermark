@@ -34,8 +34,37 @@ type WorkerRequest = {
 
 let worker: Worker | null = null;
 let workerPromise: Promise<Worker> | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let requestId = 0;
 const pending = new Map<number, PendingRequest>();
+const WORKER_IDLE_TIMEOUT_MS = 60_000;
+
+const clearIdleTimer = () => {
+  if (idleTimer !== null) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+};
+
+export const disposeJpegWasmWorker = () => {
+  clearIdleTimer();
+  const error = new Error('WASM JPEG Worker 已释放');
+  pending.forEach(({ reject }) => reject(error));
+  pending.clear();
+  worker?.terminate();
+  worker = null;
+  workerPromise = null;
+};
+
+const scheduleIdleDispose = () => {
+  clearIdleTimer();
+  if (pending.size > 0 || !worker) return;
+  idleTimer = setTimeout(() => {
+    if (pending.size === 0) {
+      disposeJpegWasmWorker();
+    }
+  }, WORKER_IDLE_TIMEOUT_MS);
+};
 
 const getWorker = async (): Promise<Worker> => {
   if (typeof window === 'undefined' || typeof Worker === 'undefined') {
@@ -61,6 +90,7 @@ const getWorker = async (): Promise<Worker> => {
       pending.delete(message.id);
       if (message.type === 'error') {
         request.reject(new Error(message.message));
+        scheduleIdleDispose();
         return;
       }
       request.resolve({
@@ -68,15 +98,23 @@ const getWorker = async (): Promise<Worker> => {
         width: message.width,
         height: message.height,
       });
+      scheduleIdleDispose();
     };
-    nextWorker.onerror = (event) => {
-      const detail = event.message || (event.filename ? `${event.filename}:${event.lineno || 0}` : '浏览器未提供脚本错误详情');
+    const handleWorkerFailure = (detail: string) => {
+      clearIdleTimer();
       const error = new Error(`WASM JPEG Worker 加载失败（${jpegVipsWorkerUrl}）：${detail}`);
       pending.forEach(({ reject }) => reject(error));
       pending.clear();
       nextWorker.terminate();
       worker = null;
       workerPromise = null;
+    };
+    nextWorker.onerror = (event) => {
+      const detail = event.message || (event.filename ? `${event.filename}:${event.lineno || 0}` : '浏览器未提供脚本错误详情');
+      handleWorkerFailure(detail);
+    };
+    nextWorker.onmessageerror = () => {
+      handleWorkerFailure('返回结果解析失败');
     };
     worker = nextWorker;
     return nextWorker;
@@ -89,6 +127,7 @@ const getWorker = async (): Promise<Worker> => {
 };
 
 const request = (message: WorkerRequest) => new Promise<JpegWasmResult>((resolve, reject) => {
+  clearIdleTimer();
   const id = ++requestId;
   pending.set(id, { resolve, reject });
   void getWorker().then((activeWorker) => {

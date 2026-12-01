@@ -70,23 +70,28 @@ export default function OcrPage() {
     const stop = useRef(false);
     const mounted = useRef(true);
     const running = useRef(false);
+    const offlineAbort = useRef<AbortController | null>(null);
     const completed = items.filter(item => item.status === 'done').length;
     const failed = items.filter(item => item.status === 'error').length;
     const remaining = items.filter(item => item.status === 'pending' || item.status === 'error').length;
     const prepareOfflineCopy = useCallback(async () => {
+        offlineAbort.current?.abort();
+        const controller = new AbortController();
+        offlineAbort.current = controller;
         setOfflinePreparing(true);
         try {
             const { prepareOffline } = await import('./offline');
-            await prepareOffline(message => { if (mounted.current) setOfflineStatus(message); });
-            if (mounted.current) { setOfflineReady(true); setOfflineStatus('离线可用 · 网页、模型和 RAW 解码器已完整保存'); }
+            await prepareOffline(message => { if (mounted.current && !controller.signal.aborted) setOfflineStatus(message); }, controller.signal);
+            if (mounted.current && !controller.signal.aborted) { setOfflineReady(true); setOfflineStatus('离线可用 · 网页、模型和 RAW 解码器已完整保存'); }
         } catch (cause) {
+            if (controller.signal.aborted) return;
             if (mounted.current) { setOfflineReady(false); setOfflineStatus(cause instanceof Error ? cause.message : '离线副本未保存完整，请联网重试。'); }
-        } finally { if (mounted.current) setOfflinePreparing(false); }
+        } finally { if (mounted.current && offlineAbort.current === controller) { offlineAbort.current = null; setOfflinePreparing(false); } }
     }, []);
     useEffect(() => {
         mounted.current = true;
         void prepareOfflineCopy();
-        return () => { mounted.current = false; stop.current = true; void dispose.current?.(); };
+        return () => { mounted.current = false; stop.current = true; offlineAbort.current?.abort(); offlineAbort.current = null; void dispose.current?.(); };
     }, [prepareOfflineCopy]);
     function selectFiles(files: File[]) {
         if (!files.length) return;

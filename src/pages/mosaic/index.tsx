@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { getLargeImageAsset, processLargeImage } from '@/utils/large-image';
+import { getLargeImageAsset, processLargeImage, releaseLargeImage } from '@/utils/large-image';
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
@@ -113,13 +113,24 @@ const createFullRegion = (blockSize: number): MosaicRegion => ({
 
 const imageElementCache = new Map<string, Promise<HTMLImageElement>>();
 
+const evictImageElementCache = (src: string) => {
+    const entry = imageElementCache.get(src);
+    imageElementCache.delete(src);
+    if (entry) {
+        void entry.then((img) => { img.src = ""; }).catch(() => {});
+    }
+};
+
 const loadImageElement = (src: string) => {
     let pending = imageElementCache.get(src);
     if (!pending) {
         pending = new Promise<HTMLImageElement>((resolve, reject) => {
             const img = new Image();
             img.onload = () => resolve(img);
-            img.onerror = () => reject(new Error("图片加载失败"));
+            img.onerror = () => {
+                imageElementCache.delete(src);
+                reject(new Error("图片加载失败"));
+            };
             img.src = src;
         });
         imageElementCache.set(src, pending);
@@ -339,7 +350,11 @@ export default function MosaicPage() {
     useEffect(() => {
         return () => {
             for (const image of imagesRef.current) {
-                URL.revokeObjectURL(image.objectUrl);
+                evictImageElementCache(image.objectUrl);
+                if (image.objectUrl.startsWith("blob:")) {
+                    URL.revokeObjectURL(image.objectUrl);
+                }
+                void releaseLargeImage(image.file);
             }
             if (previewUrlRef.current) {
                 URL.revokeObjectURL(previewUrlRef.current);
@@ -497,14 +512,15 @@ export default function MosaicPage() {
     };
 
     const removeImage = (imageId: string) => {
-        setImages((prev) => {
-            const next = prev.filter((image) => image.id !== imageId);
-            const removed = prev.find((image) => image.id === imageId);
-            if (removed) {
+        const removed = imagesRef.current.find((image) => image.id === imageId);
+        setImages((prev) => prev.filter((image) => image.id !== imageId));
+        if (removed) {
+            evictImageElementCache(removed.objectUrl);
+            if (removed.objectUrl.startsWith("blob:")) {
                 URL.revokeObjectURL(removed.objectUrl);
             }
-            return next;
-        });
+            void releaseLargeImage(removed.file);
+        }
     };
 
     const handlePointerMove = useCallback((event: PointerEvent) => {
@@ -594,7 +610,16 @@ export default function MosaicPage() {
         dragSessionRef.current = null;
         window.removeEventListener("pointermove", handlePointerMove);
         window.removeEventListener("pointerup", handlePointerUp);
+        window.removeEventListener("pointercancel", handlePointerUp);
     }, [handlePointerMove]);
+
+    useEffect(() => {
+        return () => {
+            window.removeEventListener("pointermove", handlePointerMove);
+            window.removeEventListener("pointerup", handlePointerUp);
+            window.removeEventListener("pointercancel", handlePointerUp);
+        };
+    }, [handlePointerMove, handlePointerUp]);
 
     const startDrag = (
         event: React.PointerEvent<HTMLDivElement>,
@@ -615,6 +640,7 @@ export default function MosaicPage() {
         setActiveRegionId(region.id);
         window.addEventListener("pointermove", handlePointerMove);
         window.addEventListener("pointerup", handlePointerUp);
+        window.addEventListener("pointercancel", handlePointerUp);
     };
 
     const imageExport = useImageExport({ items: images, current: activeImage,

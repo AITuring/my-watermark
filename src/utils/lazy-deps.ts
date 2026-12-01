@@ -8,7 +8,12 @@ let exifReaderPromise: Promise<unknown> | null = null;
 let openAIPromise: Promise<typeof import("openai").default> | null = null;
 
 export const loadHtml2Canvas = async () => {
-    html2canvasPromise ??= import("html2canvas").then((module) => module.default);
+    html2canvasPromise ??= import("html2canvas")
+        .then((module) => module.default)
+        .catch((error) => {
+            html2canvasPromise = null;
+            throw error;
+        });
     return html2canvasPromise;
 };
 
@@ -33,20 +38,31 @@ export const loadSaveAs = async () => {
 };
 
 export const loadImageCompression = async () => {
-    imageCompressionPromise ??= import("browser-image-compression").then(
-        (module) => module.default
-    );
+    imageCompressionPromise ??= import("browser-image-compression")
+        .then((module) => module.default)
+        .catch((error) => {
+            imageCompressionPromise = null;
+            throw error;
+        });
     return imageCompressionPromise;
 };
 
 export const loadExifReader = async () => {
-    exifReaderPromise ??= import("exifreader").then(
-        (module) => module.default ?? module
-    );
+    exifReaderPromise ??= import("exifreader")
+        .then((module) => module.default ?? module)
+        .catch((error) => {
+            exifReaderPromise = null;
+            throw error;
+        });
     return exifReaderPromise;
 };
 
 export const loadOpenAI = async () => {
-    openAIPromise ??= import("openai").then((module) => module.default);
+    openAIPromise ??= import("openai")
+        .then((module) => module.default)
+        .catch((error) => {
+            openAIPromise = null;
+            throw error;
+        });
     return openAIPromise;
 };

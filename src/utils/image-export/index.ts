@@ -30,7 +30,7 @@ export async function exportImages<T>(items: readonly T[], render: (item: T, ind
     for (const [index, item] of sources.entries()) {
         const result = await render(item, index);
         const name = uniqueExportName(result.name, used);
-        if (zip) zip.file(folder + name, await result.data.arrayBuffer());
+        if (zip) zip.file(folder + name, typeof FileReader !== "undefined" ? result.data : await result.data.arrayBuffer());
         else {
             save(result.data, name);
             if (index < sources.length - 1 && (options.intervalMs ?? 120) > 0) {

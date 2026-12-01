@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useNavigate } from 'react-router-dom';
 import { consumePendingCropTransfer, setPendingCropTransfer, type TransferTarget } from '@/utils/crop-transfer';
+import { releaseLargeImage } from '@/utils/large-image';
 import { buildCompressedImage, compressImage, exportCompressedImages, forceCompressImage } from '../services';
 import type { CompressedImage, ImageConfigPatch } from '../types';
 import { getImageTargetBytes, resetCompressedResult } from '../utils';
@@ -18,6 +19,22 @@ export const useCompressWorkbench = () => {
   const [expandedImageId, setExpandedImageId] = useState<string | null>(null);
   const [activeImageId, setActiveImageId] = useState<string | null>(null);
   const restoredPendingTransferRef = useRef(false);
+  const imagesRef = useRef<CompressedImage[]>([]);
+
+  useEffect(() => {
+    imagesRef.current = images;
+  }, [images]);
+
+  useEffect(() => {
+    return () => {
+      for (const image of imagesRef.current) {
+        if (image.preview.startsWith('blob:')) {
+          URL.revokeObjectURL(image.preview);
+        }
+        void releaseLargeImage(image.originalFile);
+      }
+    };
+  }, []);
 
   const normalizedTargetSizeMB = Math.max(targetSizeMB, 0.1);
   const compressedCount = images.filter((image) => image.compressedFile).length;
@@ -37,12 +54,22 @@ export const useCompressWorkbench = () => {
   }, []);
 
   const onDrop = useCallback(async (acceptedFiles: File[]) => {
-    const newImages = await Promise.all(
+    const settled = await Promise.allSettled(
       acceptedFiles.map((file) =>
         buildCompressedImage(file, normalizedTargetSizeMB, Math.round(resizePercent[0]))
       )
     );
-    setImages((prev) => [...prev, ...newImages]);
+    const newImages: CompressedImage[] = [];
+    for (const entry of settled) {
+      if (entry.status === 'fulfilled') {
+        newImages.push(entry.value);
+      } else {
+        console.error('导入图片失败:', entry.reason);
+      }
+    }
+    if (newImages.length) {
+      setImages((prev) => [...prev, ...newImages]);
+    }
   }, [normalizedTargetSizeMB, resizePercent]);
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
@@ -205,22 +232,27 @@ export const useCompressWorkbench = () => {
   }, []);
 
   const removeImage = useCallback((id: string) => {
-    setImages((prev) => {
-      const target = prev.find((image) => image.id === id);
-      if (target) {
+    const target = imagesRef.current.find((image) => image.id === id);
+    setImages((prev) => prev.filter((image) => image.id !== id));
+    if (target) {
+      if (target.preview.startsWith('blob:')) {
         URL.revokeObjectURL(target.preview);
       }
-
-      return prev.filter((image) => image.id !== id);
-    });
+      void releaseLargeImage(target.originalFile);
+    }
     setExpandedImageId((prev) => (prev === id ? null : prev));
   }, []);
 
   const clearAllImages = useCallback(() => {
-    images.forEach((image) => URL.revokeObjectURL(image.preview));
+    imagesRef.current.forEach((image) => {
+      if (image.preview.startsWith('blob:')) {
+        URL.revokeObjectURL(image.preview);
+      }
+      void releaseLargeImage(image.originalFile);
+    });
     setImages([]);
     setExpandedImageId(null);
-  }, [images]);
+  }, []);
 
   const toggleExpandedImage = useCallback((id: string) => {
     setExpandedImageId((prev) => (prev === id ? null : id));

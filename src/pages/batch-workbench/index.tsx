@@ -1,5 +1,5 @@
 import { ImageWorkbenchPanels } from "@/components/image-workbench/ImageWorkbench";
-import { downloadExportFiles } from "@/utils/image-export";
+import { exportImages } from "@/utils/image-export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import {
@@ -46,7 +46,7 @@ import {
     getImageDimensions,
 } from "@/pages/compress/services";
 import { formatFileSize } from "@/pages/compress/utils";
-import { getLargeImageAsset, processLargeImage } from "@/utils/large-image";
+import { getLargeImageAsset, processLargeImage, releaseLargeImage } from "@/utils/large-image";
 
 type BatchItemStatus = "idle" | "processing" | "done" | "error";
 type RotationValue = "0" | "90" | "-90" | "180";
@@ -60,6 +60,7 @@ type BatchItem = {
     originalWidth: number;
     originalHeight: number;
     resultFile: File | null;
+    resultSize: number | null;
     resultPreviewUrl: string | null;
     resultWidth: number | null;
     resultHeight: number | null;
@@ -141,8 +142,10 @@ const getExtensionByMimeType = (mimeType: string) => {
     }
 };
 
-const buildOutputName = (file: File, mimeType: string) =>
-    `${getFileBaseName(file.name)}-batch.${getExtensionByMimeType(mimeType)}`;
+const buildOutputName = (file: File, mimeType: string) => {
+    const baseName = getFileBaseName(file.name).replace(/-batch$/i, "");
+    return `${baseName}-batch.${getExtensionByMimeType(mimeType)}`;
+};
 
 const chooseOutputMimeType = (file: File) =>
     SUPPORTED_EXPORT_TYPES.has(file.type) ? file.type : "image/jpeg";
@@ -235,7 +238,8 @@ const computeCrop = (
 const processFullResolutionImage = async (
     file: File,
     settings: WorkbenchSettings,
-    ratioValue: number
+    ratioValue: number,
+    includePreview = true
 ) => {
     const largeAsset = await getLargeImageAsset(file);
     if (largeAsset) {
@@ -261,13 +265,19 @@ const processFullResolutionImage = async (
                 : await compressImage(nextFile, {
                     targetSizeMB: settings.targetSizeMB, resizePercent: settings.resizePercent,
                 });
-            nextFile = result.file;
+            nextFile = new File(
+                [result.file],
+                buildOutputName(file, result.file.type || 'image/jpeg'),
+                { type: result.file.type || 'image/jpeg' }
+            );
         }
-        const previewUrl = await createThumbnailPreview(nextFile);
-        const dimensions = await getImageDimensions(nextFile);
+        const previewUrl = includePreview ? await createThumbnailPreview(nextFile) : "";
+        const dimensions = includePreview ? await getImageDimensions(nextFile) : { width: Math.round(outputWidth), height: Math.round(outputHeight) };
         return { file: nextFile, previewUrl, width: dimensions.width, height: dimensions.height };
     }
     const bitmap = await createImageBitmap(file);
+    let rotateCanvas: HTMLCanvasElement | null = null;
+    let outputCanvas: HTMLCanvasElement | null = null;
     try {
         const angle = Number(settings.rotation);
         const angleRad = (angle * Math.PI) / 180;
@@ -280,7 +290,7 @@ const processFullResolutionImage = async (
             Math.abs(sourceWidth * Math.sin(angleRad)) + Math.abs(sourceHeight * Math.cos(angleRad))
         );
 
-        const rotateCanvas = document.createElement("canvas");
+        rotateCanvas = document.createElement("canvas");
         rotateCanvas.width = Math.max(rotatedWidth, 1);
         rotateCanvas.height = Math.max(rotatedHeight, 1);
 
@@ -302,7 +312,7 @@ const processFullResolutionImage = async (
             settings.targetHeight
         );
 
-        const outputCanvas = document.createElement("canvas");
+        outputCanvas = document.createElement("canvas");
         outputCanvas.width = Math.max(outputWidth, 1);
         outputCanvas.height = Math.max(outputHeight, 1);
 
@@ -325,6 +335,10 @@ const processFullResolutionImage = async (
             outputCanvas.height
         );
 
+        // Release rotateCanvas before encoding outputCanvas to cut peak memory in half.
+        rotateCanvas.width = 0;
+        rotateCanvas.height = 0;
+
         const outputMimeType = chooseOutputMimeType(file);
         const renderedBlob = await canvasToBlob(outputCanvas, outputMimeType, 0.92);
         if (!renderedBlob) {
@@ -346,7 +360,7 @@ const processFullResolutionImage = async (
             nextFile = new File(
                 [compressionResult.file],
                 buildOutputName(
-                    compressionResult.file,
+                    file,
                     compressionResult.file.type || outputMimeType
                 ),
                 {
@@ -355,8 +369,10 @@ const processFullResolutionImage = async (
             );
         }
 
-        const previewUrl = await createThumbnailPreview(nextFile);
-        const dimensions = await getImageDimensions(nextFile);
+        const previewUrl = includePreview ? await createThumbnailPreview(nextFile) : "";
+        const dimensions = includePreview
+            ? await getImageDimensions(nextFile)
+            : { width: outputCanvas.width, height: outputCanvas.height };
 
         return {
             file: nextFile,
@@ -366,6 +382,14 @@ const processFullResolutionImage = async (
         };
     } finally {
         bitmap.close();
+        if (rotateCanvas) {
+            rotateCanvas.width = 0;
+            rotateCanvas.height = 0;
+        }
+        if (outputCanvas) {
+            outputCanvas.width = 0;
+            outputCanvas.height = 0;
+        }
     }
 };
 
@@ -419,35 +443,42 @@ const processPreviewImage = async (
     outputCanvas.width = targetPreviewWidth;
     outputCanvas.height = targetPreviewHeight;
 
-    const outputContext = outputCanvas.getContext("2d");
-    if (!outputContext) {
-        throw new Error("无法创建结果预览");
+    try {
+        const outputContext = outputCanvas.getContext("2d");
+        if (!outputContext) {
+            throw new Error("无法创建结果预览");
+        }
+
+        outputContext.imageSmoothingEnabled = true;
+        outputContext.imageSmoothingQuality = "high";
+        outputContext.drawImage(
+            rotateCanvas,
+            crop.x,
+            crop.y,
+            crop.w,
+            crop.h,
+            0,
+            0,
+            outputCanvas.width,
+            outputCanvas.height
+        );
+
+        const previewBlob = await canvasToBlob(outputCanvas, "image/jpeg", 0.84);
+        if (!previewBlob) {
+            throw new Error("生成结果预览失败");
+        }
+
+        return {
+            previewUrl: URL.createObjectURL(previewBlob),
+            width: targetPreviewWidth,
+            height: targetPreviewHeight,
+        };
+    } finally {
+        rotateCanvas.width = 0;
+        rotateCanvas.height = 0;
+        outputCanvas.width = 0;
+        outputCanvas.height = 0;
     }
-
-    outputContext.imageSmoothingEnabled = true;
-    outputContext.imageSmoothingQuality = "high";
-    outputContext.drawImage(
-        rotateCanvas,
-        crop.x,
-        crop.y,
-        crop.w,
-        crop.h,
-        0,
-        0,
-        outputCanvas.width,
-        outputCanvas.height
-    );
-
-    const previewBlob = await canvasToBlob(outputCanvas, "image/jpeg", 0.84);
-    if (!previewBlob) {
-        throw new Error("生成结果预览失败");
-    }
-
-    return {
-        previewUrl: URL.createObjectURL(previewBlob),
-        width: targetPreviewWidth,
-        height: targetPreviewHeight,
-    };
 };
 
 export default function BatchWorkbenchPage() {
@@ -473,7 +504,7 @@ export default function BatchWorkbenchPage() {
     const processedCount = items.filter((item) => item.status === "done" && item.resultPreviewUrl).length;
     const failedCount = items.filter((item) => item.status === "error").length;
     const totalOriginalSize = items.reduce((sum, item) => sum + item.originalFile.size, 0);
-    const totalResultSize = items.reduce((sum, item) => sum + (item.resultFile?.size ?? 0), 0);
+    const totalResultSize = items.reduce((sum, item) => sum + (item.resultSize ?? item.resultFile?.size ?? 0), 0);
     const canUndo = historyIndex > 0;
     const canRedo = historyIndex < historyEntries.length - 1;
     const itemsSourceSignature = useMemo(() => items.map((item) => item.id).join("|"), [items]);
@@ -491,6 +522,7 @@ export default function BatchWorkbenchPage() {
             itemsRef.current.forEach((item) => {
                 revokeUrl(item.originalPreviewUrl);
                 revokeUrl(item.resultPreviewUrl);
+                void releaseLargeImage(item.originalFile);
             });
         };
     }, []);
@@ -580,6 +612,7 @@ export default function BatchWorkbenchPage() {
                     originalWidth: dimensions.width,
                     originalHeight: dimensions.height,
                     resultFile: null,
+                    resultSize: null,
                     resultPreviewUrl: null,
                     resultWidth: null,
                     resultHeight: null,
@@ -610,6 +643,7 @@ export default function BatchWorkbenchPage() {
         itemsRef.current.forEach((item) => {
             revokeUrl(item.originalPreviewUrl);
             revokeUrl(item.resultPreviewUrl);
+            void releaseLargeImage(item.originalFile);
         });
         setItems([]);
         processRunIdRef.current += 1;
@@ -617,14 +651,13 @@ export default function BatchWorkbenchPage() {
     }, []);
 
     const removeItem = useCallback((id: string) => {
-        setItems((prev) => {
-            const target = prev.find((item) => item.id === id);
-            if (target) {
-                revokeUrl(target.originalPreviewUrl);
-                revokeUrl(target.resultPreviewUrl);
-            }
-            return prev.filter((item) => item.id !== id);
-        });
+        const target = itemsRef.current.find((item) => item.id === id);
+        setItems((prev) => prev.filter((item) => item.id !== id));
+        if (target) {
+            revokeUrl(target.originalPreviewUrl);
+            revokeUrl(target.resultPreviewUrl);
+            void releaseLargeImage(target.originalFile);
+        }
     }, []);
 
     useEffect(() => {
@@ -702,6 +735,7 @@ export default function BatchWorkbenchPage() {
                         revokeUrl(current.resultPreviewUrl);
                         return {
                             ...current,
+                            resultSize: null,
                             resultPreviewUrl: result.processed.previewUrl,
                             resultWidth: result.processed.width,
                             resultHeight: result.processed.height,
@@ -730,17 +764,33 @@ export default function BatchWorkbenchPage() {
         }
 
         setIsExporting(true);
+        const normalized = normalizeSettings(settings);
+        const exportedSizes = new Map<string, number>();
         try {
-            const renderedFiles = await Promise.all(
-                exportItems.map((item) =>
-                    processFullResolutionImage(item.originalFile, normalizeSettings(settings), ratioValue)
+            // Render one full-resolution image at a time to avoid batch OOM and preview URL leaks.
+            await exportImages(
+                exportItems,
+                async (item) => {
+                    const rendered = await processFullResolutionImage(item.originalFile, normalized, ratioValue, false);
+                    exportedSizes.set(item.id, rendered.file.size);
+                    return { data: rendered.file, name: rendered.file.name };
+                },
+                {
+                    mode: "zip",
+                    archiveName: `batch-workbench-${Date.now()}.zip`,
+                    singleFileAsFile: true,
+                }
+            );
+            setItems((prev) =>
+                prev.map((item) =>
+                    exportedSizes.has(item.id)
+                        ? { ...item, resultSize: exportedSizes.get(item.id) ?? item.resultSize }
+                        : item
                 )
             );
-
-            await downloadExportFiles(renderedFiles.map(item => ({ data: item.file, name: item.file.name })), {
-                mode: "zip", archiveName: `batch-workbench-${Date.now()}.zip`, singleFileAsFile: true,
-            });
             toast.success(`已导出 ${exportItems.length} 张图片`);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "导出失败，请重试");
         } finally {
             setIsExporting(false);
         }

@@ -12,8 +12,14 @@ export function groupFaces(samples: FaceSample[], threshold: number): PersonGrou
     for (const sample of samples) {
         if (!sample.descriptor) { review.push(sample.id); continue; }
         const descriptor = sample.descriptor;
-        const candidates = groups.map((entry) => ({ entry, score: Math.max(...entry.descriptors.map(d => distance(d, descriptor))) }))
-            .filter(c => c.score < threshold).sort((a, b) => a.score - b.score);
+        const candidates = groups.map((entry) => {
+            let maxScore = -Infinity;
+            for (const item of entry.descriptors) {
+                const value = distance(item, descriptor);
+                if (value > maxScore) maxScore = value;
+            }
+            return { entry, score: maxScore };
+        }).filter(c => c.score < threshold).sort((a, b) => a.score - b.score);
         if (candidates.length > 1 && candidates[1].score - candidates[0].score < 0.06) {
             review.push(sample.id);
         } else if (candidates.length) {

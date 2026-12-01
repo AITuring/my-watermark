@@ -24,7 +24,7 @@ export const prepareImagesFromFiles = async (acceptedFiles: File[]) => {
             const largeAsset = await getLargeImageAsset(file);
             const src = largeAsset?.previewUrl ?? URL.createObjectURL(await imageCompression(file, compressionOptions));
 
-            return new Promise<HTMLImageElement>((resolve) => {
+            return new Promise<HTMLImageElement | null>((resolve) => {
                 const img = new window.Image();
                 img.onload = () => {
                     let extractedColor = getRandomColor();
@@ -54,6 +54,12 @@ export const prepareImagesFromFiles = async (acceptedFiles: File[]) => {
                         frameColor: extractedColor,
                     });
                     resolve(img);
+                };
+                img.onerror = () => {
+                    if (!largeAsset && src.startsWith("blob:")) {
+                        URL.revokeObjectURL(src);
+                    }
+                    resolve(null);
                 };
                 img.src = src;
             });

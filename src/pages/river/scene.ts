@@ -53,7 +53,7 @@ export function createRiverScene(host: HTMLDivElement, getSettings: () => Simula
     skyUniforms.mieCoefficient.value = .004; skyUniforms.mieDirectionalG.value = .82;
     sky.material.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );','gl_FragColor = vec4( retColor * 0.28, 1.0 );');};
     scene.add(sky);
-    const stopLight=photographicLight(scene,renderer,true,()=>{sky.visible=false;assetReady();},true);
+    const stopLight=photographicLight(scene,renderer,true,()=>{sky.visible=false;assetReady();},true,assetReady);
 
     let seed = 83051;
     const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -116,7 +116,7 @@ export function createRiverScene(host: HTMLDivElement, getSettings: () => Simula
     const groundLoader=new THREE.TextureLoader();
     const loadGround=(url:string,normal:boolean)=>groundLoader.load(url,t=>{if(disposed){t.dispose();return;}t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(45*scaleX,55*scaleZ);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());groundTextures.push(t);
         if(normal){groundMaterial.normalMap=t;groundMaterial.normalScale.set(.65,.65);}else{t.colorSpace=THREE.SRGBColorSpace;groundMaterial.map=t;}
-        groundMaterial.needsUpdate=true;assetReady();});
+        groundMaterial.needsUpdate=true;assetReady();},undefined,error=>{console.error('Ground texture unavailable',url,error);assetReady();});
     loadGround('/river/ground.jpg',false);loadGround('/river/ground-normal.jpg',true);
     const ground = new THREE.Mesh(terrain,groundMaterial);
     ground.receiveShadow = true; landscape.add(ground);
@@ -232,6 +232,7 @@ export function createRiverScene(host: HTMLDivElement, getSettings: () => Simula
     }landscape.add(arrows);
     const resize = () => {
         const w=host.clientWidth,h=host.clientHeight;
+        if(w<=0||h<=0)return;
         renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix();
         const factor=Math.min(1,1100/w);
         reflection.setSize(Math.round(w*factor),Math.round(h*factor)); refraction.setSize(Math.round(w*factor),Math.round(h*factor));

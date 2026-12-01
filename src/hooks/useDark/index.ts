@@ -52,6 +52,8 @@ const useDark = (): [boolean, () => void] => {
         } else {
             root.classList.remove("dark");
         }
+        const metaTheme = document.querySelector?.('meta[name="theme-color"]');
+        metaTheme?.setAttribute("content", isDark ? "#020617" : "#ffffff");
     }, [isDark]);
 
     // Check for updates every minute to handle auto-switching

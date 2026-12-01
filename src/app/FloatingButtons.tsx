@@ -21,8 +21,20 @@ const FloatingButtons = () => {
     const [open, setOpen] = useState(false);
     const [expandUp, setExpandUp] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
-    const [pos, setPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-    const dragRef = useRef({ dragging: false, startX: 0, startY: 0, offsetX: 0, offsetY: 0 });
+    const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+    const dragRef = useRef({ dragging: false, didDrag: false, startX: 0, startY: 0, offsetX: 0, offsetY: 0 });
+
+    const clamp = (x: number, y: number) => {
+        const rect = containerRef.current?.getBoundingClientRect();
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const cw = rect?.width ?? 56;
+        const ch = rect?.height ?? 56;
+        return {
+            x: Math.min(Math.max(8, x), Math.max(8, w - cw - 8)),
+            y: Math.min(Math.max(8, y), Math.max(8, h - ch - 8)),
+        };
+    };
 
     useEffect(() => {
         const w = window.innerWidth;
@@ -31,24 +43,21 @@ const FloatingButtons = () => {
         setOpen(false);
     }, [watermarkWorkspace]);
 
-    const clamp = (x: number, y: number) => {
-        const rect = containerRef.current?.getBoundingClientRect();
-        const w = window.innerWidth;
-        const h = window.innerHeight;
-        const cw = rect?.width ?? 80;
-        const ch = rect?.height ?? 80;
-        return {
-            x: Math.min(Math.max(8, x), w - cw - 8),
-            y: Math.min(Math.max(8, y), h - ch - 8),
+    useEffect(() => {
+        const handleResize = () => {
+            setPos((prev) => (prev ? clamp(prev.x, prev.y) : prev));
         };
-    };
+        window.addEventListener("resize", handleResize);
+        return () => window.removeEventListener("resize", handleResize);
+    }, []);
 
     const startDrag = (e: ReactPointerEvent<HTMLElement>) => {
-        e.preventDefault();
+        if (e.button !== 0 && e.pointerType === "mouse") return;
         e.stopPropagation();
         const rect = containerRef.current?.getBoundingClientRect();
         if (!rect) return;
         dragRef.current.dragging = true;
+        dragRef.current.didDrag = false;
         dragRef.current.startX = e.clientX;
         dragRef.current.startY = e.clientY;
         dragRef.current.offsetX = e.clientX - rect.left;
@@ -61,32 +70,44 @@ const FloatingButtons = () => {
     const onDragMove = (e: ReactPointerEvent<HTMLElement>) => {
         if (!dragRef.current.dragging) return;
         if (e.pointerType === "mouse" && e.buttons === 0) return;
-        const next = clamp(e.clientX - dragRef.current.offsetX, e.clientY - dragRef.current.offsetY);
-        setPos(next);
-    };
-
-    const endDragOrClick = (e: ReactPointerEvent<HTMLElement>) => {
-        if (!dragRef.current.dragging) return;
         const moved = Math.hypot(
             e.clientX - dragRef.current.startX,
             e.clientY - dragRef.current.startY,
         );
-        dragRef.current.dragging = false;
-        if (!open && moved < 4) {
-            openMenu();
+        if (moved >= 4) {
+            dragRef.current.didDrag = true;
+            const next = clamp(e.clientX - dragRef.current.offsetX, e.clientY - dragRef.current.offsetY);
+            setPos(next);
         }
+    };
+
+    const endDrag = () => {
+        if (!dragRef.current.dragging) return;
+        dragRef.current.dragging = false;
     };
 
     const cancelDrag = () => {
         dragRef.current.dragging = false;
+        dragRef.current.didDrag = false;
     };
 
     const openMenu = () => {
         const h = window.innerHeight;
-        const above = pos.y;
-        const below = h - pos.y;
-        setExpandUp(above > below);
+        const y = pos?.y ?? (watermarkWorkspace ? 24 : Math.max(8, h - 180));
+        setExpandUp(y > h - y);
         setOpen(true);
+    };
+
+    const handleToggleClick = () => {
+        if (dragRef.current.didDrag) {
+            dragRef.current.didDrag = false;
+            return;
+        }
+        if (open) {
+            setOpen(false);
+        } else {
+            openMenu();
+        }
     };
 
     const isActive = (path: string) => location.pathname === path;
@@ -150,12 +171,13 @@ const FloatingButtons = () => {
             <TooltipTrigger asChild>
                 <button
                     type="button"
+                    aria-label="收起导航"
                     title="收起导航"
-                    onClick={() => setOpen(false)}
+                    onClick={handleToggleClick}
                     style={{ touchAction: "none" }}
                     onPointerDown={startDrag}
                     onPointerMove={onDragMove}
-                    onPointerUp={endDragOrClick}
+                    onPointerUp={endDrag}
                     onPointerCancel={cancelDrag}
                     className="mt-1 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-muted-foreground transition-all hover:bg-accent/80 hover:text-foreground"
                 >
@@ -170,7 +192,13 @@ const FloatingButtons = () => {
         <div
             ref={containerRef}
             className={`fixed z-50 flex flex-col items-end${["/song-paintings", "/song-paintings-me"].includes(location.pathname.replace(/\/+$/, "")) ? " song-global-navigation" : ""}`}
-            style={{ left: pos.x, top: pos.y }}
+            style={
+                pos
+                    ? { left: pos.x, top: pos.y }
+                    : watermarkWorkspace
+                        ? { right: 24, top: 24 }
+                        : { right: 24, bottom: 140 }
+            }
         >
             {open ? (
                 <div
@@ -199,16 +227,19 @@ const FloatingButtons = () => {
                 <TooltipProvider>
                     <Tooltip>
                         <TooltipTrigger asChild>
-                            <div
+                            <button
+                                type="button"
+                                aria-label="打开导航"
                                 style={{ touchAction: "none" }}
+                                onClick={handleToggleClick}
                                 onPointerDown={startDrag}
                                 onPointerMove={onDragMove}
-                                onPointerUp={endDragOrClick}
+                                onPointerUp={endDrag}
                                 onPointerCancel={cancelDrag}
-                                className="group flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-background/92 text-muted-foreground shadow-xl shadow-black/10 transition-all hover:scale-110 hover:text-foreground dark:bg-card/92 dark:shadow-black/35"
+                                className="group flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-background/92 text-muted-foreground shadow-xl shadow-black/10 transition-all hover:scale-110 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-card/92 dark:shadow-black/35"
                             >
                                 <PanelRightOpen className="w-5 h-5 group-hover:rotate-12 transition-transform" />
-                            </div>
+                            </button>
                         </TooltipTrigger>
                         <TooltipContent side="left">打开导航</TooltipContent>
                     </Tooltip>

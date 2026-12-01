@@ -95,7 +95,7 @@ export class SpectralOcean {
         }renderer.setRenderTarget(null);
     }
     /** A sparse CPU query matches the GPU Fourier field; used for buoyancy and camera clearance. */
-    sample(x:number,z:number,_time:number,_s:SimulationSettings){
+    sample(x:number,z:number,_time:number){
         let height=0,dx=0,dz=0,dxx=0,dzz=0,dxz=0,dzx=0,vx=0,vz=0,vy=0;
         // Keep queries bounded: cache a coarse physical field from GPU at 5 Hz, then bilinear sample it.
         for(const c of this.cascades){

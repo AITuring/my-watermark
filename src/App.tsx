@@ -43,7 +43,13 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
                     <button
                         type="button"
                         className="mt-4 rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground"
-                        onClick={() => void recoverFromStaleDeployment(true)}
+                        onClick={() => {
+                            if (staleDeployment) {
+                                void recoverFromStaleDeployment(true);
+                            } else {
+                                window.location.reload();
+                            }
+                        }}
                     >
                         刷新页面
                     </button>
@@ -137,11 +143,11 @@ export const AppContents = ({ initialPath, InitialPage }: AppContentsProps = {})
     const LandingPage = initialPath === "/" && InitialPage ? InitialPage : Landing;
     return (
         <ThemeProvider>
-            <div className="min-h-screen w-screen bg-background text-foreground">
+            <div className="min-h-screen w-full bg-background text-foreground">
                 <SplitIsolationGuard />
                 {/* <ChineseStyleNavbar /> */}
                 <div
-                    className="flex flex-col w-screen"
+                    className="flex flex-col w-full"
                     // style={{ height: "calc(100vh - 80px)" }}
                 >
                     <Routes>

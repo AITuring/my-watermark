@@ -7,18 +7,23 @@ import {
     BookOpen,
     CalendarClock,
     Camera,
-    Combine,
     Crop,
+    Droplets,
     FilePenLine,
+    Grid2x2,
     Images,
     Landmark,
+    Layers,
     LibraryBig,
     Palette,
     PanelsTopLeft,
     Rows3,
     ScanSearch,
+    ScanText,
     SquareSplitVertical,
     Stamp,
+    Users,
+    Waves,
     type LucideIcon,
 } from "lucide-react";
 import { appCatalog } from "@/app/catalog";
@@ -183,15 +188,18 @@ const ToolCard = ({
 };
 
 const LANDING_ICON_MAP: Record<string, LucideIcon> = {
+    ocr: ScanText,
     watermark: Stamp,
+    "people-sort": Users,
+    mosaic: Grid2x2,
     puzzle: PanelsTopLeft,
     compress: Archive,
+    "batch-workbench": Layers,
     photo: Images,
     "photo-exif": ScanSearch,
     "color-match": Palette,
     split: SquareSplitVertical,
     crop: Crop,
-    stitch: Combine,
     "artifact-ai": BookOpen,
     "song-paintings": BookOpen,
     "song-paintings-me": BookOpen,
@@ -202,6 +210,8 @@ const LANDING_ICON_MAP: Record<string, LucideIcon> = {
     calendar: CalendarClock,
     museum: LibraryBig,
     "museum-events": CalendarClock,
+    river: Waves,
+    "ancient-waves": Droplets,
 };
 
 export default function Landing() {

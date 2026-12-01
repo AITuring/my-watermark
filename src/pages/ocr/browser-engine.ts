@@ -5,6 +5,8 @@ import { PaddleClient } from './paddle-client';
 const BASE = '/ocr/assets/v2';
 export type Layout = 'auto' | 'horizontal' | 'vertical';
 let client: PaddleClient | undefined;
+let generation = 0;
+const GAMMA_065_LUT = Uint8Array.from({ length: 256 }, (_, value) => Math.round(255 * Math.pow(value / 255, 0.65)));
 const RAW = /\.(arw|nef|nrw|cr2|cr3|dng|raf|orf|rw2|pef|srw|raw|rwl|3fr|iiq|kdc|mos|mrw|erf|sr2|srf|x3f)$/i;
 function canvas(width: number, height: number) {
     const result = document.createElement('canvas'); result.width = width; result.height = height; return result;
@@ -62,10 +64,14 @@ async function decode(file: File): Promise<HTMLCanvasElement> {
     }
 }
 export async function recognizeBrowser(file: File, layout: Layout, enhance: boolean, progress: (message: string) => void) {
+    const runGeneration = generation;
     const started=performance.now();progress('正在浏览器中解码图片…');
     const image=await decode(file);
     try {
-        const preview=bound(image,image.width,image.height,1600).toDataURL('image/jpeg',.85);
+        if (runGeneration !== generation) throw new Error('OCR 任务已取消。');
+        const previewCanvas=bound(image,image.width,image.height,1600);
+        const preview=previewCanvas.toDataURL('image/jpeg',.85);
+        previewCanvas.width=previewCanvas.height=1;
         const engine=client || (client=new PaddleClient());
         progress('正在检测文字、校正透视并识别…');
         let result=await engine.predict(image,{textDetLimitSideLen:1280,textDetLimitType:'max',textRecScoreThresh:.55});
@@ -84,7 +90,7 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
                 const improved=canvas(image.width,image.height),ctx=improved.getContext('2d')!;
                 // Gamma lifts shadows without the old fixed exposure clipping white labels.
                 ctx.drawImage(image,0,0);const data=ctx.getImageData(0,0,image.width,image.height);
-                for(let i=0;i<data.data.length;i+=4)for(let c=0;c<3;c++)data.data[i+c]=255*Math.pow(data.data[i+c]/255,.65);
+                for(let i=0;i<data.data.length;i+=4){data.data[i]=GAMMA_065_LUT[data.data[i]];data.data[i+1]=GAMMA_065_LUT[data.data[i+1]];data.data[i+2]=GAMMA_065_LUT[data.data[i+2]];}
                 ctx.putImageData(data,0,0);
                 try {const candidate=await engine.predict(improved,{textDetLimitSideLen:1280,textDetLimitType:'max',textRecScoreThresh:.55});if(recognitionQuality(candidate.items)>recognitionQuality(result.items))result=candidate;}
                 finally {improved.width=improved.height=1;}
@@ -95,4 +101,4 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
     } catch(error) {client?.dispose();client=undefined;throw error;}
     finally {image.width=image.height=1;}
 }
-export async function disposeBrowserEngine() {client?.dispose();client=undefined;}
+export async function disposeBrowserEngine() {generation+=1;client?.dispose();client=undefined;}

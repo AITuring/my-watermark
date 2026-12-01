@@ -5,7 +5,7 @@ export interface GenerativeBackgroundHandle {
     addFish: () => void;
 }
 
-const GenerativeBackground = forwardRef<GenerativeBackgroundHandle, {}>((props, ref) => {
+const GenerativeBackground = forwardRef<GenerativeBackgroundHandle, unknown>((_props, ref) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const addDuckInternal = useRef<((x: number, y: number) => void) | null>(null);
     const addFishInternal = useRef<(() => void) | null>(null);
@@ -35,12 +35,14 @@ const GenerativeBackground = forwardRef<GenerativeBackgroundHandle, {}>((props, 
 
         let width = window.innerWidth;
         let height = window.innerHeight;
+        let rebuildLayers: (() => void) | null = null;
 
         const resize = () => {
             width = window.innerWidth;
             height = window.innerHeight;
             canvas.width = width;
             canvas.height = height;
+            rebuildLayers?.();
         };
 
         window.addEventListener('resize', resize);
@@ -244,11 +246,16 @@ const GenerativeBackground = forwardRef<GenerativeBackgroundHandle, {}>((props, 
                 currentY += gap;
             }
         };
+        rebuildLayers = initLayers;
         initLayers();
 
         let time = 0;
 
         const animate = () => {
+            if (document.hidden) {
+                animationId = requestAnimationFrame(animate);
+                return;
+            }
             // Clear
             ctx.fillStyle = '#f4f1ea';
             ctx.fillRect(0, 0, width, height);
@@ -409,6 +416,10 @@ const GenerativeBackground = forwardRef<GenerativeBackgroundHandle, {}>((props, 
             window.removeEventListener('resize', resize);
             window.removeEventListener('mousedown', handleMouseDown);
             cancelAnimationFrame(animationId);
+            addDuckInternal.current = null;
+            addFishInternal.current = null;
+            canvas.width = 0;
+            canvas.height = 0;
         };
     }, []);
 
@@ -420,5 +431,7 @@ const GenerativeBackground = forwardRef<GenerativeBackgroundHandle, {}>((props, 
         />
     );
 });
+
+GenerativeBackground.displayName = 'GenerativeBackground';
 
 export default GenerativeBackground;

@@ -17,10 +17,12 @@ function request(file?:File) {
             pending.delete(data.id);
             if(data.error)task.reject(new Error(data.error));else task.resolve(data.result);
         };
-        worker.onerror=()=>{
-            for(const task of pending.values())task.reject(new Error('浏览器识别引擎运行失败，请更新浏览器并重新导入。'));
+        const resetWithError = (message: string) => {
+            for(const task of pending.values())task.reject(new Error(message));
             pending.clear();worker?.terminate();worker=undefined;
         };
+        worker.onerror=()=>resetWithError('浏览器识别引擎运行失败，请更新浏览器并重新导入。');
+        worker.onmessageerror=()=>resetWithError('浏览器识别结果解析失败，请重新导入。');
     }
     const id=++nextId;
     return new Promise<Result>((resolve,reject)=>{pending.set(id,{resolve,reject});worker!.postMessage({id,file});});

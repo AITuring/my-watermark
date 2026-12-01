@@ -294,11 +294,13 @@ function ChineseWaveBackground({
         const canvas = canvasRef.current;
         if (!canvas) return;
 
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return;
-
-        timeRef.current += 1; // 保持原来的动画速度
-        drawWaves(ctx, canvas.width, canvas.height);
+        if (!document.hidden) {
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+                timeRef.current += 1; // 保持原来的动画速度
+                drawWaves(ctx, canvas.width, canvas.height);
+            }
+        }
 
         animationRef.current = requestAnimationFrame(animate_waves);
     };
@@ -315,13 +317,24 @@ function ChineseWaveBackground({
         canvas.height = container.clientHeight;
 
         initWaves(canvas.width, canvas.height);
+        const ctx = canvas.getContext("2d");
+        if (ctx && (!animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)) {
+            drawWaves(ctx, canvas.width, canvas.height);
+        }
     };
 
     useEffect(() => {
+        const canvas = canvasRef.current;
         handleResize();
 
-        if (animate) {
+        const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+        if (animate && !reducedMotion) {
             animate_waves();
+        } else {
+            const ctx = canvas?.getContext("2d");
+            if (canvas && ctx) {
+                drawWaves(ctx, canvas.width, canvas.height);
+            }
         }
 
         window.addEventListener("resize", handleResize);
@@ -330,6 +343,10 @@ function ChineseWaveBackground({
             window.removeEventListener("resize", handleResize);
             if (animationRef.current) {
                 cancelAnimationFrame(animationRef.current);
+            }
+            if (canvas) {
+                canvas.width = 0;
+                canvas.height = 0;
             }
         };
     }, [animate, waveCount]);

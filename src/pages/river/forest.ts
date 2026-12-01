@@ -38,7 +38,7 @@ export function forest(parent:THREE.Object3D,sites:TreeSite[],onReady?:()=>void,
         if(!disposed)onReady?.();
         sourceMeshes.forEach(m=>{m.geometry.dispose();(Array.isArray(m.material)?m.material:[m.material]).forEach(v=>v.dispose());});
         if(disposed)textures.forEach(t=>t.dispose());
-    },undefined,error=>console.error('Scanned trees unavailable',error));
+    },undefined,error=>{console.error('Scanned trees unavailable',error);if(!disposed)onReady?.();});
     return()=>{disposed=true;parent.remove(group);geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());};
 }
 

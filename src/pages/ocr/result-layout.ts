@@ -42,12 +42,30 @@ function horizontalOrder(lines: Line[], aspect: number, depth = 0): Line[] {
     if (bands) return bands.flatMap(group=>horizontalOrder(group,aspect,depth+1));
     return rowOrder();
 }
+function verticalOrder(lines: Line[], width: number): Line[] {
+    // Group boxes into columns first so sorting is always transitive (strict weak order).
+    const sortedByX = [...lines].sort((a, b) => (b.box.x + b.box.width / 2) - (a.box.x + a.box.width / 2));
+    const columns: Line[][] = [];
+    for (const line of sortedByX) {
+        const lineCenterX = line.box.x + line.box.width / 2;
+        const column = columns[columns.length - 1];
+        const sameColumn = column && column.every((other) => {
+            const otherCenterX = other.box.x + other.box.width / 2;
+            const tolerance = Math.min(line.box.width, other.box.width) * width * 0.6;
+            return Math.abs(lineCenterX - otherCenterX) * width <= tolerance;
+        });
+        if (sameColumn) column.push(line);
+        else columns.push([line]);
+    }
+    return columns.flatMap((column) => column.sort((a, b) => a.box.y - b.box.y));
+}
+
 export function orderLines(items: OcrResultItem[], width: number, height: number, layout: Layout): {lines: Line[]; layout: string} {
     const nonempty=items.filter(item=>item.text.trim());
     const entries=nonempty.map(item=>({text:item.text.trim(),confidence:item.score,box:itemBox(item,width,height)}));
     const verticalCount=entries.filter(line=>line.box.height*height > line.box.width*width*1.6).length;
     const vertical=layout==='vertical'||(layout==='auto'&&verticalCount>=2&&verticalCount>=entries.length/2);
-    if (vertical) entries.sort((a,b)=>Math.abs(a.box.x-b.box.x)*width > Math.min(a.box.width,b.box.width)*width*.6 ? b.box.x-a.box.x : a.box.y-b.box.y);
+    if (vertical) return {lines:verticalOrder(entries,width),layout:'vertical'};
     else {
         // Sort in a deskewed coordinate space while keeping original overlay boxes.
         const angles=nonempty.map(item=>Math.atan2(item.poly[1][1]-item.poly[0][1],item.poly[1][0]-item.poly[0][0])).filter(angle=>Math.abs(angle)<Math.PI/4).sort((a,b)=>a-b);

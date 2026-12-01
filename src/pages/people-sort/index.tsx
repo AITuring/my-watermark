@@ -62,6 +62,7 @@ export default function PeopleSort() {
                 await loadOnnxRecognition(message => { if (mounted.current) setStatus(message); });
                 return (photo: Photo) => recognizeOnnx(photo.file);
             })() : await (async () => {
+                stopEngine.current = undefined;
                 const { loadRecognition, recognize } = await import('./recognition');
                 const api = await loadRecognition();
                 return (photo: Photo) => recognize(photo.url, api);
@@ -85,7 +86,12 @@ export default function PeopleSort() {
             setStatus('识别未完成，可重新选择文件夹重试。');
             if (!cancel.current) setError(err instanceof Error ? err.message : '浏览器识别模型加载失败，请重新导入重试。');
             else setStatus('已停止，未处理照片已放入待确认。');
-        } finally { if (mounted.current) setBusy(false); }
+        } finally {
+            // Release resident ONNX WASM/model sessions before manual review and ZIP export.
+            stopEngine.current?.();
+            stopEngine.current = undefined;
+            if (mounted.current) setBusy(false);
+        }
     }
     function move(ids: string[], destination: string) {
         if (!ids.length || !groups.some(g => g.id === destination) || destination === active) return;

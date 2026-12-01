@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
+import type { DropzoneState } from 'react-dropzone';
 
 const LandingScene = lazy(() => import('./LandingScene'));
 class SceneBoundary extends React.Component<{children: React.ReactNode}, {failed: boolean}> {
@@ -7,10 +8,7 @@ class SceneBoundary extends React.Component<{children: React.ReactNode}, {failed
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-interface ThreeLandingProps {
-    getRootProps: any;
-    getInputProps: any;
-}
+type ThreeLandingProps = Pick<DropzoneState, 'getRootProps' | 'getInputProps'>;
 
 export default function ThreeLanding({ getRootProps, getInputProps }: ThreeLandingProps) {
   const [showScene, setShowScene] = useState(false);

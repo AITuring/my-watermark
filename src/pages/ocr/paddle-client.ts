@@ -18,6 +18,7 @@ export class PaddleClient {
             else job.reject(new Error(data.error?.message || 'OCR 识别失败。'));
         };
         this.worker.onerror = event => this.fail(new Error(event.message || 'OCR Worker 加载失败，请重新准备离线包。'));
+        this.worker.onmessageerror = () => this.fail(new Error('OCR Worker 返回结果解析失败，请重试。'));
         const pipelineConfig: NormalizedPipelineConfig = {
             pipelineName: 'OCR', raw: {}, warnings: [], unsupportedFeatures: [],
             modelSelection: { textDetectionModelName: 'PP-OCRv5_mobile_det', textRecognitionModelName: 'PP-OCRv5_mobile_rec' },

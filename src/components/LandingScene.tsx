@@ -26,7 +26,7 @@ function random(seed: number) {
 
 function surfaceTexture(spec: PlanetSpec) {
     const canvas = document.createElement('canvas');
-    const width = 2048, height = 1024;
+    const width = 512, height = 256;
     canvas.width = width; canvas.height = height;
     const ctx = canvas.getContext('2d')!;
     const data = ctx.createImageData(width, height);
@@ -258,9 +258,9 @@ export default function LandingScene() {
     const [focused, setFocused] = useState('');
     const controls = useRef<OrbitControlsImpl>(null);
     const focusedRadius = PLANETS.find((planet) => planet.name === focused)?.radius;
-    const [pixelRatio, setPixelRatio] = useState(() => window.devicePixelRatio || 1);
+    const [pixelRatio, setPixelRatio] = useState(() => Math.min(window.devicePixelRatio || 1, 2));
     useEffect(() => {
-        const updateResolution = () => setPixelRatio(window.devicePixelRatio || 1);
+        const updateResolution = () => setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         window.addEventListener('resize', updateResolution);
         return () => window.removeEventListener('resize', updateResolution);
     }, []);
