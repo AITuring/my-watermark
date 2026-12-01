@@ -29,6 +29,7 @@ const nodeTestSuites = [
     'scripts/test-watermark-preview-urls.mjs',
     'scripts/test-watermark-preview-zoom.mjs',
     'scripts/test-watermark-typography.mjs',
+    'server/artifact-ai.test.mjs',
     'server/usage.test.mjs',
 ];
 

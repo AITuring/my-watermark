@@ -63,7 +63,6 @@
     "libraw-wasm": "^1.6.0",
     "lucide-react": "^0.503.0",
     "onnxruntime-web": "1.23.2",
-    "openai": "^6.16.0",
     "p-limit": "^6.2.0",
     "piexifjs": "^1.0.6",
     "qrcode-generator": "2.0.4",

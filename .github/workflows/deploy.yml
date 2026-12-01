@@ -56,3 +56,4 @@ jobs:
         uses: JamesIves/github-pages-deploy-action@v4
         with:
           folder: dist # Vite 默认打包输出目录
+          single-commit: true # 仅保留最新一次构建提交，避免 gh-pages 历史持续膨胀

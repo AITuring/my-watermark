@@ -10,6 +10,7 @@ import { routeChunks } from './plugins/routeChunks';
 import { prerenderPreview } from './plugins/prerenderPreview';
 import { splitIsolationHeaders } from './plugins/splitIsolationHeaders';
 import { inlineCriticalAssets } from './plugins/inlineCriticalAssets.mjs';
+import { artifactAiDevProxy } from './plugins/artifactAiDevProxy';
 
 import { ocrOfflineManifest } from "./plugins/ocrOffline";
 
@@ -19,6 +20,7 @@ export default defineConfig({
     plugins: [
         inlineCriticalAssets(),
         react(),
+        artifactAiDevProxy(),
         localSplitPlugin(),
         ocrOfflineManifest(),
         localSongCatalogPlugin(),

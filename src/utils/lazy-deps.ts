@@ -5,7 +5,6 @@ let imageCompressionPromise: Promise<
     typeof import("browser-image-compression").default
 > | null = null;
 let exifReaderPromise: Promise<unknown> | null = null;
-let openAIPromise: Promise<typeof import("openai").default> | null = null;
 
 export const loadHtml2Canvas = async () => {
     html2canvasPromise ??= import("html2canvas")
@@ -55,14 +54,4 @@ export const loadExifReader = async () => {
             throw error;
         });
     return exifReaderPromise;
-};
-
-export const loadOpenAI = async () => {
-    openAIPromise ??= import("openai")
-        .then((module) => module.default)
-        .catch((error) => {
-            openAIPromise = null;
-            throw error;
-        });
-    return openAIPromise;
 };
