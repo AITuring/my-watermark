@@ -83,7 +83,10 @@ function coveringCells(count: number, aspect: number): Cell[] {
   // Relax a staggered lattice to keep regions compact and their sizes gradual.
   for (let i = 0; i < 32; i++) seeds = partition().map(cell => centroid(cell.polygon))
   const cells = partition()
-  if (cellCache.size >= 48) cellCache.delete(cellCache.keys().next().value)
+  if (cellCache.size >= 48) {
+    const oldestKey = cellCache.keys().next().value
+    if (oldestKey !== undefined) cellCache.delete(oldestKey)
+  }
   cellCache.set(key, cells)
   return cells
 }
@@ -189,7 +192,10 @@ export function getGrowingSlots(template: GrowingTemplateId, count: number, aspe
   const cached = cache.get(key)
   if (cached) return cached
   const result = template === 'triangle' ? triangles(count, aspect) : template === 'honeycomb' ? hexagons(count, aspect) : orbits(count, aspect)
-  if (cache.size >= 48) cache.delete(cache.keys().next().value)
+  if (cache.size >= 48) {
+    const oldestKey = cache.keys().next().value
+    if (oldestKey !== undefined) cache.delete(oldestKey)
+  }
   cache.set(key, result)
   return result
 }

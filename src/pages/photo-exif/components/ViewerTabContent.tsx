@@ -42,8 +42,8 @@ interface ViewerTabContentProps {
     primaryButtonClass: string;
     dangerButtonClass: string;
     dangerSubtleButtonClass: string;
-    importSourceInputRef: RefObject<HTMLInputElement | null>;
-    mapContainerRef: RefObject<HTMLDivElement | null>;
+    importSourceInputRef: RefObject<HTMLInputElement>;
+    mapContainerRef: RefObject<HTMLDivElement>;
     onExportSelected: () => void;
     onOverwriteSelectedInPlace: () => void;
     onSelectedFileNameChange: (value: string) => void;

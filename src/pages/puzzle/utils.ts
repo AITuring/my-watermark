@@ -151,7 +151,7 @@ export function calculateOverlayBounds({
     margin,
     pageScale,
 }: OverlayBoundsParams) {
-    if (!selectedRatio || selectedRatio.width === null) {
+    if (!selectedRatio || selectedRatio.width === null || selectedRatio.height === null) {
         return [];
     }
 
@@ -299,7 +299,7 @@ export async function downloadPuzzleImage({
     context.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
     context.drawImage(originalCanvas, padding, padding);
 
-    if (!selectedRatio || selectedRatio.width === null) {
+    if (!selectedRatio || selectedRatio.width === null || selectedRatio.height === null) {
         const blob = await encodePuzzleJpeg(fullCanvas);
 
         if (!blob) {

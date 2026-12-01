@@ -7,7 +7,7 @@ type GalleryCanvasContainerProps = {
         style?: React.CSSProperties;
         children?: React.ReactNode;
     };
-    galleryRef: React.RefObject<HTMLDivElement | null>;
+    galleryRef: React.RefObject<HTMLDivElement>;
     wallColor: string;
     tiltAngle: number;
     tiltScale: number;

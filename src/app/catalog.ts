@@ -6,7 +6,7 @@ export interface AppCatalogItem {
     url: string;
     icon: string;
     description: string;
-    component: () => Promise<{ default: ComponentType<Record<string, never>> }>;
+    component: () => Promise<{ default: ComponentType<object> }>;
 }
 
 export const appCatalog: AppCatalogItem[] = [

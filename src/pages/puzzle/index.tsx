@@ -328,20 +328,20 @@ const Puzzle = () => {
     const handleRatioChange = useCallback((value: string) => {
         const ratio = findAspectRatioByLabel(value);
         setSelectedRatio(ratio);
-        if (ratio?.width) setInputColumns(recommendColumns(images, ratio.width / ratio.height));
+        if (ratio?.width && ratio?.height) setInputColumns(recommendColumns(images, ratio.width / ratio.height));
     }, [images]);
 
     const memoizedPhotoAlbum = useMemo(
         () => (
             <>
-                {selectedRatio?.width ? <FixedRatioPreview photos={images} ratio={selectedRatio.width / selectedRatio.height} columns={inputColumns} gap={margin} radius={radius} onPreview={(index) => { setPreviewIndex(index); setPreviewOpen(true); }} onDelete={handleDelete} /> : <PhotoAlbum
+                {selectedRatio?.width && selectedRatio?.height ? <FixedRatioPreview photos={images} ratio={selectedRatio.width / selectedRatio.height} columns={inputColumns} gap={margin} radius={radius} onPreview={(index) => { setPreviewIndex(index); setPreviewOpen(true); }} onDelete={handleDelete} /> : <PhotoAlbum
                     layout={layout}
                     photos={images}
                     targetRowHeight={240}
                     rowConstraints={{ singleRowMaxHeight: 320 }}
                     padding={0}
                     spacing={margin}
-                    columns={inputColumns}
+                    columns={inputColumns ?? undefined}
                     render={{
                         container: renderContainer,
                         image: renderImage,

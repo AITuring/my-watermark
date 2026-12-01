@@ -28,7 +28,7 @@ export default function ShareDialog({ catalog, initialScope = "all", onClose }: 
             const label = SHARE_SCOPES.find((choice) => choice.value === scope)!.label;
             const file = new File([blob], `宋画全集_${label}_观画记录.png`, { type: "image/png" });
             setResult({ url: objectUrl, file, scope });
-            setCanShare(Boolean(navigator.share && navigator.canShare?.({ files: [file] })));
+            setCanShare(Boolean(typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })));
         }).catch(() => { if (alive) setError("分享图生成失败，请关闭后重试。"); });
         return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
     }, [catalog, scope]);

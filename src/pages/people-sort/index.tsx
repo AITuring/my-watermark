@@ -22,12 +22,12 @@ export default function PeopleSort() {
     const [progress, setProgress] = useState(0);
     const input = useRef<HTMLInputElement>(null);
     const cancel = useRef(false);
-    const stopEngine = useRef<() => void>(() => {});
+    const stopEngine = useRef<(() => void) | undefined>(undefined);
     const mounted = useRef(true);
     const urls = useRef<string[]>([]);
     useEffect(() => {
         mounted.current = true;
-        return () => { mounted.current = false; cancel.current = true; stopEngine.current(); urls.current.forEach(URL.revokeObjectURL); };
+        return () => { mounted.current = false; cancel.current = true; stopEngine.current?.(); urls.current.forEach(URL.revokeObjectURL); };
     }, []);
     const byId = useMemo(() => new Map(photos.map(p => [p.id, p])), [photos]);
     const current = groups.find(g => g.id === active);
@@ -138,11 +138,11 @@ export default function PeopleSort() {
             <div className="ps-actions"><button className={`${button} ps-primary`} disabled={locked} onClick={() => input.current?.click()}><FolderOpen size={18} /> 选择文件夹</button>
                 <input hidden ref={input} type="file" multiple accept=".jpg,.jpeg,.png,.webp" {...{ webkitdirectory: '', directory: '' }} onChange={e => { void importFiles(Array.from(e.target.files || [])); e.target.value = ''; }} />
                 <button className={button} disabled={locked || !groups.length} onClick={() => void exportZip()}><Download size={17} /> {exporting ? '正在导出…' : '导出分类 ZIP'}</button>
-                {busy && <button className={button} onClick={() => { cancel.current = true; stopEngine.current(); }}>停止识别</button>}
+                {busy && <button className={button} onClick={() => { cancel.current = true; stopEngine.current?.(); }}>停止识别</button>}
             </div>
             <p>包含子文件夹 · JPEG / PNG / WebP · {engine === 'onnx' ? 'YuNet + SFace 浏览器识别' : '浏览器识别 · 首次加载约 13 MB 模型'} · 原文件不会被修改</p>
             <div className="ps-actions"><label>识别引擎 <select aria-label="识别引擎" value={engine} disabled={locked || photos.length > 0} onChange={e => { const value = e.target.value as 'onnx' | 'browser'; setEngine(value); setThreshold(value === 'onnx' ? 0.95 : 0.48); }}><option value="onnx">浏览器 · YuNet + SFace（推荐）</option><option value="browser">浏览器 · Face API</option></select></label>
-                {photos.length > 0 && <button className={button} disabled={locked} onClick={() => { stopEngine.current(); urls.current.forEach(URL.revokeObjectURL); urls.current = []; setReferenceIds(new Set()); setPhotos([]); setGroups([]); setStatus(''); setError(''); setSelected(new Set()); }}>清空并切换引擎</button>}
+                {photos.length > 0 && <button className={button} disabled={locked} onClick={() => { stopEngine.current?.(); urls.current.forEach(URL.revokeObjectURL); urls.current = []; setReferenceIds(new Set()); setPhotos([]); setGroups([]); setStatus(''); setError(''); setSelected(new Set()); }}>清空并切换引擎</button>}
             </div>
             {engine === 'onnx' && <p>无需安装或启动本机服务。首次下载约 48 MB 模型与运行资源，模型会尽量缓存在此浏览器中；照片与人脸特征只在浏览器内处理。清除浏览器缓存后需重新下载。</p>}
             <div className="ps-threshold"><label htmlFor="ps-threshold">分组严格度</label><span>严格</span><input id="ps-threshold" type="range" min={engine === 'onnx' ? 0.7 : 0.35} max={engine === 'onnx' ? 1.13 : 0.6} step="0.01" value={threshold} disabled={locked} onChange={e => setThreshold(Number(e.target.value))} /><span>宽松</span><output>{threshold.toFixed(2)}</output><button className={button} disabled={locked || !photos.some(p => p.descriptor)} onClick={() => regroup()}>重新分组（重置人工调整）</button></div>

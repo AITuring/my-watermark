@@ -1,9 +1,9 @@
 import WatermarkBlurPreview from "./WatermarkBlurPreview";
-import PreviewMinimap from './PreviewMinimap';
-import {PreviewZoomControl, WatermarkColorControl} from "./PreviewAppearanceControls";
-import {fitPreviewImage, previewPositionForCenter, previewCenterForPosition} from "../preview-zoom";
+import PreviewMinimap from "@/components/image-workbench/PreviewMinimap";
+import {WatermarkColorControl} from "./PreviewAppearanceControls";
+import PreviewZoomControl from "@/components/image-workbench/PreviewZoomControl";
+import {fitPreviewImage, previewPositionForCenter, previewCenterForPosition} from "@/components/image-workbench/preview-zoom";
 import { useStableWatermarkImage } from "../hooks/useStableWatermarkImage";
-/* eslint-disable react/display-name */
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
     Select,
@@ -14,7 +14,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, ChevronDown, CircleDot, GripVertical, Lightbulb, Move, Sparkles } from "lucide-react";
 
 import Konva from "konva";
@@ -42,14 +41,14 @@ const WATERMARK_POSITION_OPTIONS = [
     {v: "bottom-right", i: ArrowDownRight, t: "右下"},
 ] as const;
 
-const drawGuideLines = (layer, stageWidth, stageHeight) => {
+const drawGuideLines = (layer: Konva.Layer, stageWidth: number, stageHeight: number) => {
     const lineStroke = "red";
     const lineStrokeWidth = 1;
     const dash = [4, 6];
 
     // 清除旧的参考线
     const oldLines = layer.find(".guide-line");
-    oldLines.forEach((line) => line.destroy());
+    oldLines.forEach((line: Konva.Node) => line.destroy());
 
     // 生成多条水平辅助线
     for (let i = 1; i <= 3; i++) {
@@ -211,6 +210,7 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
     const [previewCenter, setPreviewCenter] = useState({ x: .5, y: .5 });
     const previewPos = previewPositionForCenter(previewCenter, previewScale,
         previewBounds.width, previewBounds.height, backgroundImageSize.width, backgroundImageSize.height);
+    const verticalToolbar = previewBounds.height > previewBounds.width * 1.25 && previewBounds.width < 900;
     useEffect(() => {
         if (previewScale === 1) setPreviewCenter({x: .5, y: .5});
     }, [previewScale]);
@@ -398,7 +398,7 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
     }, []);
 
     // 更新水印尺寸
-    const updateWatermarkSize = (scale) => {
+    const updateWatermarkSize = (scale: number) => {
         if (watermarkImage && backgroundImage) {
             const renderMetrics = getAdaptiveWatermarkRenderMetrics(
                 backgroundImage.naturalWidth,
@@ -510,7 +510,7 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
     const onWatermarkSelect = () => {
         if (watermarkRef.current && transformerRef.current) {
             transformerRef.current.nodes([watermarkRef.current]);
-            transformerRef.current.getLayer().batchDraw();
+            transformerRef.current.getLayer()?.batchDraw();
         }
     };
 
@@ -595,7 +595,7 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
             onTransform(newPosition);
         }
 
-        node.getLayer().batchDraw();
+        node.getLayer()?.batchDraw();
     };
 
     const handleTransform = (e: Konva.KonvaEventObject<Event>) => {
@@ -1030,7 +1030,9 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
                     onMouseDown={handleToolbarMouseDown}
                 >
                     {isToolbarExpanded ? (
-                        <div className="wm-floating-controls" role="toolbar" aria-label="水印快捷工具">
+                        <div className={`wm-floating-controls ${verticalToolbar ? 'is-vertical' : ''}`} role="toolbar" aria-label="水印快捷工具">
+                            <button type="button" className="wm-floating-collapse" aria-label="收起水印工具条" title="收起工具条"
+                                onClick={() => setIsToolbarExpanded(false)}><ChevronDown size={16}/></button>
                             <span className="wm-floating-grip" title="拖动工具条" aria-hidden="true"><GripVertical size={14}/></span>
                             <div className="wm-floating-edit no-drag">
                                 <Select
@@ -1056,10 +1058,10 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
                                     </SelectContent>
                                 </Select>
 
-                                <label className="wm-floating-scope" title={isBatch ? "修改应用于全部图片" : "修改仅应用于当前图片"}>
-                                    <Switch checked={isBatch} onCheckedChange={setIsBatch} aria-label="编辑范围"/>
-                                    <span>{isBatch ? "全部" : "当前"}</span>
-                                </label>
+                                <div className="wm-floating-scope" role="group" aria-label="编辑范围">
+                                    <button type="button" aria-pressed={!isBatch} title="修改仅应用于当前图片" onClick={()=>setIsBatch(false)}>当前</button>
+                                    <button type="button" aria-pressed={isBatch} title="修改应用于全部图片" onClick={()=>setIsBatch(true)}>全部</button>
+                                </div>
                             </div>
 
                             <span className="wm-canvas-divider" aria-hidden="true"/>
@@ -1071,8 +1073,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
                                 <span className="wm-canvas-divider" aria-hidden="true"/>
                                 <PreviewZoomControl value={previewScale} onChange={setPreviewScale}/>
                             </div>
-                            <button type="button" className="wm-floating-collapse" aria-label="收起水印工具条" title="收起工具条"
-                                onClick={() => setIsToolbarExpanded(false)}><ChevronDown size={16}/></button>
                         </div>
                     ) : (
                         <button type="button" className="wm-floating-expand" aria-label="展开水印工具条" title="拖动或点击展开工具条"

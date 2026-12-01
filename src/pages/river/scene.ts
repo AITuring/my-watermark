@@ -315,7 +315,7 @@ export function createRiverScene(host: HTMLDivElement, getSettings: () => Simula
             const geometries=new Set<THREE.BufferGeometry>(),materials=new Set<THREE.Material>();
             scene.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line){geometries.add(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>materials.add(m));}});
             geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());sun.shadow.dispose();
-            leaves.dispose();stopForest();stopGrass();groundTextures.forEach(t=>t.dispose());mineralTexture.dispose();stopLight();stopRocks();heightTexture.dispose();flowTexture.dispose();reflection.dispose();refraction.depthTexture.dispose();refraction.dispose();renderer.dispose();renderer.domElement.remove();
+            leaves.dispose();stopForest();stopGrass();groundTextures.forEach(t=>t.dispose());mineralTexture.dispose();stopLight();stopRocks();heightTexture.dispose();flowTexture.dispose();reflection.dispose();refraction.depthTexture?.dispose();refraction.dispose();renderer.dispose();renderer.domElement.remove();
         },
     };
 }

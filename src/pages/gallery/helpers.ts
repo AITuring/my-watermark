@@ -151,7 +151,7 @@ export const exportGalleryImage = async ({
 
     fctx.drawImage(originalCanvas, 0, 0);
 
-    if (!selectedRatio || selectedRatio.width === null) {
+    if (!selectedRatio || selectedRatio.width === null || selectedRatio.height === null) {
         if (vignette) {
             const g = fctx.createRadialGradient(
                 fullCanvas.width / 2,
@@ -292,6 +292,7 @@ export const getIdealColumnsFromContainer = ({
 }) => {
     if (
         !selectedRatio?.width ||
+        !selectedRatio?.height ||
         !containerWidth ||
         !containerHeight ||
         !imageCount
@@ -363,7 +364,7 @@ export const calculateOverlayPagination = ({
         return { estimatedPages: 1, overlayBounds: [] as number[] };
     }
 
-    if (!selectedRatio || selectedRatio.width === null) {
+    if (!selectedRatio || selectedRatio.width === null || selectedRatio.height === null) {
         return { estimatedPages: 1, overlayBounds: [] as number[] };
     }
 

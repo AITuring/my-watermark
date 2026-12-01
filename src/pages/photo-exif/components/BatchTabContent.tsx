@@ -80,7 +80,7 @@ interface BatchTabContentProps {
     accentButtonClass: string;
     dangerButtonClass: string;
     dangerSubtleButtonClass: string;
-    batchMapContainerRef: RefObject<HTMLDivElement | null>;
+    batchMapContainerRef: RefObject<HTMLDivElement>;
     onSetSelectedAsBatchImportSource: () => void;
     onBatchImportScopeSelectionChange: (selection: ImportScopeSelection) => void;
     onBatchImportSourceIdChange: (value: string) => void;

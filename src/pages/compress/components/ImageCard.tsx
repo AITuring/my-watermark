@@ -192,7 +192,7 @@ const ImageCardComponent = ({
           <div className="space-y-1.5 rounded-[16px] border border-border/80 bg-muted/80 p-2.5 text-[11px] text-muted-foreground">
             <div className="flex justify-between">
               <span>输出尺寸</span>
-              <span className="font-medium text-foreground">{formatResizeLabel(image.outputScalePercent)}</span>
+              <span className="font-medium text-foreground">{formatResizeLabel(image.outputScalePercent ?? image.resizePercent)}</span>
             </div>
             <div className="flex justify-between">
               <span>节省体积</span>

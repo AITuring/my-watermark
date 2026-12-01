@@ -27,8 +27,8 @@ type CropEditorProps = {
     viewportRect: ViewportRect;
     viewportSize: ViewportSize;
     shouldShowMinimap: boolean;
-    viewportRef: React.RefObject<HTMLDivElement | null>;
-    stageRef: React.RefObject<HTMLDivElement | null>;
+    viewportRef: React.RefObject<HTMLDivElement>;
+    stageRef: React.RefObject<HTMLDivElement>;
     onSaveCurrentCrop: () => void;
     onExportCurrent: () => void;
     onCustomAngleChange: (value: number) => void;

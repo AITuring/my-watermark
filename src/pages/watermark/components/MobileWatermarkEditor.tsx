@@ -6,13 +6,12 @@ import WatermarkColorControl from "./WatermarkColorControl";
 import WatermarkTextInput from "./WatermarkTextInput";
 import { useStableWatermarkImage } from "../hooks/useStableWatermarkImage";
 import React, { useState, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import {
     Stage,
     Layer,
     Image as KonvaImage,
     Transformer,
-    Line,
-    Text,
 } from "react-konva";
 import useImage from "use-image";
 import { WatermarkPosition, MixedWatermarkConfig } from "@/types";
@@ -20,20 +19,10 @@ import { Button } from "@/components/ui/button";
 import {
     Select,
     SelectContent,
-    SelectGroup,
     SelectItem,
-    SelectLabel,
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -41,7 +30,6 @@ import ImageUploader from "@/components/ImageUploader";
 import {
     ChevronLeft,
     ChevronRight,
-    Settings,
     Upload,
     Move,
     Images,
@@ -49,11 +37,10 @@ import {
 import Konva from "konva";
 import ImageWithFixedWidth from "@/pages/watermark/components/ImageWithFixedWidth";
 import {
-    getAdaptiveWatermarkBaseScale,
     getAdaptiveWatermarkRenderMetrics,
 } from "@/utils/watermark-editor";
 import { TRANSPARENT_WATERMARK_CONTRAST_OPACITY } from "@/utils/transparent-watermark";
-import { getWatermarkTextFieldLabels } from "../layout-presets";
+import { applyWatermarkLines, getWatermarkLineModel } from "../watermark-lines";
 
 // 绘制辅助线函数
 const drawGuideLines = (layer: Konva.Layer, width: number, height: number) => {
@@ -218,15 +205,10 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         width: 0,
         height: 0,
     });
-    const [stageSize, setStageSize] = useState({
-        width: window.innerWidth,
-        height: window.innerHeight * 0.6,
-    });
 
     // 水印相关设置
     const watermarkImage = useStableWatermarkImage(watermarkUrl);
     const transparentWatermarkImage = useStableWatermarkImage(transparentWatermarkUrl);
-    const [watermarkSize, setWatermarkSize] = useState({ width: 0, height: 0 });
     const [position, setPosition] = useState<WatermarkPosition>(() => {
         if (currentWatermarkPosition) {
             return currentWatermarkPosition;
@@ -250,29 +232,24 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         if(onConfigPatch) onConfigPatch(patch);
         else setMixedWatermarkConfig(prev=>({...prev,...patch}));
     };
-    const textFieldLabels = getWatermarkTextFieldLabels(mixedWatermarkConfig);
+    // One field per line, exactly as the watermark draws it (shared with 水印校对).
+    const lineModel = getWatermarkLineModel(mixedWatermarkConfig, watermarkMode === 'text');
+    const editLine = (index: number, value: string) => {
+        const values = lineModel.fields.map(field => field.value);
+        values[index] = value;
+        updateConfig(applyWatermarkLines(lineModel, values));
+    };
     const [localBatch, setLocalBatch] = useState<boolean>(false);
     const isBatch = batchEditing ?? localBatch;
     const setIsBatch = (value:boolean) => {setLocalBatch(value);onBatchEditingChange?.(value);};
 
     const [backgroundScale, setBackgroundScale] = useState(0.2);
 
-    const [watermarkStandardScale, setWatermarkStandardScale] = useState(0.1);
     // 添加：当前设置的比例，为了方便按钮操作
     const [currentScale, setCurrentScale] = useState(1);
 
-    const [backgroundFixWidthVW, setBackgroundFixWidthVW] = useState(
-        () => window.innerHeight * 0.8
-    );
-
     const [selectedPosition, setSelectedPosition] = useState<string>("");
     const [isFindingPosition, setIsFindingPosition] = useState(false);
-
-    // Settings Dialog State
-    const [settingsOpen, setSettingsOpen] = useState(false);
-
-    // Position Dialog State
-    const [positionDialogOpen, setPositionDialogOpen] = useState(false);
 
     // Active Tab State
     const [activeTab, setActiveTab] = useState<"transform" | "watermark">("transform");
@@ -384,22 +361,29 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
             const rotation = getRotation(touches[0], touches[1]);
 
             // 计算缩放比例
-            const scale = (distance / touchStartDistance) * initialScale;
+            const clampedScale = Math.max(
+                0.1,
+                Math.min(5, (distance / touchStartDistance) * initialScale)
+            );
             // 计算旋转角度
             const newRotation =
                 initialRotation +
                 ((rotation - touchStartRotation) * 180) / Math.PI;
 
-            // 更新位置
+            // 更新位置（遵循当前/全部编辑范围）
             const newPosition = {
                 ...position,
-                scaleX: Math.max(0.1, Math.min(5, scale)),
-                scaleY: Math.max(0.1, Math.min(5, scale)),
+                scaleX: clampedScale,
+                scaleY: clampedScale,
                 rotation: newRotation,
             };
+            setCurrentScale(clampedScale);
             setPosition(newPosition);
-            // Consider throttling this if performance is an issue
-            onTransform(newPosition);
+            if (isBatch) {
+                onAllTransform(newPosition);
+            } else {
+                onTransform(newPosition);
+            }
         }
     };
 
@@ -418,26 +402,12 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         setBackgroundImageUrl(backgroundPreviewUrl);
     }, [backgroundPreviewUrl]);
 
-    // 当背景图片加载完成时，计算并设置 watermarkStandardScale
+    // 当背景图片加载完成时结束加载状态
     useEffect(() => {
         if (backgroundImage && backgroundImageStatus === "loaded") {
             setIsLoading(false);
-            // 添加：计算水印标准化比例
-            if (watermarkImage) {
-                const standardScale = getAdaptiveWatermarkBaseScale(
-                    backgroundImage.naturalWidth,
-                    backgroundImage.naturalHeight,
-                    watermarkImage.naturalWidth
-                );
-                setWatermarkStandardScale(standardScale);
-            }
         }
-    }, [
-        backgroundImage,
-        backgroundImageStatus,
-        backgroundFixWidthVW,
-        watermarkImage,
-    ]);
+    }, [backgroundImage, backgroundImageStatus]);
 
     // 当背景图片加载完成时，更新背景图片的尺寸和舞台尺寸
     useEffect(() => {
@@ -471,45 +441,41 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
             }
 
             setBackgroundImageSize({ width, height });
-            setStageSize({ width, height });
             const scaleWidth = width / backgroundImage.naturalWidth;
             const scaleHeight = height / backgroundImage.naturalHeight;
             const scale = Math.min(scaleWidth, scaleHeight);
             setBackgroundScale(scale);
             // 修正：保持水印的 currentScale 为 1（由用户交互再改变）
-
         }
     }, [backgroundImage, backgroundImageStatus]);
 
-    // 当水印图片加载完成时，更新水印尺寸
+    // 当水印图片加载完成且无外部位置时，设置归一化的居中默认位置
     useEffect(() => {
-        if (watermarkImage && backgroundImageSize.width > 0) {
-            // 设置水印初始大小为背景图的20%宽度
-            const scale =
-                (backgroundImageSize.height * 0.2) /
-                watermarkImage.naturalHeight;
-            setWatermarkSize({
-                width: watermarkImage.naturalWidth * scale,
-                height: watermarkImage.naturalHeight * scale,
-            });
-
-            // 如果没有现有位置，则设置初始位置
-            if (!currentWatermarkPosition) {
-                setPosition({
-                    id: position.id,
-                    x:
-                        backgroundImageSize.width / 2 -
-                        (watermarkImage.naturalWidth * scale) / 2,
-                    y:
-                        backgroundImageSize.height / 2 -
-                        (watermarkImage.naturalHeight * scale) / 2,
-                    scaleX: scale,
-                    scaleY: scale,
-                    rotation: 0,
-                });
-            }
+        if (
+            watermarkImage &&
+            backgroundImage &&
+            backgroundImageSize.width > 0 &&
+            backgroundImageSize.height > 0 &&
+            !currentWatermarkPosition
+        ) {
+            const metrics = getAdaptiveWatermarkRenderMetrics(
+                backgroundImage.naturalWidth,
+                backgroundImage.naturalHeight,
+                watermarkImage,
+                1
+            );
+            const normalizedW = metrics.width / backgroundImage.naturalWidth;
+            const normalizedH = metrics.height / backgroundImage.naturalHeight;
+            setPosition((prev) => ({
+                id: prev.id,
+                x: Math.max(0, Math.min(1 - normalizedW, (1 - normalizedW) / 2)),
+                y: Math.max(0, Math.min(1 - normalizedH, (1 - normalizedH) / 2)),
+                scaleX: 1,
+                scaleY: 1,
+                rotation: 0,
+            }));
         }
-    }, [watermarkImage, backgroundImageSize, currentWatermarkPosition]);
+    }, [watermarkImage, backgroundImage, backgroundImageSize, currentWatermarkPosition]);
 
     // 绘制辅助线
     useEffect(() => {
@@ -530,41 +496,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
             oldLines.forEach((line) => line.destroy());
             layerRef.current.batchDraw();
         }
-    }, [
-        showGuideLines,
-        backgroundImageSize,
-        layerRef.current,
-        backgroundPreviewUrl,
-    ]);
-
-    // 初始化水印尺寸
-    useEffect(() => {
-        if (watermarkImage) {
-            console.log(
-                "watermarkImage",
-                watermarkImage.naturalWidth,
-                watermarkImage.naturalHeight,
-                backgroundScale
-            );
-            setWatermarkSize({
-                width: watermarkImage.naturalWidth * backgroundScale,
-                height: watermarkImage.naturalHeight * backgroundScale,
-            });
-        }
-    }, [watermarkImage, backgroundScale]);
-
-    useEffect(() => {
-        const stage = stageRef.current;
-        if (!stage) return;
-
-        const layer = stage.getLayers()[0];
-        if (!layer) return;
-        drawGuideLines(
-            layer,
-            backgroundImageSize.width,
-            backgroundImageSize.height
-        );
-    }, [backgroundImageSize.width, backgroundImageSize.height]);
+    }, [showGuideLines, backgroundImageSize, backgroundPreviewUrl]);
 
     // 修复：改进位置同步逻辑，避免冲突
     useEffect(() => {
@@ -717,25 +649,6 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         node.getLayer()?.batchDraw();
     };
 
-    // 更新水印尺寸
-    const updateWatermarkSize = (scale) => {
-        if (watermarkImage) {
-            const standardWatermarkWidth =
-                watermarkImage.naturalWidth * watermarkStandardScale;
-            const standardWatermarkHeight =
-                watermarkImage.naturalHeight * watermarkStandardScale;
-
-            const width = standardWatermarkWidth * backgroundScale * scale;
-            const height = standardWatermarkHeight * backgroundScale * scale;
-            if (width > 0 && height > 0) {
-                setWatermarkSize({
-                    width: width,
-                    height: height,
-                });
-            }
-        }
-    };
-
     // 处理水印变换结束事件
     const handleTransform = (e: Konva.KonvaEventObject<Event>) => {
         const node = e.target as Konva.Image;
@@ -826,8 +739,8 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         const pixelOffset = 4;
         const previewOffsetX = (pixelOffset / backgroundImage.naturalWidth) * backgroundImageSize.width;
         const previewOffsetY = (pixelOffset / backgroundImage.naturalHeight) * backgroundImageSize.height;
-        let leftTopX = centerX - renderWidth / 2 / backgroundImageSize.width;
-        let leftTopY = centerY - renderHeight / 2 / backgroundImageSize.height;
+        const leftTopX = centerX - renderWidth / 2 / backgroundImageSize.width;
+        const leftTopY = centerY - renderHeight / 2 / backgroundImageSize.height;
         const adjustedLeftTopX = Math.max(
             previewOffsetX / backgroundImageSize.width,
             Math.min(
@@ -858,127 +771,12 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         }
     };
 
-
-
-    // 更新参考线的函数
-    const updateGuideLines = () => {
-        if (
-            !layerRef.current ||
-            !showGuideLines ||
-            backgroundImageSize.width <= 0 ||
-            backgroundImageSize.height <= 0
-        )
-            return;
-
-        drawGuideLines(
-            layerRef.current,
-            backgroundImageSize.width,
-            backgroundImageSize.height
-        );
-    };
-
-    // 移动端简化的控制按钮
-    const handleRotate = (direction: "left" | "right") => {
-        const newRotation =
-            position.rotation + (direction === "left" ? -15 : 15);
-        const newPos = { ...position, rotation: newRotation };
-        setPosition(newPos);
-        if (isBatch) {
-            onAllTransform(newPos);
-        } else {
-            onTransform(newPos);
-        }
-        if (watermarkRef.current) {
-            watermarkRef.current.rotation(newRotation);
-            watermarkRef.current.getLayer()?.batchDraw();
-            if (transformerRef.current) {
-                transformerRef.current.nodes([watermarkRef.current]);
-                transformerRef.current.getLayer()?.batchDraw();
-            }
-        }
-    };
-
-    const handleScale = (action: "increase" | "decrease") => {
-        const factor = action === "increase" ? 1.1 : 0.9;
-        const minScale = 0.1;
-        const maxScale = 10;
-        let nextScale = currentScale * factor;
-        nextScale = Math.max(minScale, Math.min(maxScale, nextScale));
-
-        // 计算缩放后水印在预览中的尺寸
-        const previewMetrics =
-            watermarkImage && backgroundImage
-                ? getAdaptiveWatermarkRenderMetrics(
-                      backgroundImage.naturalWidth,
-                      backgroundImage.naturalHeight,
-                      watermarkImage,
-                      nextScale
-                  )
-                : { width: 0, height: 0 };
-
-        const previewWatermarkWidth = previewMetrics.width * backgroundScale;
-        const previewWatermarkHeight = previewMetrics.height * backgroundScale;
-
-        // 4px 安全边距换算到预览坐标
-        const pixelOffset = 4;
-        const previewOffsetX = backgroundImage
-            ? (pixelOffset / backgroundImage.naturalWidth) *
-              backgroundImageSize.width
-            : 0;
-        const previewOffsetY = backgroundImage
-            ? (pixelOffset / backgroundImage.naturalHeight) *
-              backgroundImageSize.height
-            : 0;
-
-        // 当前位置（像素）
-        let newX = position.x * backgroundImageSize.width;
-        let newY = position.y * backgroundImageSize.height;
-
-        // 边界夹紧
-        if (newX < previewOffsetX) newX = previewOffsetX;
-        if (newY < previewOffsetY) newY = previewOffsetY;
-        if (newX + previewWatermarkWidth > backgroundImageSize.width - previewOffsetX) {
-            newX = backgroundImageSize.width - previewWatermarkWidth - previewOffsetX;
-        }
-        if (newY + previewWatermarkHeight > backgroundImageSize.height - previewOffsetY) {
-            newY = backgroundImageSize.height - previewWatermarkHeight - previewOffsetY;
-        }
-
-        const actualX = backgroundImageSize.width ? newX / backgroundImageSize.width : 0;
-        const actualY = backgroundImageSize.height ? newY / backgroundImageSize.height : 0;
-
-        setCurrentScale(nextScale);
-
-        const newPos = {
-            id: position.id,
-            x: actualX,
-            y: actualY,
-            scaleX: nextScale,
-            scaleY: nextScale,
-            rotation: position.rotation,
-        };
-        setPosition(newPos);
-
-        if (isBatch) {
-            onAllTransform(newPos);
-        } else {
-            onTransform(newPos);
-        }
-
-        setSelectedPosition("");
-    };
-
     // 处理水印点击事件
     const onWatermarkSelect = () => {
         if (watermarkRef.current && transformerRef.current) {
             transformerRef.current.nodes([watermarkRef.current]);
-            transformerRef.current.getLayer().batchDraw();
+            transformerRef.current.getLayer()?.batchDraw();
         }
-    };
-
-    // 切换辅助线显示状态
-    const toggleGuideLines = () => {
-        setShowGuideLines(!showGuideLines);
     };
 
     // 修复：处理位置选择变化
@@ -989,7 +787,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
             void onSmartPosition(isBatch, currentScale)
                 .catch((error) => {
                     console.error("智能定位失败:", error);
-                    alert(error instanceof Error ? error.message : "智能定位失败，请重试");
+                    toast.error(error instanceof Error ? error.message : "智能定位失败，请重试");
                 })
                 .finally(() => {
                     setIsFindingPosition(false);
@@ -1291,30 +1089,30 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                 {/* 滑块控制组 - 极简布局 */}
                                 <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl p-3 space-y-3">
                                     <div className="flex items-center gap-2">
-                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">水印透明度</span>
+                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">水印透明度<span className="wm-scope-all">所有图片</span></span>
                                         <Slider value={[watermarkOpacity]} max={1} step={0.01} onValueChange={(v) => setWatermarkOpacity(v[0])} className="w-24 flex-shrink-0" />
                                         <span className="text-xs font-mono text-gray-500 w-7 text-right">{Math.round(watermarkOpacity * 100)}%</span>
                                         {/* <div className="w-px h-3 bg-gray-200 dark:bg-slate-700 mx-1"></div> */}
 
                                     </div>
                                     {transparentWatermarkEnabled && <div className="flex items-center gap-2">
-                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">透明水印</span>
+                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">透明水印<span className="wm-scope-all">所有图片</span></span>
                                         <Slider aria-label="透明水印透明度" value={[transparentWatermarkOpacity]} max={1} step={0.01} onValueChange={(v) => setTransparentWatermarkOpacity(v[0])} className="w-24 flex-shrink-0" />
                                         <span className="text-xs font-mono text-gray-500 w-7 text-right">{Math.round(transparentWatermarkOpacity * 100)}%</span>
                                     </div>}
 
                                     <div className="flex items-center gap-2">
-                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">导出质量</span>
+                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">导出质量<span className="wm-scope-all">所有图片</span></span>
                                         <Slider value={[quality]} max={1} step={0.01} onValueChange={(v) => setQuality(v[0])} className="w-24 flex-shrink-0" />
                                         <span className="text-xs font-mono text-gray-500 w-7 text-right">{Math.round(quality * 100)}%</span>
                                         {/* <div className="w-px h-3 bg-gray-200 dark:bg-slate-700 mx-1"></div> */}
-                                        <div className="flex items-center gap-1.5 cursor-pointer ml-auto" onClick={() => setShowGuideLines(!showGuideLines)}>
+                                        <label className="flex items-center gap-1.5 cursor-pointer ml-auto">
                                             <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">辅助线</span>
                                             <Switch aria-label="辅助线" checked={showGuideLines} onCheckedChange={setShowGuideLines} />
-                                        </div>
+                                        </label>
                                     </div>
                                     <div className="space-y-2">
-                                        <Label htmlFor="wm-mobile-copyright">版权声明 · EXIF</Label>
+                                        <Label htmlFor="wm-mobile-copyright">版权声明 · EXIF<span className="wm-scope-all">所有图片</span></Label>
                                         <input id="wm-mobile-copyright" className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={copyrightStatement} maxLength={120} onChange={event => setCopyrightStatement(event.target.value)} placeholder="作者或版权信息" />
                                     </div>
                                 </div>
@@ -1368,28 +1166,24 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                         </ImageUploader>
                                     </div>}
 
-                                    <div className="space-y-2">
-                                        <Label>{textFieldLabels.textLine1}</Label>
-                                        <WatermarkTextInput type="text" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" title={textFieldLabels.textLine1Placeholder} aria-label={textFieldLabels.textLine1} maxLength={120} placeholder={textFieldLabels.textLine1Placeholder} value={mixedWatermarkConfig.textLine1} onValueChange={(value)=>setMixedWatermarkConfig(prev=>({ ...prev, textLine1: value }))} />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label>{textFieldLabels.textLine2}</Label>
-                                        <WatermarkTextInput type="text" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" title={textFieldLabels.textLine2Placeholder} aria-label={textFieldLabels.textLine2} maxLength={120} placeholder={textFieldLabels.textLine2Placeholder} value={mixedWatermarkConfig.textLine2} onValueChange={(value)=>setMixedWatermarkConfig(prev=>({ ...prev, textLine2: value }))} />
-                                    </div>
+                                    {lineModel.fields.map((field, index) => <div key={index} className="space-y-2">
+                                        <Label>{field.label}</Label>
+                                        <WatermarkTextInput type="text" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" title={field.placeholder} aria-label={field.label} maxLength={240} placeholder={field.placeholder} value={field.value} onValueChange={(value) => editLine(index, value)} />
+                                    </div>)}
                                     <WatermarkColorControl label="文字颜色" value={mixedWatermarkConfig.color} onAuto={onAutoColor}
                                         onChange={color => updateConfig({color})} />
                                     {watermarkMode === "mixed" && <WatermarkColorControl label="Logo颜色" autoLabel="智能" value={mixedWatermarkConfig.iconColor || mixedWatermarkConfig.color} onAuto={onAutoLogoColor}
                                         onChange={iconColor => updateConfig({iconColor})} />}
-                                    <WatermarkFontPicker label={mixedWatermarkConfig.compactMode?'名称字体':'统一字体'} value={mixedWatermarkConfig.fontId} text={[mixedWatermarkConfig.textLine1,mixedWatermarkConfig.textLine2].filter(Boolean).join(' · ')}
+                                    <WatermarkFontPicker scopeNote="所有图片" label={mixedWatermarkConfig.compactMode?'名称字体':'统一字体'} value={mixedWatermarkConfig.fontId} text={[mixedWatermarkConfig.textLine1,mixedWatermarkConfig.textLine2].filter(Boolean).join(' · ')}
                                         onChange={fontId => updateConfig({fontId,captionFontId:fontId})} />
-                                    {mixedWatermarkConfig.compactMode && <WatermarkFontPicker label="作者字体" value={mixedWatermarkConfig.authorFontId||mixedWatermarkConfig.fontId} text={mixedWatermarkConfig.compactAuthor??'笑谈间气吐霓虹'} onChange={authorFontId=>updateConfig({authorFontId})}/>}
+                                    {mixedWatermarkConfig.compactMode && <WatermarkFontPicker scopeNote="所有图片" label="作者字体" value={mixedWatermarkConfig.authorFontId||mixedWatermarkConfig.fontId} text={mixedWatermarkConfig.compactAuthor??'笑谈间气吐霓虹'} onChange={authorFontId=>updateConfig({authorFontId})}/>}
                                     <label className="flex items-center justify-between rounded-lg border border-input px-3 py-2 text-sm" title="显示图案、时代、名称和作者署名"><span>精简模式</span><Switch aria-label="精简模式" checked={Boolean(mixedWatermarkConfig.compactMode)} onCheckedChange={compactMode=>updateConfig({compactMode})}/></label>
                 {mixedWatermarkConfig.compactMode && <label className="wm-copyright-field"><span className="wm-label">作者名称</span><input aria-label="作者名称" className="wm-text-input" value={mixedWatermarkConfig.compactAuthor??'笑谈间气吐霓虹'} maxLength={120} onChange={event=>updateConfig({compactAuthor:event.target.value})} placeholder="笑谈间气吐霓虹" /></label>}
                                     <WatermarkLayoutControl config={{...mixedWatermarkConfig,textOnly:watermarkMode==='text'}} onChange={updateConfig}/>
                                 </div>
                             )}
                             {transparentWatermarkEnabled && <div className="space-y-3 rounded-xl bg-gray-50 p-3 dark:bg-slate-800/50">
-                                <Label>独立透明水印</Label>
+                                <Label>独立透明水印<span className="wm-scope-all">所有图片</span></Label>
                                 <WatermarkColorControl label="独立水印颜色" autoLabel="原色" value={transparentWatermarkColor || '#ffffff'} onAuto={() => onTransparentWatermarkColorChange('transparent')} onChange={onTransparentWatermarkColorChange} />
                                 <div className="flex items-center gap-2">
                                     <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">独立水印大小</span>
@@ -1430,8 +1224,8 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                         <span className="text-xs font-medium">水印</span>
                     </Button>
                     <div className="flex items-center gap-3 pl-2 text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
-                        <label htmlFor="wm-mobile-blur" className="flex items-center gap-1.5">背景模糊<Switch id="wm-mobile-blur" checked={watermarkBlur} onCheckedChange={setWatermarkBlur}/></label>
-                        <label htmlFor="wm-mobile-transparent" className="flex items-center gap-1.5">透明水印<Switch id="wm-mobile-transparent" checked={transparentWatermarkEnabled} onCheckedChange={setTransparentWatermarkEnabled}/></label>
+                        <label htmlFor="wm-mobile-blur" className="flex items-center gap-1.5">背景模糊<span className="wm-scope-all">所有图片</span><Switch id="wm-mobile-blur" checked={watermarkBlur} onCheckedChange={setWatermarkBlur}/></label>
+                        <label htmlFor="wm-mobile-transparent" className="flex items-center gap-1.5">透明水印<span className="wm-scope-all">所有图片</span><Switch id="wm-mobile-transparent" checked={transparentWatermarkEnabled} onCheckedChange={setTransparentWatermarkEnabled}/></label>
                     </div>
                 </div>
             </div>

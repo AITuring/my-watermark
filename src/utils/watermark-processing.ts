@@ -466,7 +466,7 @@ export async function processImage(
             placement.crop.width,
             placement.crop.height,
             -placement.width / 2, -placement.height / 2, placement.width, placement.height);
-        if (protectionPlacement) {
+        if (protectionPlacement && transparentWatermark) {
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             const contrastMask = createWatermarkContrastMask(
                 transparentWatermark.image,
@@ -476,6 +476,10 @@ export async function processImage(
             );
             drawWatermarkContrastMask(ctx, contrastMask, protectionPlacement.x - overlayLeft, protectionPlacement.y - overlayTop,
                 protectionPlacement.width, protectionPlacement.height, protectionPlacement.opacity);
+            if (contrastMask) {
+                contrastMask.width = 0;
+                contrastMask.height = 0;
+            }
             ctx.globalAlpha = protectionPlacement.opacity;
             ctx.drawImage(transparentWatermark.image,
                 protectionPlacement.crop.x,
@@ -487,9 +491,15 @@ export async function processImage(
                 protectionPlacement.width,
                 protectionPlacement.height);
         }
-        const overlay = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
-            (blob) => blob ? resolve(blob) : reject(new Error('大图水印图层生成失败')), 'image/png'
-        ));
+        let overlay: Blob;
+        try {
+            overlay = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+                (blob) => blob ? resolve(blob) : reject(new Error('大图水印图层生成失败')), 'image/png'
+            ));
+        } finally {
+            canvas.width = 0;
+            canvas.height = 0;
+        }
         onProgress?.(55);
         const composited = await compositeLargeImage(file, overlay, {
             x: overlayLeft, y: overlayTop, quality: Math.round(Math.max(0.01, Math.min(1, quality)) * 100),
@@ -581,8 +591,10 @@ export async function processImage(
                     );
                     drawWatermarkContrastMask(ctx, contrastMask, protectionPlacement.x, protectionPlacement.y,
                         protectionPlacement.width, protectionPlacement.height, protectionPlacement.opacity);
-                    contrastMask.width = 0;
-                    contrastMask.height = 0;
+                    if (contrastMask) {
+                        contrastMask.width = 0;
+                        contrastMask.height = 0;
+                    }
                     ctx.save();
                     ctx.globalAlpha = protectionPlacement.opacity;
                     ctx.drawImage(

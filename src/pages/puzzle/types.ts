@@ -3,8 +3,8 @@ import type { UniqueIdentifier } from "@dnd-kit/core";
 import type { Photo, RenderImageProps } from "react-photo-album";
 
 export interface AspectRatio {
-    width: number;
-    height: number;
+    width: number | null;
+    height: number | null;
     label: string;
 }
 
