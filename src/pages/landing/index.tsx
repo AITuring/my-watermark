@@ -220,7 +220,6 @@ const LANDING_ICON_MAP: Record<(typeof appCatalog)[number]["id"], LucideIcon> = 
     "color-match": Palette,
     split: SquareSplitVertical,
     crop: Crop,
-    "artifact-ai": BookOpen,
     "song-paintings": BookOpen,
     "song-paintings-me": BookOpen,
     wenwu: Landmark,

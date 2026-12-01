@@ -107,14 +107,6 @@ export const appCatalog: AppCatalogItem[] = [
         component: () => import("../pages/crop"),
     },
     {
-        id: "artifact-ai",
-        label: "文物百科",
-        url: "/artifact-ai",
-        icon: "lucide:book-open",
-        description: "输入问题快速查文物背景，适合做讲解和科普笔记",
-        component: () => import("../pages/artifact-ai"),
-    },
-    {
         id: "song-paintings",
         label: "宋画全集",
         url: "/song-paintings",

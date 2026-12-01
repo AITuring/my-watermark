@@ -14,8 +14,8 @@ export function routeChunks(id: string): string | undefined {
     }
     // These controls are not part of the landing page's initial navigation.
     // Keep their implementation out of the shell while grouping tool controls.
-    if (/\/node_modules\/@radix-ui\/react-(?:dialog|select|slider|tabs|progress|switch|scroll-area|label|hover-card)\//.test(normalized)
-        || /\/src\/components\/ui\/(?:dialog|select|slider|tabs|progress|switch|scroll-area|label|hover-card)\.tsx$/.test(normalized)) {
+    if (/\/node_modules\/@radix-ui\/react-(?:dialog|select|slider|tabs|progress|switch|scroll-area|label)\//.test(normalized)
+        || /\/src\/components\/ui\/(?:dialog|select|slider|tabs|progress|switch|scroll-area|label)\.tsx$/.test(normalized)) {
         return "ui-controls";
     }
     if (/\/node_modules\/(?:@radix-ui\/[^/]+|@floating-ui\/[^/]+|lucide-react|class-variance-authority|clsx|tailwind-merge|aria-hidden|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|use-callback-ref|use-sidecar|get-nonce|detect-node-es|tslib)\//.test(normalized)
