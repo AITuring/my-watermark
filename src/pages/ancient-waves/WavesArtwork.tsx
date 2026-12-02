@@ -226,7 +226,7 @@ export default function WavesArtwork({ playing, canvasRef }: WavesArtworkProps) 
                 while (accumulator >= 1 / 60) {
                     water.step(1 / 60);
                     breakingWater.step(1 / 60, water);
-                    referenceInk.step();
+                    referenceInk.step(1 / 60);
                     accumulator -= 1 / 60;
                 }
                 updateBreakingGeometry();
