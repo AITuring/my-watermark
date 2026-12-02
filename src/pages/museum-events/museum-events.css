@@ -1,9 +1,3 @@
-#root:has(.ex-page) {
-    width: 100%;
-    min-width: 0;
-    flex: 1 1 auto;
-}
-
 .ex-page {
     --ex-wall: #f7f5f0;
     --ex-surface: #fdfcf9;
