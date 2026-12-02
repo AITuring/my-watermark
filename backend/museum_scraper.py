@@ -1162,6 +1162,7 @@ class ExhibitionEvent:
     city_slug: str = ""
     cover_url: str = ""
     poster_url: str = ""
+    gallery: List[Dict[str, str]] = field(default_factory=list)
     rating_stars: float = 0.0
     likes_count: int = 0
     source: str = ""
@@ -1232,11 +1233,227 @@ def _to_highlights(value: Any) -> List[str]:
     if value is None:
         return []
     if isinstance(value, list):
-        return [str(item).strip() for item in value if str(item).strip()][:6]
-    if isinstance(value, str):
-        parts = re.split(r"[；;。.!?\n]+", value)
-        return [p.strip() for p in parts if p.strip()][:6]
-    return []
+        raw_items = [str(item).strip() for item in value if str(item).strip()]
+    elif isinstance(value, str):
+        parts = re.split(r"(?:[；;。！？\n]+|(?<!\d)\.(?!\d)\s+)", value)
+        raw_items = [p.strip() for p in parts if p.strip()]
+    else:
+        return []
+    return _clean_highlights(raw_items)[:6]
+
+
+_COPYRIGHT_TAIL_RE = re.compile(
+    r"(?:展览现场\s*)?©\s*iDaily\s*Media.*$|版权所有[，,、\s]*未经授权禁止使用.*$",
+    re.IGNORECASE,
+)
+_CJK_INNER_SPACE_RE = re.compile(
+    r"(?<=[\u4e00-\u9fa5，。、；：！？（）「」《》【】])\s+(?=[\u4e00-\u9fa5，。、；：！？（）「」《》【】])"
+)
+
+
+def _clean_cjk_spacing(text: str) -> str:
+    cleaned = re.sub(r"\s+", " ", (text or "")).strip()
+    return _CJK_INNER_SPACE_RE.sub("", cleaned)
+
+
+def _clean_highlights(items: List[str]) -> List[str]:
+    cleaned: List[str] = []
+    for item in items:
+        text = _COPYRIGHT_TAIL_RE.sub("", str(item or "")).strip()
+        text = _clean_cjk_spacing(text).strip(" 。；;·")
+        if not text:
+            continue
+        if "idaily media" in text.lower() or "未经授权禁止使用" in text:
+            continue
+        if text in {"展览现场", "部分展品", "展品欣赏"}:
+            continue
+        cleaned.append(text)
+    return cleaned
+
+
+CITY_SLUG_INFO: Dict[str, tuple[str, str, bool]] = {
+    # Domestic single-city (slug -> (canonical_city, region, allow_prefecture_subcity))
+    "beijing": ("北京", "domestic", False),
+    "shanghai": ("上海", "domestic", False),
+    "guangzhou": ("广州", "domestic", False),
+    "shenzhen": ("深圳", "domestic", False),
+    "hangzhou": ("杭州", "domestic", False),
+    "suzhou": ("苏州", "domestic", False),
+    "nanjing": ("南京", "domestic", False),
+    "ningbo": ("宁波", "domestic", False),
+    "chengdu": ("成都", "domestic", False),
+    "chongqing": ("重庆", "domestic", False),
+    "xian": ("西安", "domestic", False),
+    "wuhan": ("武汉", "domestic", False),
+    "changsha": ("长沙", "domestic", False),
+    "hefei": ("合肥", "domestic", False),
+    "tianjin": ("天津", "domestic", False),
+    "taiyuan": ("太原", "domestic", False),
+    "shenyang": ("沈阳", "domestic", False),
+    "changchun": ("长春", "domestic", False),
+    "kunming": ("昆明", "domestic", False),
+    "xiamen": ("厦门", "domestic", False),
+    "qingdao": ("青岛", "domestic", False),
+    "dalian": ("大连", "domestic", False),
+    "harbin": ("哈尔滨", "domestic", False),
+    "fuzhou": ("福州", "domestic", False),
+    "wuxi": ("无锡", "domestic", False),
+    "hongkong": ("香港", "domestic", False),
+    "macao": ("澳门", "domestic", False),
+    "taipei": ("台北", "domestic", False),
+    # Domestic multi-city / provincial hubs
+    "zhengzhou": ("郑州", "domestic", True),
+    "jinan": ("济南", "domestic", True),
+    "gansu": ("兰州", "domestic", True),
+    "guangxi": ("南宁", "domestic", True),
+    "hebei": ("石家庄", "domestic", True),
+    "jiangxi": ("南昌", "domestic", True),
+    "heilongjiang": ("哈尔滨", "domestic", True),
+    # Overseas cities
+    "tokyo": ("东京", "overseas", False),
+    "osaka": ("大阪", "overseas", False),
+    "kyoto-nara": ("京都·奈良", "overseas", False),
+    "nagoya": ("名古屋", "overseas", False),
+    "singapore": ("新加坡", "overseas", False),
+    "paris": ("巴黎", "overseas", False),
+    "london": ("伦敦", "overseas", False),
+    "berlin": ("柏林", "overseas", False),
+    "zurich": ("苏黎世", "overseas", False),
+    "geneva": ("日内瓦", "overseas", False),
+    "newyork": ("纽约", "overseas", False),
+    "washington": ("华盛顿", "overseas", False),
+    "vancouver": ("温哥华", "overseas", False),
+    "sydney": ("悉尼", "overseas", False),
+    "seoul": ("首尔", "overseas", False),
+    "rome": ("罗马", "overseas", False),
+    "milan": ("米兰", "overseas", False),
+    "florence": ("佛罗伦萨", "overseas", False),
+    "madrid": ("马德里", "overseas", False),
+    "barcelona": ("巴塞罗那", "overseas", False),
+    "amsterdam": ("阿姆斯特丹", "overseas", False),
+    "vienna": ("维也纳", "overseas", False),
+    "melbourne": ("墨尔本", "overseas", False),
+    "losangeles": ("洛杉矶", "overseas", False),
+    "sanfrancisco": ("旧金山", "overseas", False),
+    "boston": ("波士顿", "overseas", False),
+    "chicago": ("芝加哥", "overseas", False),
+    "toronto": ("多伦多", "overseas", False),
+}
+
+_PROVINCE_PREFIX_RE = re.compile(
+    r"^(?:黑龙江|内蒙古|宁夏回族|新疆维吾尔|广西壮族|西藏|[\u4e00-\u9fa5]{2,3})(?:省|自治区)?"
+)
+_KNOWN_SUBCITIES = (
+    "郑州", "洛阳", "安阳", "开封", "南阳", "商丘", "新乡", "许昌",
+    "济南", "青岛", "烟台", "威海", "淄博", "曲阜", "济宁", "潍坊", "临沂",
+    "兰州", "敦煌", "酒泉", "嘉峪关", "天水", "武威", "张掖",
+    "南宁", "桂林", "柳州", "玉林", "北海", "梧州",
+    "石家庄", "保定", "唐山", "邯郸", "定州", "秦皇岛", "承德", "沧州", "邢台", "张家口",
+    "南昌", "景德镇", "赣州", "吉安", "井冈山", "瑞金", "九江", "上饶", "抚州",
+    "哈尔滨", "大庆", "齐齐哈尔", "牡丹江", "佳木斯",
+)
+_MUSEUM_STATUS_PREFIX_RE = re.compile(
+    r"^(?:(?:已结束|未开始|进行中|即将结束|闭馆中|暂停开放|暂闭|展讯)\s*[|｜·\-:：]?\s*)+"
+)
+_MUSEUM_PAREN_HALL_RE = re.compile(
+    r"[（(]([^（）()]{1,36})[）)]\s*$"
+)
+_HALL_INDICATOR_RE = re.compile(
+    r"(?:展厅|展区|展室|临展|特展|陈列室|大宴会厅|宴会厅|北广场|南广场|广场|负一层|地下|一层|二层|三层|四层|五层|\d+层|\d+楼|B\d|F\d|\dF|厅$|楼$|层$)"
+)
+_MUSEUM_TRAILING_HALL_RE = re.compile(
+    r"^(.*?[）)])\s*([一二三四五六七八九十\dA-Za-z]+(?:层|楼|号)?(?:临展|特展|主题)?展厅.*)$"
+)
+_PERMANENT_TEXT_RE = re.compile(
+    r"常设展|常设陈列|长期陈列|长期展出|永久展|-\s*待定|至\s*待定"
+)
+
+
+def _clean_museum_and_hall(museum: str, hall: str = "") -> tuple[str, str]:
+    clean_museum = _MUSEUM_STATUS_PREFIX_RE.sub("", (museum or "").strip()).strip()
+    clean_hall = _clean_cjk_spacing(hall or "")
+
+    trailing_match = _MUSEUM_TRAILING_HALL_RE.match(clean_museum)
+    if trailing_match:
+        clean_museum = trailing_match.group(1).strip()
+        extracted = trailing_match.group(2).strip()
+        if not clean_hall:
+            clean_hall = extracted
+
+    paren_match = _MUSEUM_PAREN_HALL_RE.search(clean_museum)
+    if paren_match:
+        inner = paren_match.group(1).strip()
+        # Only move floor/gallery annotations to hall; keep branch/foreign names on museum
+        if _HALL_INDICATOR_RE.search(inner) and not re.search(r"(?:东馆|西馆|北馆|南馆|本部|分馆|淮海路馆|主馆)$", inner):
+            base = clean_museum[:paren_match.start()].strip()
+            if base:
+                clean_museum = base
+                if not clean_hall:
+                    clean_hall = inner
+                elif inner not in clean_hall:
+                    clean_hall = f"{inner} · {clean_hall}"
+
+    clean_museum = clean_museum or "未知场馆"
+    if clean_hall == clean_museum:
+        clean_hall = ""
+    elif clean_hall.startswith(clean_museum):
+        stripped_hall = clean_hall[len(clean_museum):].strip()
+        if stripped_hall.startswith(("（", "(")) and stripped_hall.endswith(("）", ")")):
+            stripped_hall = stripped_hall[1:-1].strip()
+        clean_hall = stripped_hall
+    return clean_museum, clean_hall
+
+
+def _fix_invalid_iso_date(value: str) -> str:
+    text = (value or "").strip()
+    if not text:
+        return ""
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", text)
+    if not m:
+        return _normalize_date_text(text) or ""
+    year = int(m.group(1))
+    month = int(m.group(2))
+    day = int(m.group(3))
+    if year > 2050 and 2900 <= year <= 2999:
+        year = 2000 + (year % 100)
+    if year < 1990 or year > 2040:
+        return ""
+    try:
+        return date(year, month, day).strftime("%Y-%m-%d")
+    except ValueError:
+        return ""
+
+
+def _is_permanent_open_hours(title: str, open_hours: str) -> bool:
+    return bool(_PERMANENT_TEXT_RE.search(f"{title or ''} {open_hours or ''}"))
+
+
+def _normalize_event_dates(
+    start_date: str,
+    end_date: str,
+    title: str = "",
+    open_hours: str = "",
+) -> tuple[str, str]:
+    permanent = _is_permanent_open_hours(title, open_hours)
+    oh_start, oh_end = _icity_normalize_date_range(open_hours or "")
+    s = _fix_invalid_iso_date(oh_start or start_date)
+    e = _fix_invalid_iso_date(oh_end or end_date)
+
+    if permanent:
+        anchor = s or e or _fix_invalid_iso_date(start_date) or _fix_invalid_iso_date(end_date)
+        return anchor, anchor
+
+    if s and e and e < s:
+        # Prefer dates directly parsed from open_hours if available; otherwise swap
+        if oh_start and oh_end and oh_end >= oh_start:
+            return oh_start, oh_end
+        return e, s
+
+    if s and not e:
+        return s, s
+    if e and not s:
+        return e, e
+    return s, e
 
 
 def _extract_number_value(value: Any) -> int:
@@ -1534,33 +1751,307 @@ def _ensure_event_storage():
     EVENT_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
+def _canonical_source_url(url: str) -> str:
+    return (url or "").strip().rstrip("/").lower()
+
+
 def _event_dedupe_key(event: ExhibitionEvent) -> str:
-    return f"{event.title}|{event.museum}|{event.city}|{event.start_date}|{event.end_date}"
+    canonical_url = _canonical_source_url(event.source_url)
+    if canonical_url:
+        return f"url:{canonical_url}"
+    museum_clean, _ = _clean_museum_and_hall(event.museum, event.hall)
+    slug = (event.city_slug or "").strip().lower()
+    return f"meta:{(event.title or '').strip()}|{museum_clean}|{slug or (event.city or '').strip()}"
+
+
+def _stable_event_id(source_url: str, fallback_seed: str) -> str:
+    seed = _canonical_source_url(source_url) or fallback_seed
+    return f"evt-{hashlib.md5(seed.encode('utf-8')).hexdigest()[:16]}"
+
+
+_GALLERY_HEADING_RE = re.compile(
+    r"^(?:部分展品|部分展出作品|精选展品|重点展品|展品欣赏|展品预览|主要展品|展出作品)[：:\s]*$"
+)
+_GALLERY_SECTION_CAPTION_RE = re.compile(
+    r"^(?:展览现场|展览海报|展厅现场|现场实景|部分展览现场)[：:\s]*$"
+)
+
+
+def _clean_gallery(items: Any) -> List[Dict[str, str]]:
+    if not isinstance(items, list):
+        return []
+    cleaned: List[Dict[str, str]] = []
+    seen: set[str] = set()
+    for item in items:
+        if isinstance(item, str):
+            url = item.strip()
+            caption = ""
+        elif isinstance(item, dict):
+            url = str(item.get("url", "")).strip()
+            caption = _COPYRIGHT_TAIL_RE.sub("", _clean_cjk_spacing(str(item.get("caption", "")))).strip(" ：:。；;")
+        else:
+            continue
+        if not url or not url.startswith(("http://", "https://")):
+            continue
+        lower = url.lower()
+        if any(skip in lower for skip in ("imsm-top", "download", "favicon", "qrcode", "logo")):
+            continue
+        if url in seen:
+            continue
+        seen.add(url)
+        cleaned.append({"url": url, "caption": caption[:140]})
+        if len(cleaned) >= 12:
+            break
+    return cleaned
+
+
+def _extract_icity_content_and_gallery(
+    soup: BeautifulSoup,
+    base_url: str,
+) -> tuple[List[str], str, List[Dict[str, str]]]:
+    content = soup.select_one("div.content")
+    if not content:
+        return [], "", []
+
+    tokens: List[tuple[str, str]] = []
+    text_buf: List[str] = []
+
+    def flush_text():
+        if not text_buf:
+            return
+        joined = _COPYRIGHT_TAIL_RE.sub("", _clean_cjk_spacing("".join(text_buf))).strip()
+        text_buf.clear()
+        if joined and "idaily media" not in joined.lower() and "未经授权禁止使用" not in joined:
+            tokens.append(("text", joined))
+
+    def walk(node: Any):
+        name = getattr(node, "name", None)
+        if name is None:
+            text_buf.append(str(node))
+            return
+        if name in ("script", "style", "link", "noscript"):
+            return
+        if name == "p" and "grey" in (node.get("class") or []):
+            return
+        if name == "br":
+            flush_text()
+            return
+        if name == "img":
+            flush_text()
+            src = (node.get("src") or node.get("data-src") or "").strip()
+            if src:
+                tokens.append(("img", urljoin(base_url, src)))
+            return
+        is_block = name in ("p", "div", "figure", "figcaption", "h1", "h2", "h3", "h4", "li")
+        if is_block:
+            flush_text()
+        for child in node.children:
+            walk(child)
+        if is_block:
+            flush_text()
+
+    walk(content)
+    flush_text()
+
+    intro_blocks: List[str] = []
+    gallery_raw: List[Dict[str, str]] = []
+    seen_img = False
+    pending_caption = ""
+    current_section_label = ""
+
+    for kind, value in tokens:
+        if kind == "text":
+            cleaned = value.strip(" ：:")
+            if not cleaned:
+                continue
+            if _GALLERY_HEADING_RE.match(cleaned):
+                seen_img = True
+                pending_caption = ""
+                current_section_label = ""
+                continue
+            if _GALLERY_SECTION_CAPTION_RE.match(cleaned):
+                seen_img = True
+                current_section_label = cleaned
+                pending_caption = cleaned
+                continue
+            if not seen_img:
+                intro_blocks.append(value)
+                pending_caption = cleaned
+            else:
+                pending_caption = cleaned
+        elif kind == "img":
+            caption = pending_caption or current_section_label
+            # If this is the first image and the immediately preceding text was a short exhibit caption
+            # (not a full prose paragraph), move it from intro_blocks to caption
+            if not seen_img and intro_blocks and caption == intro_blocks[-1].strip(" ：:"):
+                looks_like_caption = len(caption) <= 100 and "。" not in caption[:-1]
+                if looks_like_caption:
+                    intro_blocks.pop()
+                else:
+                    caption = ""
+            seen_img = True
+            gallery_raw.append({"url": value, "caption": caption})
+            pending_caption = ""
+
+    intro_text = " ".join(intro_blocks).strip()
+    if len(intro_blocks) >= 2:
+        highlights = _clean_highlights(intro_blocks)[:6]
+    elif intro_blocks and len(intro_blocks[0]) <= 240:
+        highlights = _clean_highlights(intro_blocks)[:6]
+    else:
+        highlights = _to_highlights(intro_text)[:6]
+    raw_excerpt = _COPYRIGHT_TAIL_RE.sub("", _clean_cjk_spacing(intro_text)).strip()[:240]
+    gallery = _clean_gallery(gallery_raw)
+    return highlights, raw_excerpt, gallery
+
+
+async def backfill_exhibition_gallery(
+    only_active_since: str = "",
+    concurrency: int = 12,
+    max_events: int = 0,
+) -> Dict[str, Any]:
+    """Backfill exhibit gallery photos & clean curatorial paragraphs for existing JSON records."""
+    events = _load_events_from_json()
+    if not events:
+        return {"total": 0, "updated": 0, "failed": 0}
+
+    targets: List[ExhibitionEvent] = []
+    for ev in events:
+        if ev.gallery:
+            continue
+        if not ev.source_url or "art.icity.ly/events/" not in ev.source_url:
+            continue
+        if only_active_since:
+            is_perm = _is_permanent_open_hours(ev.title, ev.open_hours) or (ev.start_date == ev.end_date)
+            if not is_perm and ev.end_date and ev.end_date < only_active_since:
+                continue
+        targets.append(ev)
+
+    if max_events > 0:
+        targets = targets[:max_events]
+
+    if not targets:
+        return {"total": len(events), "targets": 0, "updated": 0, "failed": 0}
+
+    semaphore = asyncio.Semaphore(max(1, concurrency))
+    updated = 0
+    failed = 0
+
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True, verify=False) as client:
+        async def fetch_one(ev: ExhibitionEvent):
+            nonlocal updated, failed
+            async with semaphore:
+                try:
+                    resp = await client.get(ev.source_url, headers=_icity_headers())
+                    if resp.status_code != 200:
+                        failed += 1
+                        return
+                    soup = BeautifulSoup(resp.text, "html.parser")
+                    hl, excerpt, gallery = _extract_icity_content_and_gallery(soup, ev.source_url)
+                    if gallery:
+                        ev.gallery = gallery
+                    if hl:
+                        ev.highlights = hl
+                    if excerpt:
+                        ev.raw_excerpt = excerpt
+                    updated += 1
+                except Exception:
+                    failed += 1
+
+        await asyncio.gather(*(fetch_one(ev) for ev in targets))
+
+    merged = merge_exhibition_events(events, [])
+    _persist_events(merged)
+    return {
+        "total": len(merged),
+        "targets": len(targets),
+        "updated": updated,
+        "failed": failed,
+        "with_gallery": sum(1 for e in merged if e.gallery),
+    }
+
+
+def normalize_exhibition_event(event: ExhibitionEvent) -> ExhibitionEvent:
+    city_slug = (event.city_slug or "").strip().lower()
+    address = _clean_cjk_spacing(event.address or "")
+    title = _clean_cjk_spacing(event.title or "")
+    open_hours = _clean_cjk_spacing(event.open_hours or "")
+    fee = _clean_cjk_spacing(event.fee or "")
+    museum, hall = _clean_museum_and_hall(event.museum or "", event.hall or "")
+    city = _icity_extract_city(address, fallback="", city_slug=city_slug, raw_city=event.city or "")
+    start_date, end_date = _normalize_event_dates(
+        event.start_date or "",
+        event.end_date or "",
+        title=title,
+        open_hours=open_hours,
+    )
+    highlights = _clean_highlights(event.highlights or [])[:6]
+    gallery = _clean_gallery(event.gallery or [])
+    raw_excerpt = _COPYRIGHT_TAIL_RE.sub("", _clean_cjk_spacing(event.raw_excerpt or "")).strip()[:240]
+    source_url = (event.source_url or "").strip()
+    event_id = event.id or _stable_event_id(source_url, f"{title}|{museum}|{city_slug or city}")
+    # iDaily/icity pages do not provide structured ratings/likes; never keep scraped noise
+    rating_stars = 0.0 if (event.source or "") == "icity" else event.rating_stars
+    likes_count = 0 if (event.source or "") == "icity" else event.likes_count
+
+    return ExhibitionEvent(
+        id=event_id,
+        title=title,
+        museum=museum,
+        city=city,
+        start_date=start_date,
+        end_date=end_date,
+        highlights=highlights,
+        address=address,
+        hall=hall,
+        fee=fee,
+        open_hours=open_hours,
+        city_slug=city_slug,
+        cover_url=(event.cover_url or "").strip(),
+        poster_url=(event.poster_url or "").strip(),
+        gallery=gallery,
+        rating_stars=rating_stars,
+        likes_count=likes_count,
+        source=(event.source or "").strip(),
+        source_url=source_url,
+        updated_at=(event.updated_at or "").strip(),
+        raw_excerpt=raw_excerpt,
+    )
 
 
 def _merge_event_record(existing: ExhibitionEvent, incoming: ExhibitionEvent) -> ExhibitionEvent:
-    return ExhibitionEvent(
-        id=incoming.id or existing.id,
-        title=incoming.title or existing.title,
-        museum=incoming.museum or existing.museum,
-        city=incoming.city or existing.city,
-        start_date=incoming.start_date or existing.start_date,
-        end_date=incoming.end_date or existing.end_date,
-        highlights=incoming.highlights if incoming.highlights else existing.highlights,
-        address=incoming.address or existing.address,
-        hall=incoming.hall or existing.hall,
-        fee=incoming.fee or existing.fee,
-        open_hours=incoming.open_hours or existing.open_hours,
-        city_slug=incoming.city_slug or existing.city_slug,
-        cover_url=incoming.cover_url or existing.cover_url,
-        poster_url=incoming.poster_url or existing.poster_url,
-        rating_stars=incoming.rating_stars if incoming.rating_stars else existing.rating_stars,
-        likes_count=incoming.likes_count if incoming.likes_count else existing.likes_count,
-        source=incoming.source or existing.source,
-        source_url=incoming.source_url or existing.source_url,
-        updated_at=incoming.updated_at or existing.updated_at,
-        raw_excerpt=incoming.raw_excerpt or existing.raw_excerpt,
+    a = normalize_exhibition_event(existing)
+    b = normalize_exhibition_event(incoming)
+    # Prefer the fresher updated_at as primary, while filling blanks from the other
+    if (a.updated_at or "") > (b.updated_at or ""):
+        primary, secondary = a, b
+    else:
+        primary, secondary = b, a
+
+    merged = ExhibitionEvent(
+        id=primary.id or secondary.id,
+        title=primary.title or secondary.title,
+        museum=primary.museum if primary.museum != "未知场馆" else secondary.museum,
+        city=primary.city if primary.city != "未知城市" else secondary.city,
+        start_date=primary.start_date or secondary.start_date,
+        end_date=primary.end_date or secondary.end_date,
+        highlights=primary.highlights if primary.highlights else secondary.highlights,
+        address=primary.address or secondary.address,
+        hall=primary.hall or secondary.hall,
+        fee=primary.fee or secondary.fee,
+        open_hours=primary.open_hours or secondary.open_hours,
+        city_slug=primary.city_slug or secondary.city_slug,
+        cover_url=primary.cover_url or secondary.cover_url,
+        poster_url=primary.poster_url or secondary.poster_url,
+        gallery=primary.gallery if len(primary.gallery) >= len(secondary.gallery) else secondary.gallery,
+        rating_stars=primary.rating_stars or secondary.rating_stars,
+        likes_count=primary.likes_count or secondary.likes_count,
+        source=primary.source or secondary.source,
+        source_url=primary.source_url or secondary.source_url,
+        updated_at=max(primary.updated_at or "", secondary.updated_at or ""),
+        raw_excerpt=primary.raw_excerpt or secondary.raw_excerpt,
     )
+    return normalize_exhibition_event(merged)
 
 
 def merge_exhibition_events(
@@ -1569,11 +2060,13 @@ def merge_exhibition_events(
 ) -> List[ExhibitionEvent]:
     deduped: Dict[str, ExhibitionEvent] = {}
     for event in existing:
-        key = _event_dedupe_key(event)
-        deduped[key] = _merge_event_record(deduped[key], event) if key in deduped else event
+        normalized = normalize_exhibition_event(event)
+        key = _event_dedupe_key(normalized)
+        deduped[key] = _merge_event_record(deduped[key], normalized) if key in deduped else normalized
     for event in incoming:
-        key = _event_dedupe_key(event)
-        deduped[key] = _merge_event_record(deduped[key], event) if key in deduped else event
+        normalized = normalize_exhibition_event(event)
+        key = _event_dedupe_key(normalized)
+        deduped[key] = _merge_event_record(deduped[key], normalized) if key in deduped else normalized
     return sorted(
         deduped.values(),
         key=lambda item: (item.start_date, item.end_date, item.city, item.museum, item.title, item.id),
@@ -1625,6 +2118,7 @@ def _load_events_from_json() -> List[ExhibitionEvent]:
                 open_hours=str(row.get("open_hours", "")),
                 cover_url=str(row.get("cover_url", "")),
                 poster_url=str(row.get("poster_url", "")),
+                gallery=_clean_gallery(row.get("gallery", [])),
                 rating_stars=_extract_rating_stars(row.get("rating_stars", 0)),
                 likes_count=_extract_number_value(row.get("likes_count", 0)),
                 highlights=highlights,
@@ -1686,16 +2180,52 @@ def _icity_normalize_date_range(text: str) -> tuple[Optional[str], Optional[str]
     return _extract_date_range_from_text(text)
 
 
-def _icity_extract_city(address: str, fallback: str = "") -> str:
+def _extract_known_subcity(address: str, raw_city: str = "") -> str:
+    combined = f"{address or ''} {raw_city or ''}"
+    for name in _KNOWN_SUBCITIES:
+        if name in combined:
+            return name
+    if address:
+        stripped = _PROVINCE_PREFIX_RE.sub("", address.strip())
+        m = re.match(r"([\u4e00-\u9fa5]{2,4})市", stripped)
+        if m:
+            candidate = m.group(1)
+            if not re.search(r"(?:路|街|区|县|镇|村|道|巷|广场)$", candidate):
+                return candidate
+    return ""
+
+
+def _icity_extract_city(
+    address: str,
+    fallback: str = "",
+    city_slug: str = "",
+    raw_city: str = "",
+) -> str:
     if fallback:
         return fallback
-    if not address:
-        return "未知城市"
-    m = re.search(r"(北京市|上海市|天津市|重庆市|[\u4e00-\u9fa5]{2,8}市|香港|澳门|台北|台湾)", address)
-    if not m:
-        return "未知城市"
-    city = m.group(1)
-    return city.replace("市", "") if city.endswith("市") else city
+    slug = (city_slug or "").strip().lower()
+    slug_meta = CITY_SLUG_INFO.get(slug)
+    if slug_meta:
+        canonical_city, region, allow_subcity = slug_meta
+        if region == "overseas" or not allow_subcity:
+            return canonical_city
+        subcity = _extract_known_subcity(address, raw_city)
+        return subcity or canonical_city
+
+    subcity = _extract_known_subcity(address, raw_city)
+    if subcity:
+        return subcity
+
+    if address:
+        m = re.search(r"(北京市|上海市|天津市|重庆市|香港|澳门|台北)", address)
+        if m:
+            city = m.group(1)
+            return city[:-1] if city.endswith("市") else city
+
+    cleaned_raw = (raw_city or "").replace("市", "").strip()
+    if cleaned_raw and cleaned_raw != "未知城市":
+        return cleaned_raw
+    return "未知城市"
 
 
 def _extract_city_links(html: str) -> List[str]:
@@ -1804,24 +2334,32 @@ async def _fetch_icity_event_detail(
             value = val_els[1].get_text(" ", strip=True)
             info_map[key] = value
 
-        time_text = info_map.get("时间", "")
+        time_text = info_map.get("时间", "").strip()
+        is_permanent = _is_permanent_open_hours(title, time_text)
         start_date, end_date = _icity_normalize_date_range(time_text)
-        if not start_date or not end_date:
+        if not is_permanent and (not start_date or not end_date):
             start_date, end_date = _extract_date_range_from_text(soup.get_text(" ", strip=True))
+        if is_permanent and not start_date:
+            anchor = _today_iso()
+            start_date, end_date = anchor, anchor
+        start_date, end_date = _normalize_event_dates(
+            start_date or "",
+            end_date or "",
+            title=title,
+            open_hours=time_text,
+        )
         if not start_date or not end_date:
             return None
 
-        museum = info_map.get("展馆", "").strip() or event_meta.get("museum", "").strip() or "未知场馆"
-        address = info_map.get("地址", "").strip()
-        city = _icity_extract_city(address)
-        hall = info_map.get("展厅", "").strip()
-        fee = info_map.get("费用", "").strip()
-        open_hours = time_text.strip()
+        city_slug = event_meta.get("city_slug", "").strip().lower()
+        raw_museum = info_map.get("展馆", "").strip() or event_meta.get("museum", "").strip() or "未知场馆"
+        address = _clean_cjk_spacing(info_map.get("地址", "").strip())
+        city = _icity_extract_city(address, city_slug=city_slug)
+        museum, hall = _clean_museum_and_hall(raw_museum, info_map.get("展厅", "").strip())
+        fee = _clean_cjk_spacing(info_map.get("费用", "").strip())
+        open_hours = _clean_cjk_spacing(time_text)
 
-        content_blocks = [node.get_text(" ", strip=True) for node in soup.select("div.content p")]
-        content_text = " ".join([item for item in content_blocks if item]).strip()
-        highlights = _to_highlights(content_text)[:6]
-        raw_excerpt = content_text[:240]
+        highlights, raw_excerpt, gallery = _extract_icity_content_and_gallery(soup, url)
         cover_el = soup.select_one("img.cover")
         poster_el = soup.select_one("img.fit-width")
         cover_url = event_meta.get("cover_url", "").strip()
@@ -1834,43 +2372,35 @@ async def _fetch_icity_event_detail(
             src = poster_el.get("src") or poster_el.get("data-src") or ""
             if src:
                 poster_url = urljoin(url, src)
-        popularity_text = " ".join([
-            info_map.get("评分", ""),
-            info_map.get("喜欢", ""),
-            info_map.get("想看", ""),
-            soup.get_text(" ", strip=True)[:2000],
-        ])
-        rating_stars = _extract_rating_stars(info_map.get("评分") or popularity_text)
-        likes_count = _extract_number_value(
-            info_map.get("喜欢")
-            or info_map.get("想看")
-            or popularity_text
-        )
+        rating_stars = _extract_rating_stars(info_map.get("评分")) if info_map.get("评分") else 0.0
+        likes_raw = info_map.get("喜欢") or info_map.get("想看")
+        likes_count = _extract_number_value(likes_raw) if likes_raw else 0
 
-        event_id = hashlib.md5(
-            f"{title}|{museum}|{city}|{start_date}|{end_date}".encode()
-        ).hexdigest()[:16]
-        return ExhibitionEvent(
-            id=f"evt-{event_id}",
-            title=title,
-            museum=museum,
-            city=city,
-            start_date=start_date,
-            end_date=end_date,
-            highlights=highlights,
-            address=address,
-            hall=hall,
-            fee=fee,
-            open_hours=open_hours,
-            city_slug=event_meta.get("city_slug", ""),
-            cover_url=cover_url,
-            poster_url=poster_url,
-            rating_stars=rating_stars,
-            likes_count=likes_count,
-            source="icity",
-            source_url=url,
-            updated_at=_today_iso(),
-            raw_excerpt=raw_excerpt,
+        event_id = _stable_event_id(url, f"{title}|{museum}|{city_slug or city}")
+        return normalize_exhibition_event(
+            ExhibitionEvent(
+                id=event_id,
+                title=title,
+                museum=museum,
+                city=city,
+                start_date=start_date,
+                end_date=end_date,
+                highlights=highlights,
+                address=address,
+                hall=hall,
+                fee=fee,
+                open_hours=open_hours,
+                city_slug=city_slug,
+                cover_url=cover_url,
+                poster_url=poster_url,
+                gallery=gallery,
+                rating_stars=rating_stars,
+                likes_count=likes_count,
+                source="icity",
+                source_url=url,
+                updated_at=_today_iso(),
+                raw_excerpt=raw_excerpt,
+            )
         )
 
 

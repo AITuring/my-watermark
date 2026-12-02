@@ -10,6 +10,7 @@ const nodeTestSuites = [
     'scripts/test-crop-image-source.mjs',
     'scripts/test-hydration-state.mjs',
     'scripts/test-image-export.mjs',
+    'scripts/test-museum-events.mjs',
     'scripts/test-photo-exif-batch.mjs',
     'scripts/test-puzzle-fixed-ratio.mjs',
     'scripts/test-puzzle-import-files.mjs',

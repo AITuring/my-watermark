@@ -1,88 +1,107 @@
-import { useCallback, useEffect, useState } from "react";
-import type { MuseumEvent, OverviewResponse } from "./types";
-import { buildOverviewFromEvents, getBackendUrl } from "./utils";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+    ActiveExhibitionsPayload,
+    ArchiveExhibitionsPayload,
+    ExhibitionItem,
+} from "./types";
+
+const ACTIVE_JSON_URL = `${import.meta.env.BASE_URL}museum-events/exhibitions_active.json`;
+const ARCHIVE_JSON_URL = `${import.meta.env.BASE_URL}museum-events/exhibitions_archive.json`;
 
 export function useMuseumEventsData() {
-  const backendUrl = getBackendUrl();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [dataSource, setDataSource] = useState("json");
-  const [data, setData] = useState<OverviewResponse | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [activePayload, setActivePayload] = useState<ActiveExhibitionsPayload | null>(null);
 
-  const fetchOverview = useCallback(
-    async (options?: { forceRefresh?: boolean }) => {
-      setLoading(true);
-      setError("");
-      try {
-        const fallbackUrls = [
-          new URL("./exhibitions_latest.json", import.meta.url).href,
-          "/museum-events/exhibitions_latest.json",
-          "/backend/data/exhibitions_latest.json",
-          `${backendUrl}/api/museum/events/raw`,
-        ];
-        let localLoaded = false;
+    const [archiveLoading, setArchiveLoading] = useState(false);
+    const [archiveLoaded, setArchiveLoaded] = useState(false);
+    const [archiveError, setArchiveError] = useState("");
+    const [archiveEvents, setArchiveEvents] = useState<ExhibitionItem[]>([]);
+    const archiveInFlightRef = useRef<Promise<void> | null>(null);
 
-        for (const fallbackUrl of fallbackUrls) {
-          try {
-            const fallbackResp = await fetch(fallbackUrl, { signal: AbortSignal.timeout(8000) });
-            if (!fallbackResp.ok) continue;
-            const payload = (await fallbackResp.json()) as unknown;
-            if (!Array.isArray(payload)) continue;
-            const rows = payload as MuseumEvent[];
-            setData(buildOverviewFromEvents(rows, fallbackUrl));
-            setDataSource("json");
-            localLoaded = true;
-            break;
-          } catch {
-            void 0;
-          }
-        }
-
+    const loadActive = useCallback(async (signal?: AbortSignal) => {
+        setLoading(true);
+        setError("");
         try {
-          if (options?.forceRefresh) {
-            await fetch(`${backendUrl}/api/museum/events/refresh`, {
-              method: "POST",
-              signal: AbortSignal.timeout(8000),
-            });
-          }
-          const url = new URL(`${backendUrl}/api/museum/events/overview`);
-          url.searchParams.set("event_limit", "1200");
-          const resp = await fetch(url.toString(), { signal: AbortSignal.timeout(10000) });
-          if (resp.ok) {
-            const json = (await resp.json()) as OverviewResponse;
-            setData({ ...json, source: "backend" });
-            setDataSource("backend");
-            setError("");
-            return;
-          }
-        } catch {
-          void 0;
+            const resp = await fetch(ACTIVE_JSON_URL, { signal });
+            if (!resp.ok) {
+                throw new Error(`展讯加载失败（${resp.status}）`);
+            }
+            const json = (await resp.json()) as ActiveExhibitionsPayload;
+            if (!json || !Array.isArray(json.events)) {
+                throw new Error("展讯数据格式异常");
+            }
+            setActivePayload(json);
+        } catch (err) {
+            if (signal?.aborted) return;
+            setError(err instanceof Error ? err.message : "无法读取展讯数据，请稍后重试");
+        } finally {
+            if (!signal?.aborted) setLoading(false);
         }
+    }, []);
 
-        setError(localLoaded ? "当前使用本地 JSON 数据（后端未连接）" : "后端与本地 JSON 均不可用");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [backendUrl]
-  );
+    useEffect(() => {
+        const controller = new AbortController();
+        void loadActive(controller.signal);
+        return () => controller.abort();
+    }, [loadActive]);
 
-  useEffect(() => {
-    fetchOverview();
-  }, [fetchOverview]);
+    const ensureArchiveLoaded = useCallback(async () => {
+        if (archiveLoaded || archiveInFlightRef.current) {
+            return archiveInFlightRef.current ?? Promise.resolve();
+        }
+        const task = (async () => {
+            setArchiveLoading(true);
+            setArchiveError("");
+            try {
+                const resp = await fetch(ARCHIVE_JSON_URL);
+                if (!resp.ok) {
+                    throw new Error(`往期归档加载失败（${resp.status}）`);
+                }
+                const json = (await resp.json()) as ArchiveExhibitionsPayload;
+                if (!json || !Array.isArray(json.events)) {
+                    throw new Error("往期归档格式异常");
+                }
+                setArchiveEvents(json.events);
+                setArchiveLoaded(true);
+            } catch (err) {
+                setArchiveError(err instanceof Error ? err.message : "往期归档暂时无法读取");
+            } finally {
+                setArchiveLoading(false);
+                archiveInFlightRef.current = null;
+            }
+        })();
+        archiveInFlightRef.current = task;
+        return task;
+    }, [archiveLoaded]);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      fetchOverview();
-    }, 5 * 60 * 1000);
-    return () => clearInterval(timer);
-  }, [fetchOverview]);
+    const activeEvents = useMemo(() => activePayload?.events ?? [], [activePayload]);
 
-  return {
-    loading,
-    error,
-    dataSource,
-    data,
-    fetchOverview,
-  };
+    const allLoadedEvents = useMemo(() => {
+        if (!archiveEvents.length) return activeEvents;
+        const seen = new Set(activeEvents.map((e) => e.id));
+        const merged = [...activeEvents];
+        for (const item of archiveEvents) {
+            if (!seen.has(item.id)) {
+                seen.add(item.id);
+                merged.push(item);
+            }
+        }
+        return merged;
+    }, [activeEvents, archiveEvents]);
+
+    return {
+        loading,
+        error,
+        reload: () => void loadActive(),
+        lastRefresh: activePayload?.last_refresh ?? "",
+        totalArchiveCount: activePayload?.total_archive ?? archiveEvents.length,
+        activeEvents,
+        archiveEvents,
+        allLoadedEvents,
+        archiveLoading,
+        archiveLoaded,
+        archiveError,
+        ensureArchiveLoaded,
+    };
 }

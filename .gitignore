@@ -78,8 +78,8 @@ backend/people_models/*.part
 # Generated browser OCR models and decoders (prebuild/predev)
 public/ocr/assets/
 
-# Synced museum exhibitions JSON copy (generated from backend/data/exhibitions_latest.json in prebuild/predev)
-public/museum-events/exhibitions_latest.json
+# Synced museum exhibitions JSON copies (generated from backend/data/exhibitions_latest.json in prebuild/predev)
+public/museum-events/*.json
 
 # Lockfiles (use yarn.lock only)
 package-lock.json

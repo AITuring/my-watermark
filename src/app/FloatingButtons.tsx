@@ -191,7 +191,7 @@ const FloatingButtons = () => {
     return (
         <div
             ref={containerRef}
-            className={`fixed z-50 flex flex-col items-end${["/song-paintings", "/song-paintings-me"].includes(location.pathname.replace(/\/+$/, "")) ? " song-global-navigation" : ""}`}
+            className={`fixed z-50 flex flex-col items-end${["/song-paintings", "/song-paintings-me", "/museum-events"].includes(location.pathname.replace(/\/+$/, "")) ? " song-global-navigation" : ""}`}
             style={
                 pos
                     ? { left: pos.x, top: pos.y }
