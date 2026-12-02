@@ -113,6 +113,22 @@
       "continue": true
     },
     {
+      "src": "/relics/(.*)\\.json",
+      "headers": {
+        "Cache-Control": "public, max-age=1800, stale-while-revalidate=86400",
+        "CDN-Cache-Control": "public, max-age=1800, stale-while-revalidate=86400"
+      },
+      "continue": true
+    },
+    {
+      "src": "/weibo-relics/(.*)",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "CDN-Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
+    },
+    {
       "src": "/manifest\\.webmanifest",
       "headers": {
         "Cache-Control": "public, max-age=3600, must-revalidate"

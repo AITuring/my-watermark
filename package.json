@@ -25,7 +25,10 @@
     "people:setup": "node scripts/people-service.mjs --setup",
     "people:serve": "node scripts/people-service.mjs",
     "ocr:assets": "node scripts/prepare-ocr-assets.mjs",
-    "assets:upload": "node scripts/upload-r2-assets.mjs"
+    "assets:upload": "node scripts/upload-r2-assets.mjs",
+    "relics:build": "node scripts/build-weibo-relics.mjs",
+    "relics:media": "node scripts/sync-weibo-relics-media.mjs",
+    "relics:sync": "node scripts/fetch-weibo-posts.mjs --incremental && node scripts/build-weibo-relics.mjs && node scripts/sync-weibo-relics-media.mjs --all"
   },
   "dependencies": {
     "@amap/amap-jsapi-loader": "^1.0.1",

@@ -15,6 +15,7 @@ const nodeTestSuites = [
     'scripts/test-puzzle-fixed-ratio.mjs',
     'scripts/test-puzzle-import-files.mjs',
     'scripts/test-puzzle-similar-photos.mjs',
+    'scripts/test-relics.mjs',
     'scripts/test-route-loading.mjs',
     'scripts/test-service-worker.mjs',
     'scripts/test-song-paintings.mjs',

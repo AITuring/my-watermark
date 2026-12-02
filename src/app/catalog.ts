@@ -131,6 +131,14 @@ export const appCatalog: AppCatalogItem[] = [
         component: () => import("../pages/wenwu"),
     },
     {
+        id: "relics",
+        label: "寻古藏珍",
+        url: "/relics",
+        icon: "lucide:scroll-text",
+        description: "个人博物馆文物摄影、观展手记与访古国保图录，支持朝代与馆藏检索",
+        component: () => import("../pages/relics"),
+    },
+    {
         id: "collage",
         label: "图片拼贴",
         url: "/collage",

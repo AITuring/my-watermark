@@ -7,6 +7,7 @@
 | `public/song-paintings/thumbnails/` | ~294 MB（1,826 张 WebP） | `song-paintings/thumbnails.ts`、`collage/index.tsx` |
 | `public/models/people-sort/` | ~49 MB | `people-sort/onnx.worker.ts`（SHA-256 校验）、`people-sort/recognition.ts` |
 | `public/river/` | ~28 MB（已压缩） | `river/{photographicLight,forest,scannedRocks,scene,openScene}.ts` |
+| `public/weibo-relics/` | 按离线进度增长（`thumbs/` + `full/` WebP，已加入 `.gitignore`） | `relics/model.ts`（`/relics` 寻古藏珍图录） |
 
 ## 运行时开关
 
@@ -24,9 +25,10 @@ R2_ACCOUNT_ID=... R2_BUCKET=... \
 R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
 yarn assets:upload --skip-existing           # 并发上传，已存在且 ETag 相同的跳过
 yarn assets:upload --only=river              # 只上传某个目录
+yarn assets:upload --only=weibo-relics --skip-existing   # 上传「寻古藏珍」文物图集 WebP
 ```
 
-- 宋画缩略图文件名含内容哈希：`Cache-Control: public, max-age=31536000, immutable`。
+- 宋画缩略图与微博文物图集（`weibo-relics/{thumbs,full}/`）文件名均含内容哈希或唯一 pic_id：`Cache-Control: public, max-age=31536000, immutable`。
 - 其他资源：`public, max-age=2592000, stale-while-revalidate=31536000`。替换 `river` / 模型文件时建议改文件名，或在 Cloudflare 中清除缓存。
 - `sface.onnx` / `yunet.onnx` 必须逐字节一致，否则 Worker 的 SHA-256 校验会拒绝加载。
 

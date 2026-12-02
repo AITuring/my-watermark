@@ -49,8 +49,12 @@ const CONTENT_TYPES = {
 };
 
 function cacheControlFor(objectKey) {
-    // Song painting thumbnails include content hashes in filenames.
-    if (objectKey.startsWith('song-paintings/thumbnails/')) {
+    // Song painting thumbnails and Weibo relic images include unique immutable IDs/hashes in filenames.
+    if (
+        objectKey.startsWith('song-paintings/thumbnails/') ||
+        objectKey.startsWith('weibo-relics/thumbs/') ||
+        objectKey.startsWith('weibo-relics/full/')
+    ) {
         return 'public, max-age=31536000, immutable';
     }
     return 'public, max-age=2592000, stale-while-revalidate=31536000';
