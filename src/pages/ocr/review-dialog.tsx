@@ -6,6 +6,7 @@ import type { OcrItem } from './model';
 export default function ReviewDialog({ item, preview, close, update }: {
     item: OcrItem; preview: string; close: () => void; update: (text: string) => void;
 }) {
+    const reviewFile=item.sourceFile||item.file;
     const [zoom, setZoom] = useState(1);
     const [source, setSource] = useState(preview);
     const [loading, setLoading] = useState(true);
@@ -15,17 +16,17 @@ export default function ReviewDialog({ item, preview, close, update }: {
         let cancelled = false;
         let url: string | undefined;
         // Browser-native formats retain original detail without another JPEG encode.
-        if (/\.(jpe?g|png|webp|avif|gif|bmp)$/i.test(item.file.name)) {
-            url=URL.createObjectURL(item.file);setSource(url);setLoading(false);
+        if (/\.(jpe?g|png|webp|avif|gif|bmp)$/i.test(reviewFile.name)) {
+            url=URL.createObjectURL(reviewFile);setSource(url);setLoading(false);
             return () => { if (url) URL.revokeObjectURL(url); };
         }
-        void import('./browser-engine').then(engine => engine.createReviewImage(item.file)).then(blob => {
+        void import('./browser-engine').then(engine => engine.createReviewImage(reviewFile)).then(blob => {
             if (cancelled) return;
             url = URL.createObjectURL(blob); setSource(url);
         }).catch(() => { /* Keep the already decoded preview if detail decoding fails. */ })
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
-    }, [item.file]);
+    }, [reviewFile]);
     function reset() { setZoom(1); viewport.current?.scrollTo(0,0); }
     const control = 'ocr-button';
     return <Dialog open onOpenChange={open => { if (!open) close(); }}>

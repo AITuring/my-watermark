@@ -37,6 +37,7 @@ const nodeTestSuites = [
 
 const standaloneScripts = [
     'scripts/test-ocr.mjs',
+    'scripts/test-ocr-perspective.mjs',
     'scripts/test-people-onnx.mjs',
     'scripts/test-people-sort.mjs',
     'scripts/test-river-physics.mjs',

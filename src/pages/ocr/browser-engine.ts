@@ -63,7 +63,7 @@ async function decode(file: File): Promise<HTMLCanvasElement> {
         throw new Error('当前浏览器无法解码此文件，请转换为 JPEG/PNG 后重试。');
     }
 }
-export async function recognizeBrowser(file: File, layout: Layout, enhance: boolean, progress: (message: string) => void) {
+export async function recognizeBrowser(file: File, layout: Layout, enhance: boolean, progress: (message: string) => void, fineDetail = false) {
     const runGeneration = generation;
     const started=performance.now();progress('正在浏览器中解码图片…');
     const image=await decode(file);
@@ -74,8 +74,9 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
         previewCanvas.width=previewCanvas.height=1;
         const engine=client || (client=new PaddleClient());
         progress('正在检测文字、校正透视并识别…');
-        let result=await engine.predict(image,{textDetLimitSideLen:1280,textDetLimitType:'max',textRecScoreThresh:.55});
-        if (needsDetailedPass(result.items,Math.max(image.width,image.height))) {
+        const detectionLimit=fineDetail ? 2048 : 1280;
+        let result=await engine.predict(image,{textDetLimitSideLen:detectionLimit,textDetLimitType:'max',textRecScoreThresh:.55});
+        if (!fineDetail && needsDetailedPass(result.items,Math.max(image.width,image.height))) {
             progress('正在复核倾斜展牌的小字…');
             const detailed=await engine.predict(image,{textDetLimitSideLen:2048,textDetLimitType:'max',textRecScoreThresh:.55});
             if (preferDetailedPass(result.items,detailed.items)) result=detailed;
@@ -92,7 +93,7 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
                 ctx.drawImage(image,0,0);const data=ctx.getImageData(0,0,image.width,image.height);
                 for(let i=0;i<data.data.length;i+=4){data.data[i]=GAMMA_065_LUT[data.data[i]];data.data[i+1]=GAMMA_065_LUT[data.data[i+1]];data.data[i+2]=GAMMA_065_LUT[data.data[i+2]];}
                 ctx.putImageData(data,0,0);
-                try {const candidate=await engine.predict(improved,{textDetLimitSideLen:1280,textDetLimitType:'max',textRecScoreThresh:.55});if(recognitionQuality(candidate.items)>recognitionQuality(result.items))result=candidate;}
+                try {const candidate=await engine.predict(improved,{textDetLimitSideLen:detectionLimit,textDetLimitType:'max',textRecScoreThresh:.55});if(recognitionQuality(candidate.items)>recognitionQuality(result.items))result=candidate;}
                 finally {improved.width=improved.height=1;}
             }
         }
@@ -110,3 +111,5 @@ export async function createReviewImage(file: File): Promise<Blob> {
         return await new Promise<Blob>((resolve,reject)=>image.toBlob(blob=>blob ? resolve(blob) : reject(new Error('无法生成校对图片')),'image/jpeg',.95));
     } finally { image.width=image.height=1; }
 }
+
+export async function decodeCorrectionSource(file: File) { return decode(file); }

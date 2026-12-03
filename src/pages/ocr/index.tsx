@@ -6,19 +6,21 @@ import './ocr.css';
 import ScanIllustration from './scan-illustration';
 import { FILE_ACCEPT, validateFile, textBundle, type OcrItem } from './model';
 
+const PerspectiveDialog = lazy(() => import('./perspective-dialog'));
 const ReviewDialog = lazy(() => import('./review-dialog'));
 const button = 'ocr-button';
 const statusLabel = { pending: '待识别', running: '识别中', done: '已完成', error: '失败' };
 export function OcrResultRow({ item, busy, available, update, retry, remove, copy, download }: {
     item: OcrItem; busy: boolean; available: boolean | null;
     update: (id: string, changes: Partial<OcrItem>) => void;
-    retry: (layout?: 'auto' | 'horizontal' | 'vertical') => void; remove: () => void; copy: () => void; download: () => void;
+    retry: (layout?: 'auto' | 'horizontal' | 'vertical', sourceFile?: File | null) => void; remove: () => void; copy: () => void; download: () => void;
 }) {
     const [preview, setPreview] = useState('');
     const [previewFailed, setPreviewFailed] = useState(false);
     const [aspect, setAspect] = useState(1);
     const [boxes, setBoxes] = useState(false);
     const [reviewing, setReviewing] = useState(false);
+    const [correcting, setCorrecting] = useState(false);
     const previewButton = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         setPreviewFailed(false);
@@ -34,11 +36,13 @@ export function OcrResultRow({ item, busy, available, update, retry, remove, cop
             <button className="rounded p-2 hover:bg-accent disabled:opacity-40" disabled={busy} aria-label={`移除 ${item.file.name}`} onClick={remove}><X size={16} /></button>
         </div>
         <div className="ocr-item-actions">
-            <span className="mr-auto text-sm text-muted-foreground">{item.layout === 'vertical' ? '竖排 · ' : ''}{item.lines.length} 行 · {item.text.length} 字符{item.elapsedMs !== undefined ? ` · ${(item.elapsedMs / 1000).toFixed(1)} 秒` : ''}</span>
+            <span className="mr-auto text-sm text-muted-foreground">{item.layout === 'vertical' ? '竖排 · ' : ''}{item.sourceFile ? '已透视校正 · ' : ''}{item.lines.length} 行 · {item.text.length} 字符{item.elapsedMs !== undefined ? ` · ${(item.elapsedMs / 1000).toFixed(1)} 秒` : ''}</span>
             <button className={button} disabled={!item.text} onClick={copy}><Copy size={14} />复制</button>
             <button className={button} disabled={!item.text} onClick={download}><Download size={14} />TXT</button>
             <button className={button} disabled={busy || available !== true} onClick={() => retry()}>重新识别</button>
             <button className={button} disabled={busy || available !== true} onClick={() => retry('vertical')}>竖排识别</button>
+            <button className={button} disabled={busy || available !== true} onClick={()=>setCorrecting(true)}>透视校正</button>
+            {item.sourceFile && <button className={button} disabled={busy} onClick={()=>{update(item.id,{sourceFile:undefined});retry(undefined,null);}}>恢复原图识别</button>}
         </div>
         <div className="ocr-result-grid">
             <div className="min-w-0">
@@ -62,6 +66,7 @@ export function OcrResultRow({ item, busy, available, update, retry, remove, cop
                 {item.status === 'done' && !item.text && <p className="mt-3 text-sm text-muted-foreground">没有识别到文字，请切换自动暗图增强后重试。</p>}
             </div>
         </div>
+        {correcting && <Suspense fallback={<p role="status">正在打开透视校正…</p>}><PerspectiveDialog file={item.file} disabled={busy} close={()=>setCorrecting(false)} apply={sourceFile=>{setCorrecting(false);update(item.id,{sourceFile});retry(undefined,sourceFile);}}/></Suspense>}
         {reviewing && <Suspense fallback={<p role="status">正在打开校对视图…</p>}><ReviewDialog item={item} preview={preview} close={()=>{setReviewing(false);previewButton.current?.focus();}} update={text=>update(item.id,{text})}/></Suspense>}
     </li>;
 }
@@ -138,7 +143,7 @@ export default function OcrPage() {
                     const engine = await import('./browser-engine');
                     if (!mounted.current) break;
                     dispose.current = engine.disposeBrowserEngine;
-                    const data = await engine.recognizeBrowser(item.file, requestedLayout, enhance, message => update(item.id, { progress: message }));
+                    const data = await engine.recognizeBrowser(item.sourceFile||item.file, requestedLayout, enhance, message => update(item.id, { progress: message }),Boolean(item.sourceFile));
                     update(item.id, { text: data.text, lines: data.lines, preview: data.preview, layout: data.layout, status: 'done', error: undefined, progress: undefined, elapsedMs: data.elapsedMs, engine: data.engine });
                 } catch (cause) {
                     if (!mounted.current) break;
@@ -216,7 +221,7 @@ export default function OcrPage() {
         </section>
         {items.length ? <ul className="space-y-5" aria-label="图片与识别结果列表">{items.map(item => <OcrResultRow
             key={item.id} item={item} busy={busy} available={available} update={update}
-            retry={mode => void recognize([item], mode || layout)} remove={() => remove(item.id)}
+            retry={(mode,sourceFile) => void recognize([{...item,sourceFile:sourceFile===undefined?item.sourceFile:sourceFile||undefined}], mode || layout)} remove={() => remove(item.id)}
             copy={() => void copy(item.text)} download={() => download(item.text, `${item.file.name}.txt`)}
         />)}</ul> : <button type="button" className="ocr-dropzone" onClick={()=>input.current?.click()} aria-label="拖入或粘贴图片">
             <ScanIllustration/>
