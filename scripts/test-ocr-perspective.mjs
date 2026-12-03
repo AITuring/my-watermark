@@ -29,3 +29,15 @@ try {
     assert.equal(stretched.height,4);assert.deepEqual(Array.from(captured.slice(8,12)),[0,85,0,255]);
 } finally {if(originalDocument===undefined)delete globalThis.document;else globalThis.document=originalDocument;}
 console.log('OCR actual pixel sampler preserves identity and interpolates stretched pixels');
+const {perspectiveSourceCrop}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const crop=perspectiveSourceCrop(points,9504,6336);
+assert.ok(crop.width>4096* (crop.cropWidth/9504),'Source crop must retain more detail than a 4096-wide whole-photo preview');
+assert.ok(crop.width*crop.height<=12_000_000);
+assert.ok(crop.width<=6144&&crop.height<=6144);
+for(let i=0;i<4;i++){
+    assert.ok(Math.abs((crop.points[i].x*(crop.cropWidth-1)+crop.left)/9503-points[i].x)<1e-9);
+    assert.ok(Math.abs((crop.points[i].y*(crop.cropHeight-1)+crop.top)/6335-points[i].y)<1e-9);
+}
+const mobileCrop=perspectiveSourceCrop(points,9504,6336,6_000_000);
+assert.ok(mobileCrop.width*mobileCrop.height<=6_000_000);
+console.log('OCR source-resolution crop preserves corner mapping and bounds desktop/mobile memory');

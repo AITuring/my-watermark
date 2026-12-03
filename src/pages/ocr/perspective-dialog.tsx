@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { rectifyCanvas, type Point } from './perspective';
+import type { Point } from './perspective';
+import type { CorrectionSource } from './browser-engine';
 
 export default function PerspectiveDialog({file,close,apply,disabled=false}:{file:File;close:()=>void;apply:(file:File)=>void;disabled?:boolean}) {
+    const [sourceSize,setSourceSize]=useState('');
     const [source,setSource]=useState(''),[preview,setPreview]=useState(''),[points,setPoints]=useState<Point[]>([]),[stretch,setStretch]=useState(2),[error,setError]=useState(''),[working,setWorking]=useState(false);
-    const image=useRef<HTMLCanvasElement>(),result=useRef<Blob>();
+    const image=useRef<CorrectionSource>(),result=useRef<Blob>();
     useEffect(()=>{
-        let cancelled=false,url:string|undefined,canvas:HTMLCanvasElement|undefined;
+        let cancelled=false,url:string|undefined,asset:CorrectionSource|undefined;
         void import('./browser-engine').then(engine=>engine.decodeCorrectionSource(file)).then(async decoded=>{
-            canvas=decoded;if(cancelled){decoded.width=decoded.height=1;return;}
-            image.current=decoded;url=decoded.toDataURL('image/jpeg',.95);setSource(url);
+            asset=decoded;if(cancelled){decoded.dispose();return;}
+            image.current=decoded;setSourceSize(`${decoded.width} × ${decoded.height}`);url=decoded.preview.toDataURL('image/jpeg',.95);setSource(url);
         }).catch(cause=>{if(!cancelled)setError(String(cause));});
-        return ()=>{cancelled=true;image.current=undefined;if(canvas)canvas.width=canvas.height=1;};
+        return ()=>{cancelled=true;image.current=undefined;asset?.dispose();};
     },[file]);
     useEffect(()=>{
         let cancelled=false,url:string|undefined;result.current=undefined;setPreview('');setError('');
@@ -20,7 +22,7 @@ export default function PerspectiveDialog({file,close,apply,disabled=false}:{fil
         const timer=setTimeout(()=>{
             const sourceCanvas=image.current;
             if(!sourceCanvas){setWorking(false);return;}
-            void rectifyCanvas(sourceCanvas,points,stretch).then(async canvas=>{
+            void sourceCanvas.rectify(points,stretch).then(async canvas=>{
                 try{const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'));if(cancelled)return;if(!blob)throw new Error('无法生成校正图。');result.current=blob;url=URL.createObjectURL(blob);setPreview(url);}
                 finally{canvas.width=canvas.height=1;}
             }).catch(cause=>{if(!cancelled)setError(cause instanceof Error?cause.message:String(cause));}).finally(()=>{if(!cancelled)setWorking(false);});
@@ -39,7 +41,7 @@ export default function PerspectiveDialog({file,close,apply,disabled=false}:{fil
                         <img src={source} alt="选择展牌四角" className="block h-auto max-h-[52dvh] max-w-full" style={{filter:'brightness(2)'}} draggable={false}/>
                         <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden="true"><polygon points={points.map(p=>`${p.x},${p.y}`).join(' ')} fill="#20b89a22" stroke="#20b89a" strokeWidth=".003"/>{points.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r=".012" fill="#20b89a" stroke="white" strokeWidth=".003"/>)}</svg>
                     </button> : <p role="status" className="text-sm text-muted-foreground">正在解码清晰图片…</p>}
-                </div><p className="mt-2 text-xs text-muted-foreground">选点预览已提亮，便于看清暗处；也可仅框选一块展牌。</p>
+                </div><p className="mt-2 text-xs text-muted-foreground">可用图像 {sourceSize || '读取中'} · 选点预览已提亮。识别时从原始像素裁出选区，缩小截图无法补回丢失笔画。</p>
             </section>
             <section className="min-w-0"><p className="mb-2 text-sm">校正预览</p><div className="flex min-h-48 items-center justify-center rounded-lg bg-muted/40 p-2">{preview?<img src={preview} alt="透视校正预览" className="max-h-[52dvh] max-w-full" style={{filter:'brightness(2)'}}/>:<p role="status" className="text-sm text-muted-foreground">{working&&points.length===4?'正在校正…':'选完四角后显示预览'}</p>}</div></section>
         </div>

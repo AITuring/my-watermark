@@ -1,3 +1,4 @@
+import { perspectiveSourceCrop, rectifyCanvas, type Point } from './perspective';
 import type LibRaw from 'libraw-wasm';
 import { orderLines } from './result-layout';
 import { recognitionQuality, needsDetailedPass, preferDetailedPass } from './recognition-policy';
@@ -112,4 +113,47 @@ export async function createReviewImage(file: File): Promise<Blob> {
     } finally { image.width=image.height=1; }
 }
 
-export async function decodeCorrectionSource(file: File) { return decode(file); }
+export type CorrectionSource = {
+    preview: HTMLCanvasElement;
+    width: number; height: number;
+    rectify: (points: Point[], stretch: number) => Promise<HTMLCanvasElement>;
+    dispose: () => void;
+};
+export async function decodeCorrectionSource(file: File): Promise<CorrectionSource> {
+    let encoded: Blob | undefined = file;
+    if (RAW.test(file.name)) {
+        const module=await import(/* @vite-ignore */ `${BASE}/raw/index.js`) as { default: typeof LibRaw };
+        const raw=new module.default();
+        try {
+            await raw.open(new Uint8Array(await file.arrayBuffer()),{halfSize:true,useCameraWb:true,outputBps:8});
+            const thumbnail=await raw.thumbnailData().catch(()=>undefined);
+            encoded=thumbnail?.format==='jpeg' && Math.max(thumbnail.width,thumbnail.height)>=1600 ? new Blob([new Uint8Array(thumbnail.data)],{type:'image/jpeg'}) : undefined;
+        } finally { raw.dispose(); }
+    }
+    let preview: HTMLCanvasElement, width: number, height: number;
+    let native: ImageBitmap | undefined;
+    try { if(encoded)native=await createImageBitmap(encoded); } catch { encoded=undefined; }
+    if(native) {
+        width=native.width;height=native.height;
+        try { preview=bound(native,width,height); } finally { native.close(); }
+    } else { preview=await decode(file);width=preview.width;height=preview.height; }
+    let disposed=false;
+    return {
+        preview,width,height,
+        async rectify(points,stretch) {
+            if(disposed)throw new Error('校正窗口已关闭。');
+            if(!encoded)return rectifyCanvas(preview,points,stretch);
+            // Bound cropped pixels, rather than shrinking the whole 60 MP photo.
+            const budget=matchMedia('(max-width: 767px)').matches ? 6_000_000 : 12_000_000;
+            const crop=perspectiveSourceCrop(points,width,height,budget);
+            const bitmap=await createImageBitmap(encoded,crop.left,crop.top,crop.cropWidth,crop.cropHeight,{resizeWidth:crop.width,resizeHeight:crop.height,resizeQuality:'high'});
+            const region=canvas(crop.width,crop.height);
+            try {
+                if(disposed)throw new Error('校正窗口已关闭。');
+                region.getContext('2d')!.drawImage(bitmap,0,0,crop.width,crop.height);
+                return await rectifyCanvas(region,crop.points,stretch);
+            } finally { bitmap.close();region.width=region.height=1; }
+        },
+        dispose() { disposed=true;preview.width=preview.height=1; },
+    };
+}

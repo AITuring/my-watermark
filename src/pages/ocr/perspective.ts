@@ -41,3 +41,16 @@ export async function rectifyCanvas(source: HTMLCanvasElement, points: Point[], 
     }
     ctx.putImageData(pixels,0,0);return output;
 }
+
+// Crop at source resolution before allocating a working canvas. Points remain
+// relative to the crop, independent of the small image used for corner picking.
+export function perspectiveSourceCrop(points: Point[], width: number, height: number, pixelBudget = 12_000_000) {
+    perspectiveMap(points);
+    const left=Math.max(0,Math.floor(Math.min(...points.map(p=>p.x*(width-1)))));
+    const top=Math.max(0,Math.floor(Math.min(...points.map(p=>p.y*(height-1)))));
+    const right=Math.min(width,Math.ceil(Math.max(...points.map(p=>p.x*(width-1))))+1);
+    const bottom=Math.min(height,Math.ceil(Math.max(...points.map(p=>p.y*(height-1))))+1);
+    const cropWidth=right-left,cropHeight=bottom-top;
+    const scale=Math.min(1,6144/Math.max(cropWidth,cropHeight),Math.sqrt(pixelBudget/(cropWidth*cropHeight)));
+    return {left,top,cropWidth,cropHeight,width:Math.max(1,Math.floor(cropWidth*scale)),height:Math.max(1,Math.floor(cropHeight*scale)),points:points.map(p=>({x:(p.x*(width-1)-left)/Math.max(1,cropWidth-1),y:(p.y*(height-1)-top)/Math.max(1,cropHeight-1)}))};
+}
