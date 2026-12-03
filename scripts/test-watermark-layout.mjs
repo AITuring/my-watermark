@@ -179,8 +179,8 @@ test('simplified font groups keep the full catalog reachable through four choice
     assert.equal(api.FONT_GROUPS.length,4);
     const fonts=JSON.parse(await readFile(new URL('../src/pages/watermark/fonts/catalog.json',import.meta.url),'utf8'));
     for(const font of fonts)assert.ok(api.FONT_GROUPS.includes(api.fontGroup(font)),font.id);
-    assert.equal(api.fontGroup(fonts.find(f=>f.id==='fzxijinljw')),'宋体');
-    assert.equal(api.fontGroup(fonts.find(f=>f.id==='fzzhaomfksjf')),'书法');
+    assert.equal(api.fontGroup(fonts.find(f=>f.id==='kesong')),'宋体');
+    assert.equal(api.fontGroup(fonts.find(f=>f.id==='lxgwwenkai')),'书法');
 });
 
 test('layout footprint changes preserve glyph height in single, paired and centered text',()=>{

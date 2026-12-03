@@ -2,6 +2,7 @@
 
 interface ImportMetaEnv {
     readonly VITE_ASSET_CDN_BASE?: string;
+    readonly VITE_PRIVATE_FONT_API_BASE?: string;
 }
 
 interface ImportMeta {

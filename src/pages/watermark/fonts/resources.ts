@@ -10,11 +10,17 @@ async function limited<T>(operation: () => Promise<T>): Promise<T> {
 }
 const pending = new Map<string,Promise<ArrayBuffer>>();
 
-async function readResource(urls: string[]): Promise<ArrayBuffer> {
+export interface FontResourceOptions {
+    headers?: Record<string, string>;
+    cacheName?: string;
+}
+
+async function readResource(urls: string[], options?: FontResourceOptions): Promise<ArrayBuffer> {
+    const cacheName = options?.cacheName || 'watermark-font-subsets-v1';
     let cache: Cache | undefined;
     try {
         if (typeof caches !== 'undefined') {
-            cache=await caches.open('watermark-font-subsets-v1');
+            cache=await caches.open(cacheName);
             const saved=await cache.match(urls[0]);
             if(saved)return saved.arrayBuffer();
         }
@@ -28,7 +34,12 @@ async function readResource(urls: string[]): Promise<ArrayBuffer> {
             const controller=new AbortController();controllers.push(controller);
             const timer=setTimeout(()=>controller.abort(),8000);
             try {
-                const response=await fetch(url,{signal:controller.signal,cache:'force-cache'});
+                const init: RequestInit = {
+                    signal: controller.signal,
+                    cache: options?.headers ? 'default' : 'force-cache',
+                    ...(options?.headers ? { headers: options.headers } : {}),
+                };
+                const response=await fetch(url, init);
                 if(!response.ok)throw new Error(`字体文件返回 ${response.status}`);
                 return await response.arrayBuffer();
             } finally {clearTimeout(timer);}
@@ -38,12 +49,12 @@ async function readResource(urls: string[]): Promise<ArrayBuffer> {
     } finally {finished=true;controllers.forEach(controller=>controller.abort());}
 }
 
-export function loadFontResource(urls: string[]) {
+export function loadFontResource(urls: string[], options?: FontResourceOptions) {
     const candidates=[...new Set(urls)];
     const key=candidates[0];
     let request=pending.get(key);
     if(!request) {
-        request=limited(()=>readResource(candidates));pending.set(key,request);
+        request=limited(()=>readResource(candidates, options));pending.set(key,request);
         // Keep only in-flight bytes. Loaded FontFaces and Cache Storage own the result;
         // retaining every ArrayBuffer here would duplicate memory across font switches.
         const forget=()=>{if(pending.get(key)===request)pending.delete(key);};

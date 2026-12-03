@@ -3,11 +3,13 @@
     {
       "allowed": {
         "origins": [
+          "https://mark.aituring.xyz",
           "https://aituring.github.io",
-          "https://*.vercel.app",
+          "https://my-watermark.vercel.app",
           "http://localhost:8123",
           "http://localhost:4173",
-          "http://127.0.0.1:8123"
+          "http://127.0.0.1:8123",
+          "http://127.0.0.1:4173"
         ],
         "methods": ["GET", "HEAD"],
         "headers": ["*"]

@@ -8,23 +8,51 @@ import ts from 'typescript';
 const catalog=JSON.parse(await readFile(new URL('../src/pages/watermark/fonts/catalog.json',import.meta.url),'utf8'));
 const coverage=JSON.parse(await readFile(new URL('../src/pages/watermark/fonts/aoyagi-coverage.json',import.meta.url),'utf8'));
 const code=ts.transpileModule(await readFile(new URL('../src/pages/watermark/fonts/registry.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
-function environment() {
-    const faces=new Set(), calls=[], resourceCalls=[];
-    const state={css:'@font-face {src:url(./part.woff2) format("woff2");unicode-range:U+4E00-9FFF;}',loads:0};
+const privateFontsCode=ts.transpileModule(await readFile(new URL('../src/pages/watermark/fonts/private-fonts.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
+
+function environment({privateBase='https://fonts-private.aituring.xyz',privateCatalog=[]}={}) {
+    const faces=new Set(), calls=[], resourceCalls=[], storage=new Map();
+    const state={css:'@font-face {src:url(./part.woff2) format("woff2");unicode-range:U+4E00-9FFF;}',loads:0,passphrase:'valid-pass'};
     class FontFace {constructor(family,source,descriptors){Object.assign(this,{family,source,descriptors});} async load(){return this;}}
-    const exports={};
-    vm.runInNewContext(code,{exports,require(path){return path.includes('resources')?{async loadFontResource(urls){resourceCalls.push(urls);return new ArrayBuffer(8);}}:path.includes('aoyagi')?coverage:catalog;},FontFace,URL,AbortController,Error,Map,Set,Promise,setTimeout,clearTimeout,
-        window:{setTimeout,clearTimeout,location:{href:'http://localhost/watermark'}},document:{fonts:{add:face=>faces.add(face),delete:face=>faces.delete(face),async load(){state.loads++;return [...faces];}}},
-        async fetch(url){calls.push(url);return {ok:true,async text(){return state.css;}};},
+    const mockFetch=async(url,init)=>{
+        calls.push({url,auth:init?.headers?.Authorization});
+        if(url===`${privateBase}/catalog.json`){
+            if(init?.headers?.Authorization!==`Bearer ${state.passphrase}`)return {ok:false,status:401,async json(){return {error:'Unauthorized'};}};
+            return {ok:true,status:200,async json(){return privateCatalog;}};
+        }
+        return {ok:true,status:200,async text(){return state.css;}};
+    };
+    const privateExports={};
+    const patchedPrivate=privateFontsCode.replace('import.meta.env.VITE_PRIVATE_FONT_API_BASE',JSON.stringify(privateBase));
+    vm.runInNewContext(patchedPrivate,{
+        exports:privateExports,URL,AbortController,Error,Map,Set,Promise,Response,Blob,setTimeout,clearTimeout,
+        window:{localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}},
+        fetch:mockFetch,
     });
-    return {api:exports,calls,faces,state,resourceCalls};
+    const exports={};
+    vm.runInNewContext(code,{
+        exports,
+        require(path){
+            if(path.includes('resources'))return {async loadFontResource(urls,options){resourceCalls.push({urls,options});return new ArrayBuffer(8);}};
+            if(path.includes('private-fonts'))return privateExports;
+            if(path.includes('aoyagi'))return coverage;
+            return catalog;
+        },
+        FontFace,URL,AbortController,Error,Map,Set,Promise,setTimeout,clearTimeout,
+        window:{setTimeout,clearTimeout,location:{href:'http://localhost/watermark'}},
+        document:{fonts:{add:face=>faces.add(face),delete:face=>faces.delete(face),[Symbol.iterator]:()=>faces[Symbol.iterator](),async load(){state.loads++;return [...faces];}}},
+        fetch:mockFetch,
+    });
+    return {api:exports,privateApi:privateExports,calls,faces,state,resourceCalls,storage};
 }
 
-test('catalog has distinct entries covering seal, clerical, regular, running and cursive scripts',()=>{
+test('public catalog contains only open-source fonts and covers all five calligraphy scripts',()=>{
     const {api}=environment();
     assert.equal(new Set(api.WATERMARK_FONTS.map(font=>font.id)).size,api.WATERMARK_FONTS.length);
     for(const category of ['篆书','隶书','楷书','行书','草书']) assert.ok(api.WATERMARK_FONTS.some(font=>font.category===category&&(font.cssUrl||font.fontUrl)),category);
+    assert.ok(catalog.every(font=>Boolean(font.source)&&!font.metadataUrl?.includes('/founder/')));
     assert.ok(catalog.every(font=>(font.cssUrl.startsWith('https://') || font.cssUrl===font.metadataUrl)&&!font.cssUrl.includes('@latest')));
+    for(const master of api.MASTER_FONTS)assert.ok(api.WATERMARK_FONTS.some(font=>font.id===master.id),master.name);
 });
 
 test('system font works without network and concurrent requests share font metadata',async()=>{
@@ -35,21 +63,53 @@ test('system font works without network and concurrent requests share font metad
     const face=[...faces][0];
     assert.ok(face.source instanceof ArrayBuffer);
     assert.equal(resourceCalls.length,1);
-    assert.ok(calls[0].startsWith('/fonts/watermark/'));
-    assert.ok(resourceCalls[0][0].includes('part.woff2'));
+    assert.ok(calls[0].url.startsWith('/fonts/watermark/'));
+    assert.equal(calls[0].auth,undefined);
+    assert.ok(resourceCalls[0].urls[0].includes('part.woff2'));
     assert.equal(api.missingFontCharacters('yidianyan','秋声'), '');
 });
 
-test('default Song uses the bundled Founder Xi Jinling font and loads its actual glyphs',async()=>{
+test('default Song uses the bundled open-source Kesong font and loads its actual glyphs',async()=>{
     const {api,state,calls,resourceCalls}=environment();
-    assert.equal(api.DEFAULT_FONT_ID,'fzxijinljw');
+    assert.equal(api.DEFAULT_FONT_ID,'kesong');
     const font=catalog.find(item=>item.id===api.DEFAULT_FONT_ID);
-    assert.equal(font.name,'方正细金陵简体');assert.equal(font.category,'宋体');
+    assert.equal(font.name,'香萃刻宋');assert.equal(font.category,'宋体');
     state.css=await readFile(new URL(`../public${font.metadataUrl}`,import.meta.url),'utf8');
     const family=await api.ensureWatermarkFont(undefined,'江山放牧图卷');
-    assert.ok(family.includes('WM_fzxijinljw'));
-    assert.equal(calls[0],font.metadataUrl);assert.ok(resourceCalls.length>0);
+    assert.ok(family.includes('WM_kesong'));
+    assert.equal(calls[0].url,font.metadataUrl);assert.ok(resourceCalls.length>0);
     assert.equal(api.missingFontCharacters(api.DEFAULT_FONT_ID,'江山放牧图卷'),'');
+});
+
+test('private font unlock authenticates only private origin requests and lock clears them',async()=>{
+    const privateCatalog=[{
+        id:'fzxijinljw',name:'方正细金陵简体',category:'宋体',
+        cssUrl:'/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css',
+        metadataUrl:'/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css',
+        source:'',tags:'本地字体 宋体',
+    }];
+    const {api,privateApi,calls,resourceCalls,storage}=environment({privateCatalog});
+    assert.equal(api.isPrivateFontsUnlocked(),false);
+    await assert.rejects(api.unlockPrivateFonts('wrong-pass'),/口令不正确/);
+    assert.equal(api.isPrivateFontsUnlocked(),false);
+
+    const unlocked=await api.unlockPrivateFonts('valid-pass');
+    assert.equal(unlocked.length,1);
+    assert.equal(api.isPrivateFontsUnlocked(),true);
+    assert.equal(storage.get('wm:private-font-passphrase'),'valid-pass');
+    assert.equal(privateApi.getPrivateFontHeaders('https://cdn.jsdelivr.net/foo.woff2'),undefined);
+    assert.equal(privateApi.getPrivateFontHeaders('https://fonts-private.aituring.xyz/founder/a.woff2')?.Authorization,'Bearer valid-pass');
+
+    await api.ensureWatermarkFont('fzxijinljw','江山');
+    assert.equal(calls.at(-1).url,'https://fonts-private.aituring.xyz/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css');
+    assert.equal(calls.at(-1).auth,'Bearer valid-pass');
+    assert.equal(resourceCalls.at(-1).options?.headers?.Authorization,'Bearer valid-pass');
+    assert.equal(resourceCalls.at(-1).options?.cacheName,'watermark-private-font-subsets-v1');
+
+    await api.lockPrivateFonts();
+    assert.equal(api.isPrivateFontsUnlocked(),false);
+    assert.equal(storage.has('wm:private-font-passphrase'),false);
+    assert.equal(api.hasWatermarkFont('fzxijinljw'),false);
 });
 
 test('unicode coverage checks ranges, wildcard ranges and missing characters',async()=>{
@@ -228,7 +288,7 @@ test('a slow font CDN is hedged with a mirror instead of waiting for its timeout
     assert.equal(calls.length,2);
 });
 
-test('bundled font gallery metadata and preview subsets are present locally',async()=>{
+test('bundled public font gallery metadata and preview subsets are present locally',async()=>{
     for(const font of catalog){
         assert.ok(font.metadataUrl?.startsWith('/fonts/watermark/'),font.id);
         const css=await readFile(new URL(`../public${font.metadataUrl}`,import.meta.url),'utf8');
@@ -239,7 +299,7 @@ test('bundled font gallery metadata and preview subsets are present locally',asy
     }
 });
 
-test('every built-in font has an immediate real-glyph gallery image',async()=>{
+test('every built-in public font has an immediate real-glyph gallery image',async()=>{
     const ids=['system-song',...catalog.map(font=>font.id),'aoyagi-lishu'];
     const signatures=new Set();
     const {createHash}=await import('node:crypto');
@@ -249,38 +309,6 @@ test('every built-in font has an immediate real-glyph gallery image',async()=>{
         signatures.add(createHash('sha256').update(image).digest('hex'));
     }
     assert.ok(signatures.size>=20,'gallery must not show the same fallback font for all entries');
-});
-
-test('downloaded fonts have distinct catalog entries, retained source metadata and real subset files',async()=>{
-    const sources=JSON.parse(await readFile(new URL('../public/fonts/watermark/founder/sources.json',import.meta.url),'utf8'));
-    assert.ok(sources.length>=38);
-    assert.equal(new Set(sources.map(source=>source.sha256)).size,sources.length);
-    assert.equal(new Set(sources.map(source=>source.postScriptName)).size,sources.length);
-    for(const source of sources){
-        const font=catalog.find(font=>font.id===source.id);
-        assert.ok(font,source.id);assert.equal(font.name,source.name);
-        assert.ok(font.tags.includes('本地字体'),source.id);
-        assert.ok(source.copyright.length>0,source.id);
-        assert.ok(source.previewText.length>0,source.id);
-        assert.ok(source.subsetBytes<source.sourceBytes,source.id);
-        for(const part of source.subsets){
-            const bytes=await readFile(new URL(`../public/fonts/watermark/founder/${part}`,import.meta.url));
-            assert.equal(bytes.subarray(0,4).toString(),'wOF2',part);
-        }
-    }
-    const {api}=environment();
-    for(const master of api.MASTER_FONTS)assert.ok(api.WATERMARK_FONTS.some(font=>font.id===master.id),master.name);
-});
-
-test('local Qin small seal loads only required glyph subsets and reports missing Han characters',async()=>{
-    const {api,state,calls,resourceCalls}=environment();
-    const font=catalog.find(font=>font.id==='fzqinxiaozhuan');
-    state.css=await readFile(new URL(`../public${font.metadataUrl}`,import.meta.url),'utf8');
-    await api.ensureWatermarkFont(font.id,'永和九年𠮷');
-    assert.equal(calls.length,1);assert.equal(calls[0],font.metadataUrl);
-    assert.ok(resourceCalls.length>0&&resourceCalls.length<23);
-    assert.ok(resourceCalls.every(urls=>urls[0].includes('/fonts/watermark/founder/')));
-    assert.equal(api.missingFontCharacters(font.id,'𠮷'),'𠮷');
 });
 
 const adaptiveCode=ts.transpileModule(await readFile(new URL('../src/pages/watermark/adaptive-color.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;

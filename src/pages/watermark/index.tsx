@@ -1,4 +1,4 @@
-import { DEFAULT_FONT_ID, missingFontCharacters } from "./fonts/registry";
+import { DEFAULT_FONT_ID, missingFontCharacters, restorePrivateFonts } from "./fonts/registry";
 import { applyColorToWatermark, extractDominantColors, getAdaptiveWatermarkRenderMetrics, getWatermarkMaximumScale, fitWatermarkPosition } from "@/utils/watermark-editor";
 import { analyzeWatermarkCaption, extractWatermarkCaption } from "./filename-watermark";
 import { clearCaptionCorrection, getCaptionCorrection, loadCaptionCorrections, saveCaptionCorrections, setCaptionCorrection, type CaptionCorrectionMap } from "./caption-corrections";
@@ -589,6 +589,7 @@ const Watermark: React.FC = () => {
         restoreStartedRef.current = true;
 
         const restoreImages = async () => {
+            await restorePrivateFonts().catch(() => []);
             const incomingFiles = await consumePendingCropTransfer("watermark");
             const files = incomingFiles.length
                 ? incomingFiles

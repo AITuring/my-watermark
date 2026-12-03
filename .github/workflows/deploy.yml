@@ -32,8 +32,6 @@ jobs:
         run: yarn run check
 
       - name: Build (Includes Fetch Script)
-        env:
-          VITE_ASSET_CDN_BASE: ${{ vars.VITE_ASSET_CDN_BASE }}
         run: yarn run build:photos
         # 这里会自动执行 package.json 中的 prebuild (generate-photos.js)
 

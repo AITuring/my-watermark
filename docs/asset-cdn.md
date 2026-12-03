@@ -1,45 +1,52 @@
-# 大静态资源 CDN（Cloudflare R2）
+# 大静态资源与私有字库 CDN（Cloudflare R2 + Workers）
 
-以下三个目录可由对象存储 / CDN 托管，代码通过 [`src/utils/asset-url.ts`](../src/utils/asset-url.ts) 统一解析地址：
+本项目将四大类大静态资产迁移至 Cloudflare R2，并通过绑定在 `aituring.xyz` 下的两个只读 Cloudflare Worker 提供边缘缓存与鉴权访问：
 
-| 目录 | 体积 | 加载位置 |
-| --- | --- | --- |
-| `public/song-paintings/thumbnails/` | ~294 MB（1,826 张 WebP） | `song-paintings/thumbnails.ts`、`collage/index.tsx` |
-| `public/models/people-sort/` | ~49 MB | `people-sort/onnx.worker.ts`（SHA-256 校验）、`people-sort/recognition.ts` |
-| `public/river/` | ~28 MB（已压缩） | `river/{photographicLight,forest,scannedRocks,scene,openScene}.ts` |
-| `public/weibo-relics/` | 按离线进度增长（`thumbs/` + `full/` WebP，已加入 `.gitignore`） | `relics/model.ts`（`/relics` 寻古藏珍图录） |
+## 1. 公开大静态资源（`https://assets.aituring.xyz`）
 
-## 运行时开关
+- **R2 存储桶**：`my-watermark-assets`
+- **Worker 配置**：[`workers/public-assets/`](../workers/public-assets/)（带 Cloudflare Edge Cache、精确 CORS 白名单、`ETag`/`304` 与 `Range` 支持）
+- **托管目录**：
+  - `song-paintings/thumbnails/`（1,826 张 WebP，~294 MB）
+  - `models/people-sort/`（ONNX + TFJS 人脸模型，~49 MB；`sface.onnx` / `yunet.onnx` 与 Worker SHA-256 校验逐字节一致）
+  - `river/`（已压缩 HDR/PBR 与 glTF 场景资源，~28 MB）
+- **前端开关**：`VITE_ASSET_CDN_BASE=https://assets.aituring.xyz`（已在 `.env.production` 与 `.env.development` 中默认配置；本地开发如需覆盖可在 `.env.local` 中设置）。统一由 [`src/utils/asset-url.ts`](../src/utils/asset-url.ts) 解析。
 
-- 未设置 `VITE_ASSET_CDN_BASE`：使用站点本地 `/song-paintings/...`、`/models/...`、`/river/...`（默认行为，开发环境不变）。
-- 设置 `VITE_ASSET_CDN_BASE=https://assets.example.com`：上述路径改为 `https://assets.example.com/<相对路径>`。
-- GitHub Actions 从仓库变量 `vars.VITE_ASSET_CDN_BASE` 读取（Settings → Secrets and variables → Actions → Variables）；Vercel 在项目环境变量中设置同名变量。
+## 2. 私有方正字库（`https://fonts-private.aituring.xyz`）
 
-对象 key 与 `public/` 下的相对路径完全一致，例如 `river/tree/tree.gltf`；glTF 内部引用的 `.bin` 与纹理按相对路径自动解析。
+- **R2 存储桶**：`my-watermark-private-fonts`（禁止公开访问，不暴露 `r2.dev` 或公开域）
+- **Worker 配置**：[`workers/private-fonts/`](../workers/private-fonts/)
+  - 托管 70 款个人私有字体切片、CSS 与预览图（~358 MB）
+  - 所有 `/catalog.json`、`/fonts/watermark/founder/*`、`/previews/*` 请求必须携带 `Authorization: Bearer <FONT_PASSPHRASE>`（常量时间 SHA-256 校验），未授权请求一律返回 `401` 并带 `X-Robots-Tag: noindex, nofollow`
+  - 公开仓库与公网默认仅内置 25 款免费可商用开源字库（默认字体 `kesong` 香萃刻宋），在 `/watermark` 字体选择器中点击 **「私有字库」** 输入口令即可解锁全部 70 款字体（口令仅存于当前浏览器 `localStorage`，不上传、不出现在 URL 中，锁定后一并清除本机缓存）
+- **前端开关**：`VITE_PRIVATE_FONT_API_BASE=https://fonts-private.aituring.xyz`
 
-## 上传
+## 3. 日常运维命令
 
+### 修改私有字库口令
 ```bash
-yarn assets:upload --dry-run                 # 只列出计划上传的文件
-R2_ACCOUNT_ID=... R2_BUCKET=... \
+wrangler secret put FONT_PASSPHRASE --cwd workers/private-fonts
+```
+
+### 重新部署 Worker
+```bash
+wrangler deploy --cwd workers/public-assets
+wrangler deploy --cwd workers/private-fonts
+```
+
+### 后续增量同步资源（R2 S3 API）
+如后续新增缩略图或模型，可使用 S3 凭证通过零依赖并发脚本增量上传：
+```bash
+yarn assets:upload --dry-run
+R2_ACCOUNT_ID=... R2_BUCKET=my-watermark-assets \
 R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
-yarn assets:upload --skip-existing           # 并发上传，已存在且 ETag 相同的跳过
-yarn assets:upload --only=river              # 只上传某个目录
-yarn assets:upload --only=weibo-relics --skip-existing   # 上传「寻古藏珍」文物图集 WebP
+yarn assets:upload --skip-existing
 ```
 
-- 宋画缩略图与微博文物图集（`weibo-relics/{thumbs,full}/`）文件名均含内容哈希或唯一 pic_id：`Cache-Control: public, max-age=31536000, immutable`。
-- 其他资源：`public, max-age=2592000, stale-while-revalidate=31536000`。替换 `river` / 模型文件时建议改文件名，或在 Cloudflare 中清除缓存。
-- `sface.onnx` / `yunet.onnx` 必须逐字节一致，否则 Worker 的 SHA-256 校验会拒绝加载。
+## 4. 存储桶与 Worker CORS 白名单
 
-## 存储桶 CORS（必须）
-
-Three.js 加载器、`fetch()`（Worker 与 face-api）以及拼贴页 Canvas 读取像素都需要 CORS。将 [`scripts/r2-cors.json`](../scripts/r2-cors.json) 应用到存储桶（按实际域名增删 `AllowedOrigins`）：
-
-```bash
-wrangler r2 bucket cors set <bucket> --file scripts/r2-cors.json
-```
-
-## 切换后清理
-
-确认线上 CDN 正常（缩略图、拼贴模板、人像分类、河流场景各打开一次）后，才能把这三个目录从 `public/` 移出，并在 `vercel.json` 中删除对应缓存规则。在此之前保留本地副本作为回退。
+CORS 规则已应用到 `my-watermark-assets`（[`scripts/r2-cors.json`](../scripts/r2-cors.json)）及两个 Worker：
+- `https://mark.aituring.xyz`
+- `https://aituring.github.io`
+- `https://my-watermark.vercel.app`
+- `http://localhost:8123` / `http://localhost:4173` / `http://127.0.0.1:8123` / `http://127.0.0.1:4173`
