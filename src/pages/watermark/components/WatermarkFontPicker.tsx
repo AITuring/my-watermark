@@ -88,9 +88,9 @@ export default function WatermarkFontPicker({value=DEFAULT_FONT_ID,onChange,text
             const unlocked=await unlockPrivateFonts(passphrase);
             setPassphrase('');
             setPrivatePanelOpen(false);
-            setError(`已解锁 ${unlocked.length} 款私有字库，仅保存在当前浏览器。`);
+            setError(`已加载 ${unlocked.length} 款扩展字库，仅保存在当前浏览器。`);
         }catch(reason){
-            setError(reason instanceof Error?reason.message:'私有字库解锁失败');
+            setError(reason instanceof Error?reason.message:'扩展字库加载失败');
         }finally{
             setPrivateBusy(false);
         }
@@ -103,7 +103,7 @@ export default function WatermarkFontPicker({value=DEFAULT_FONT_ID,onChange,text
             await lockPrivateFonts();
             if(wasPrivate)onChange(DEFAULT_FONT_ID);
             setPrivatePanelOpen(false);
-            setError('已锁定私有字库并清除本机缓存。');
+            setError('已移除扩展字库并清除本机缓存。');
         }finally{
             setPrivateBusy(false);
         }
@@ -119,18 +119,18 @@ export default function WatermarkFontPicker({value=DEFAULT_FONT_ID,onChange,text
                 <div className="wm-font-heading"><div><DialogTitle>字体</DialogTitle><DialogDescription className="sr-only">搜索字体或作者，点击字体即可应用。</DialogDescription></div>
                     <div className="wm-font-heading-actions">
                         {hasPrivateService && <button type="button" className={`wm-font-import ${privateUnlocked?'is-unlocked':''}`} onClick={()=>{setError('');setPrivatePanelOpen(prev=>!prev);}} aria-expanded={privatePanelOpen}>
-                            {privateUnlocked?<><Unlock size={13}/>私有 ({privateFonts.length})</>:<><Lock size={13}/>私有字库</>}
+                            {privateUnlocked?<><Unlock size={13}/>扩展 ({privateFonts.length})</>:<><Lock size={13}/>扩展字库</>}
                         </button>}
                         <button type="button" className="wm-font-import" onClick={()=>input.current?.click()}><Plus size={13}/>导入字体</button>
                     </div>
                 </div>
                 {hasPrivateService && privatePanelOpen && <div className="wm-font-private-bar">
                     {privateUnlocked ? <>
-                        <span className="wm-help">已解锁 {privateFonts.length} 款个人私有字库（口令仅存于当前设备）。</span>
-                        <button type="button" className="wm-secondary-button" disabled={privateBusy} onClick={()=>void handleLock()}>锁定并清除</button>
+                        <span className="wm-help">已加载 {privateFonts.length} 款扩展字库（口令仅存于当前设备）。</span>
+                        <button type="button" className="wm-secondary-button" disabled={privateBusy} onClick={()=>void handleLock()}>退出并清除</button>
                     </> : <form className="wm-font-private-form" onSubmit={event=>{event.preventDefault();void handleUnlock();}}>
-                        <input type="password" value={passphrase} onChange={event=>setPassphrase(event.target.value)} placeholder="输入口令解锁 70 款个人私有字库" aria-label="私有字库口令" autoComplete="current-password" />
-                        <button type="submit" className="wm-secondary-button" disabled={privateBusy||!passphrase.trim()}>{privateBusy?'验证中…':'解锁'}</button>
+                        <input type="password" value={passphrase} onChange={event=>setPassphrase(event.target.value)} placeholder="输入口令加载扩展字库" aria-label="扩展字库口令" autoComplete="current-password" />
+                        <button type="submit" className="wm-secondary-button" disabled={privateBusy||!passphrase.trim()}>{privateBusy?'验证中…':'加载'}</button>
                     </form>}
                 </div>}
                 <input ref={input} type="file" accept=".ttf,.otf,.woff,.woff2" className="hidden" aria-label="导入本地字体" onChange={async event=>{
@@ -144,7 +144,7 @@ export default function WatermarkFontPicker({value=DEFAULT_FONT_ID,onChange,text
                 <div className="wm-font-categories" aria-label="字体分类">{FONT_GROUPS.map(group=><button key={group} type="button" aria-pressed={category===group} onClick={()=>setCategory(group)}>{group}</button>)}</div>
                 <div ref={setGallery} className="wm-font-results"><div className="wm-font-grid">
                     {fonts.map(font=><button type="button" className={`wm-font-card wm-font-choice ${font.id===value?'is-selected':''}`} key={font.id} aria-pressed={font.id===value} aria-label={`使用${font.name}`} title={font.name} onClick={()=>void choose(font.id)}>
-                        <span className="wm-font-card-heading"><strong className="flex items-center gap-1.5 min-w-0"><span className="truncate">{font.name}</span>{font.private&&<span className="wm-font-private-badge">私有</span>}</strong>{pending===font.id?<Loader2 size={14} className="animate-spin"/>:font.id===value?<Check size={14}/>:null}</span>
+                        <span className="wm-font-card-heading"><strong className="flex items-center gap-1.5 min-w-0"><span className="truncate">{font.name}</span>{font.private&&<span className="wm-font-private-badge">扩展</span>}</strong>{pending===font.id?<Loader2 size={14} className="animate-spin"/>:font.id===value?<Check size={14}/>:null}</span>
                         {!font.localSource&&!font.id.startsWith('imported-')?(
                             font.private && font.previewUrl
                                 ? <span className="wm-font-image-sample"><img data-private-preview={font.previewUrl} alt="字体真实字形预览" width={180} height={55} decoding="async"/></span>

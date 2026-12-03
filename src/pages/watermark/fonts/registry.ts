@@ -125,7 +125,7 @@ async function registerFont(font: WatermarkFont): Promise<FontFace[]> {
         const timer = window.setTimeout(() => controller.abort(),font.metadataUrl===url && !isPrivate?2000:5000);
         try {
             const headers = isPrivate ? getPrivateFontHeaders(url) : undefined;
-            if (isPrivate && !headers) throw new Error('私有字库未解锁，请先输入口令');
+            if (isPrivate && !headers) throw new Error('扩展字库未启用，请先输入口令');
             const response = await fetch(url,{
                 signal:controller.signal,
                 cache: isPrivate ? 'default' : 'force-cache',

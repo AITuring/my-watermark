@@ -51,7 +51,7 @@ function chooseRegion(photo:HTMLImageElement,width:number,height:number,id:numbe
 async function render(material:Material):Promise<Result> {
  const photo=await load(material.url),canvas=document.createElement('canvas');canvas.width=photo.naturalWidth;canvas.height=photo.naturalHeight;
  const ctx=canvas.getContext('2d',{willReadFrequently:true})!;ctx.drawImage(photo,0,0);
- const fontId=paintings.has(material.id)?'fzzhaomfksjf':DEFAULT_FONT_ID;
+ const fontId=paintings.has(material.id)?'lxgwwenkai':DEFAULT_FONT_ID;
  await ensureWatermarkFont(fontId,title+caption+signature);
  const base=getWatermarkLayoutMetrics(material.sourceWidth,material.sourceHeight,references.get(material.id));
  const viewScale=photo.width/material.sourceWidth,multiplier=Number(el<HTMLInputElement>('scale').value)||1;

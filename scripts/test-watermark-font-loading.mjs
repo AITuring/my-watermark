@@ -57,8 +57,8 @@ test('settled downloads release memory and subsequent requests use persistent ca
     });
     await api.loadFontResource(['/font-test.woff2']);
     await api.loadFontResource(['/font-test.woff2']);
-    await api.loadFontResource(['https://fonts-private.aituring.xyz/founder/a.woff2'],{headers:{Authorization:'Bearer secret'},cacheName:'watermark-private-font-subsets-v1'});
-    await api.loadFontResource(['https://fonts-private.aituring.xyz/founder/a.woff2'],{headers:{Authorization:'Bearer secret'},cacheName:'watermark-private-font-subsets-v1'});
+    await api.loadFontResource(['https://fonts.example.test/custom/a.woff2'],{headers:{Authorization:'Bearer secret'},cacheName:'watermark-private-font-subsets-v1'});
+    await api.loadFontResource(['https://fonts.example.test/custom/a.woff2'],{headers:{Authorization:'Bearer secret'},cacheName:'watermark-private-font-subsets-v1'});
     assert.equal(fetches,2);assert.equal(hits,2);
     assert.deepEqual(authSeen,[undefined,'Bearer secret']);
 });

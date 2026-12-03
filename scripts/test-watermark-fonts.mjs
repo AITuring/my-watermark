@@ -10,7 +10,7 @@ const coverage=JSON.parse(await readFile(new URL('../src/pages/watermark/fonts/a
 const code=ts.transpileModule(await readFile(new URL('../src/pages/watermark/fonts/registry.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
 const privateFontsCode=ts.transpileModule(await readFile(new URL('../src/pages/watermark/fonts/private-fonts.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
 
-function environment({privateBase='https://fonts-private.aituring.xyz',privateCatalog=[]}={}) {
+function environment({privateBase='https://fonts.example.test',privateCatalog=[]}={}) {
     const faces=new Set(), calls=[], resourceCalls=[], storage=new Map();
     const state={css:'@font-face {src:url(./part.woff2) format("woff2");unicode-range:U+4E00-9FFF;}',loads:0,passphrase:'valid-pass'};
     class FontFace {constructor(family,source,descriptors){Object.assign(this,{family,source,descriptors});} async load(){return this;}}
@@ -50,7 +50,7 @@ test('public catalog contains only open-source fonts and covers all five calligr
     const {api}=environment();
     assert.equal(new Set(api.WATERMARK_FONTS.map(font=>font.id)).size,api.WATERMARK_FONTS.length);
     for(const category of ['篆书','隶书','楷书','行书','草书']) assert.ok(api.WATERMARK_FONTS.some(font=>font.category===category&&(font.cssUrl||font.fontUrl)),category);
-    assert.ok(catalog.every(font=>Boolean(font.source)&&!font.metadataUrl?.includes('/founder/')));
+    assert.ok(catalog.every(font=>Boolean(font.source)&&font.metadataUrl?.startsWith('/fonts/watermark/')));
     assert.ok(catalog.every(font=>(font.cssUrl.startsWith('https://') || font.cssUrl===font.metadataUrl)&&!font.cssUrl.includes('@latest')));
     for(const master of api.MASTER_FONTS)assert.ok(api.WATERMARK_FONTS.some(font=>font.id===master.id),master.name);
 });
@@ -81,12 +81,12 @@ test('default Song uses the bundled open-source Kesong font and loads its actual
     assert.equal(api.missingFontCharacters(api.DEFAULT_FONT_ID,'江山放牧图卷'),'');
 });
 
-test('private font unlock authenticates only private origin requests and lock clears them',async()=>{
+test('extended font unlock authenticates only extended origin requests and lock clears them',async()=>{
     const privateCatalog=[{
-        id:'fzxijinljw',name:'方正细金陵简体',category:'宋体',
-        cssUrl:'/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css',
-        metadataUrl:'/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css',
-        source:'',tags:'本地字体 宋体',
+        id:'custom-song',name:'自定义宋体',category:'宋体',
+        cssUrl:'/fonts/watermark/custom/custom-song-7d6f54fc26b0.css',
+        metadataUrl:'/fonts/watermark/custom/custom-song-7d6f54fc26b0.css',
+        source:'',tags:'扩展字体 宋体',
     }];
     const {api,privateApi,calls,resourceCalls,storage}=environment({privateCatalog});
     assert.equal(api.isPrivateFontsUnlocked(),false);
@@ -98,10 +98,10 @@ test('private font unlock authenticates only private origin requests and lock cl
     assert.equal(api.isPrivateFontsUnlocked(),true);
     assert.equal(storage.get('wm:private-font-passphrase'),'valid-pass');
     assert.equal(privateApi.getPrivateFontHeaders('https://cdn.jsdelivr.net/foo.woff2'),undefined);
-    assert.equal(privateApi.getPrivateFontHeaders('https://fonts-private.aituring.xyz/founder/a.woff2')?.Authorization,'Bearer valid-pass');
+    assert.equal(privateApi.getPrivateFontHeaders('https://fonts.example.test/custom/a.woff2')?.Authorization,'Bearer valid-pass');
 
-    await api.ensureWatermarkFont('fzxijinljw','江山');
-    assert.equal(calls.at(-1).url,'https://fonts-private.aituring.xyz/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css');
+    await api.ensureWatermarkFont('custom-song','江山');
+    assert.equal(calls.at(-1).url,'https://fonts.example.test/fonts/watermark/custom/custom-song-7d6f54fc26b0.css');
     assert.equal(calls.at(-1).auth,'Bearer valid-pass');
     assert.equal(resourceCalls.at(-1).options?.headers?.Authorization,'Bearer valid-pass');
     assert.equal(resourceCalls.at(-1).options?.cacheName,'watermark-private-font-subsets-v1');
@@ -109,7 +109,7 @@ test('private font unlock authenticates only private origin requests and lock cl
     await api.lockPrivateFonts();
     assert.equal(api.isPrivateFontsUnlocked(),false);
     assert.equal(storage.has('wm:private-font-passphrase'),false);
-    assert.equal(api.hasWatermarkFont('fzxijinljw'),false);
+    assert.equal(api.hasWatermarkFont('custom-song'),false);
 });
 
 test('unicode coverage checks ranges, wildcard ranges and missing characters',async()=>{

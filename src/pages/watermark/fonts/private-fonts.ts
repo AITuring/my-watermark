@@ -91,9 +91,9 @@ export async function fetchPrivateFontCatalog(
     baseOverride?: string,
 ): Promise<WatermarkFont[]> {
     const base = (baseOverride ?? getPrivateFontApiBase()).trim().replace(/\/+$/, "");
-    if (!base) throw new Error("未配置私有字库服务地址");
+    if (!base) throw new Error("未配置扩展字库服务地址");
     const token = passphrase.trim();
-    if (!token) throw new Error("请输入私有字库口令");
+    if (!token) throw new Error("请输入扩展字库口令");
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
@@ -107,11 +107,11 @@ export async function fetchPrivateFontCatalog(
             throw new Error("口令不正确，请检查后重试");
         }
         if (!response.ok) {
-            throw new Error(`私有字库服务返回 ${response.status}`);
+            throw new Error(`扩展字库服务返回 ${response.status}`);
         }
         const items = (await response.json()) as WatermarkFont[];
         if (!Array.isArray(items) || !items.length) {
-            throw new Error("私有字库清单为空");
+            throw new Error("扩展字库清单为空");
         }
         return items.map((item) => ({
             ...item,
@@ -122,7 +122,7 @@ export async function fetchPrivateFontCatalog(
         }));
     } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
-            throw new Error("私有字库连接超时，请稍后重试");
+            throw new Error("扩展字库连接超时，请稍后重试");
         }
         throw error;
     } finally {
@@ -138,7 +138,7 @@ export async function loadPrivatePreviewObjectUrl(previewUrl: string): Promise<s
     if (!pending) {
         pending = (async () => {
             const headers = getPrivateFontHeaders(previewUrl);
-            if (!headers) throw new Error("私有字库未解锁");
+            if (!headers) throw new Error("扩展字库未启用");
 
             let cache: Cache | undefined;
             try {
