@@ -7,7 +7,7 @@ import artifactThumbnails from "./artifactThumbnails.json";
 import type { Artifact } from "./types";
 import { extractMuseumNames } from "./utils";
 
-const STORAGE_PREFIX = "wenwu:artifact-image:v5:";
+const STORAGE_PREFIX = "wenwu:artifact-image:v6:";
 
 const runtimeCache = new Map<number, string>();
 const pendingRequests = new Map<number, Promise<string | null>>();
