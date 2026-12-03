@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 
 export interface GenerativeBackgroundHandle {
     addDuck: (x: number, y: number) => void;

@@ -6,9 +6,9 @@
 
 正常启动网站（`npm run dev`）即可。在页面选择包含 JPEG/PNG/WebP 的文件夹，可包含子文件夹；等待识别后调整分组、命名并分类导出原图。
 
-第一次使用加载约 48 MB 模型与运行资源。两个模型使用 Cache Storage 缓存，缓存不可用时仍可在线加载；缓存前和每次读取后均验证固定 SHA-256。WASM 与运行 JS 由 Vite 作为带内容哈希的静态资源输出。页面没有宣称完整离线应用支持，浏览器清理缓存后需要重新加载资源。
+第一次使用加载约 49 MB 模型与运行资源（均由 Cloudflare R2 静态资源 CDN 按需下发）。模型与 ONNX Runtime WASM 二进制均使用 Cache Storage（`people-sort-onnx-v1`）缓存，缓存不可用时仍可在线加载；缓存前和每次读取后均验证固定 SHA-256。Worker 与 JS 引导脚本由 Vite 作为带内容哈希的静态资源输出。页面没有宣称完整离线应用支持，浏览器清理缓存后需要重新加载资源。
 
-部署需同时发布 `dist/assets` 中的 Worker、ONNX Runtime `.mjs` / `.wasm` 和 `dist/models/people-sort/onnx` 中的模型。`.mjs` 使用 JavaScript MIME，`.wasm` 使用 `application/wasm`。需 HTTPS 或 localhost，支持 Worker、OffscreenCanvas、WASM SIMD、createImageBitmap 的现代浏览器。模型按路由内的用户操作懒加载，首页不下载模型。
+部署需同时发布 `dist/assets` 中的 Worker 与轻量 `.mjs` 引导脚本，并在 `VITE_ASSET_CDN_BASE`（默认 `https://assets.aituring.xyz`）托管 `models/people-sort/onnx/` 与 `models/people-sort/ort/ort-wasm-simd-threaded-1.24.3.wasm`。`.mjs` 使用 JavaScript MIME，`.wasm` 使用 `application/wasm`。需 HTTPS 或 localhost，支持 Worker、OffscreenCanvas、WASM SIMD、createImageBitmap 的现代浏览器。模型按路由内的用户操作懒加载，首页不下载模型。
 
 浏览器 Face API 保留为可选旧引擎，需先清空照片才能切换，避免混用特征空间。停止识别会终止 ONNX Worker；未处理图片仍进入待确认。离开页面会释放 Worker、推理会话和图片 URL。导出使用原始 File 内容，不重新编码。
 

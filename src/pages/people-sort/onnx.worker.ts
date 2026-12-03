@@ -1,41 +1,53 @@
 import * as ort from 'onnxruntime-web/wasm';
-import wasmUrl from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url';
 import mjsUrl from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?url';
 import { resolveWorkerAssetUrl } from '@/utils/asset-url';
 import { decodeYuNet, suppress, similarity, planarRGB, normalizeFeature, type OnnxFace } from './onnx-math';
 
 ort.env.wasm.numThreads = 1; // No cross-origin isolation or SharedArrayBuffer requirement.
-ort.env.wasm.wasmPaths = { wasm: new URL(wasmUrl, self.location.origin).href, mjs: new URL(mjsUrl, self.location.origin).href };
+ort.env.wasm.wasmPaths = { mjs: new URL(mjsUrl, self.location.origin).href };
 ort.env.wasm.proxy = false;
 let detector: ort.InferenceSession;
 let recognizer: ort.InferenceSession;
 let initialized: Promise<void> | undefined;
 const progress = (status: string) => self.postMessage({ event: 'status', status });
-const MODEL_FILES = [
-    ['yunet.onnx', '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4'],
-    ['sface.onnx', '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79'],
+const WASM_RUNTIME: [string, string] = [
+    'models/people-sort/ort/ort-wasm-simd-threaded-1.24.3.wasm',
+    'be0e129949062ad50290ef94683fac8be5bb6156f709e030b7a5f1661a2f6c17',
 ];
-async function modelBytes(filename: string, hash: string) {
-    const url = resolveWorkerAssetUrl(`models/people-sort/onnx/${filename}`, self.location.origin);
+const MODEL_FILES: [string, string][] = [
+    ['models/people-sort/onnx/yunet.onnx', '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4'],
+    ['models/people-sort/onnx/sface.onnx', '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79'],
+];
+async function cachedAssetBytes(assetPath: string, hash: string, contentType = 'application/octet-stream') {
+    const label = assetPath.split('/').pop() || assetPath;
+    const url = resolveWorkerAssetUrl(assetPath, self.location.origin);
     const cache = typeof caches === 'undefined' ? undefined : await caches.open('people-sort-onnx-v1').catch(() => undefined);
     const cached = await cache?.match(url).catch(() => undefined);
     const response = cached || await fetch(url, { signal: AbortSignal.timeout(180000) });
-    if (!response.ok) throw new Error(`模型下载失败：${filename}（${response.status}）`);
+    if (!response.ok) throw new Error(`模型资源下载失败：${label}（${response.status}）`);
     const bytes = await response.arrayBuffer();
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), v => v.toString(16).padStart(2, '0')).join('');
     if (digest !== hash) {
         await cache?.delete(url).catch(() => undefined);
-        throw new Error(`模型校验失败：${filename}，请重新加载后重试`);
+        throw new Error(`模型资源校验失败：${label}，请重新加载后重试`);
     }
-    if (!cached) await cache?.put(url, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } })).catch(() => undefined);
+    if (!cached) await cache?.put(url, new Response(bytes, { headers: { 'Content-Type': contentType } })).catch(() => undefined);
     return bytes;
 }
 async function initialize() {
     if (!initialized) initialized = (async () => {
-        progress('正在下载或读取缓存的人脸模型（约 37 MB）…');
-        const weights = await Promise.all(MODEL_FILES.map(([file, hash]) => modelBytes(file, hash)));
+        progress('正在下载或读取缓存的人脸识别运行库与模型（约 49 MB）…');
+        const [wasmBytes, ...weights] = await Promise.all([
+            cachedAssetBytes(WASM_RUNTIME[0], WASM_RUNTIME[1], 'application/wasm'),
+            ...MODEL_FILES.map(([assetPath, hash]) => cachedAssetBytes(assetPath, hash)),
+        ]);
         progress('正在初始化浏览器识别引擎…');
-        detector = await ort.InferenceSession.create(weights[0], { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+        ort.env.wasm.wasmBinary = wasmBytes;
+        try {
+            detector = await ort.InferenceSession.create(weights[0], { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+        } finally {
+            ort.env.wasm.wasmBinary = undefined;
+        }
         try { recognizer = await ort.InferenceSession.create(weights[1], { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }); }
         catch (error) { await detector.release(); throw error; }
     })().catch(error => { initialized = undefined; throw error; });

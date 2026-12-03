@@ -1,4 +1,4 @@
-import React, { Component, Suspense, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from "react";
+import { Component, Suspense, useEffect, type ComponentType, type ErrorInfo, type ReactNode } from "react";
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
 import { ThemeProvider } from "./context";
 import "./App.css";

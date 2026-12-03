@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { getAMapSecurityConfig } from "@/components/amap/load-amap";
 import {
     AUTO_LOCATE_ON_LOAD,
     ENABLE_PROVINCE_HOVER,
@@ -632,9 +633,7 @@ export const useWenwuMap = ({
             }
 
             setIsLoadingMap(true);
-            getWenwuWindow()._AMapSecurityConfig = {
-                securityJsCode: "3ba01835420271d5405dccba5e089b46",
-            };
+            getWenwuWindow()._AMapSecurityConfig = getAMapSecurityConfig();
 
             const script = document.createElement("script");
             script.src = AMAP_SCRIPT_SRC;

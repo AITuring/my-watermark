@@ -68,7 +68,7 @@ const Wenwu: React.FC = () => {
 
                 const payload = (await response.json()) as Artifact[];
                 setArtifacts(payload);
-            } catch (error) {
+            } catch {
                 if (controller.signal.aborted) return;
                 setArtifacts([]);
                 setArtifactsError("文物数据加载失败，请重试");

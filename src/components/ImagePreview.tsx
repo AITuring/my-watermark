@@ -209,8 +209,8 @@ const ImagePreview: React.FC<ImagePreviewProps> = ({
         };
         const next = index + 1 < images.length ? images[index + 1] : null;
         const prev = index > 0 ? images[index - 1] : null;
-        next && preload(next);
-        prev && preload(prev);
+        if (next) preload(next);
+        if (prev) preload(prev);
     }, [open, index, images]);
 
     const handleZoomIn = () => {

@@ -30,6 +30,7 @@ const DEFAULT_GROUPS = [
     'song-paintings/thumbnails',
     'models/people-sort',
     'river',
+    'wenwu',
 ];
 
 const CONTENT_TYPES = {
@@ -45,6 +46,7 @@ const CONTENT_TYPES = {
     '.glb': 'model/gltf-binary',
     '.bin': 'application/octet-stream',
     '.onnx': 'application/octet-stream',
+    '.wasm': 'application/wasm',
     '.hdr': 'image/vnd.radiance',
 };
 
@@ -52,6 +54,8 @@ function cacheControlFor(objectKey) {
     // Song painting thumbnails and Weibo relic images include unique immutable IDs/hashes in filenames.
     if (
         objectKey.startsWith('song-paintings/thumbnails/') ||
+        objectKey.startsWith('wenwu/thumbnails/') ||
+        objectKey.startsWith('models/people-sort/ort/') ||
         objectKey.startsWith('weibo-relics/thumbs/') ||
         objectKey.startsWith('weibo-relics/full/')
     ) {

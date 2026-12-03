@@ -10,13 +10,14 @@ import { routeChunks } from './plugins/routeChunks';
 import { prerenderPreview } from './plugins/prerenderPreview';
 import { splitIsolationHeaders } from './plugins/splitIsolationHeaders';
 import { inlineCriticalAssets } from './plugins/inlineCriticalAssets.mjs';
-
 import { ocrOfflineManifest } from "./plugins/ocrOffline";
+import { stripDeadOrtWasmUrl } from "./plugins/stripDeadOrtWasmUrl";
 
 const enableLegacy = process.env.LEGACY_BUILD === "true";
 
 export default defineConfig({
     plugins: [
+        stripDeadOrtWasmUrl(),
         inlineCriticalAssets(),
         react(),
         localSplitPlugin(),
@@ -45,9 +46,10 @@ export default defineConfig({
     },
     worker: {
         format: "iife",
+        plugins: () => [stripDeadOrtWasmUrl()],
     },
     build: {
-        manifest: true,
+        manifest: "manifest.json",
         rollupOptions: { output: { manualChunks: routeChunks } },
         // Keep Vite's dependency preloads: the selected lazy route and its static
         // dependencies load together, while unrelated lazy routes remain deferred.

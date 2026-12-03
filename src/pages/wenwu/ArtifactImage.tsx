@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ImageIcon } from "lucide-react";
 
-import { resolveArtifactImageUrl } from "./assets";
+import { resolveArtifactImageUrl, resolveArtifactThumbnailUrl } from "./assets";
 import { artifactImageCatalog } from "./artifactImageCatalog";
 import artifactThumbnails from "./artifactThumbnails.json";
 import type { Artifact } from "./types";
 import { extractMuseumNames } from "./utils";
 
-const STORAGE_PREFIX = "wenwu:artifact-image:v4:";
+const STORAGE_PREFIX = "wenwu:artifact-image:v5:";
 
 const runtimeCache = new Map<number, string>();
 const pendingRequests = new Map<number, Promise<string | null>>();
@@ -216,7 +216,7 @@ export const ArtifactImage: React.FC<ArtifactImageProps> = ({
     const imageUrl = useArtifactImage(artifact, isVisible || eager);
     const localFile = (artifactImageCatalog[artifact.id]?.localImage || artifact.image)?.split("/").pop();
     const thumbnail = localFile ? (artifactThumbnails as Record<string, string>)[localFile] : undefined;
-    const thumbnailUrl = thumbnail ? `${import.meta.env.BASE_URL}wenwu/thumbnails/${encodeURIComponent(thumbnail)}` : undefined;
+    const thumbnailUrl = resolveArtifactThumbnailUrl(thumbnail);
     const displayUrl = !eager && !thumbnailFailed && thumbnailUrl ? thumbnailUrl : imageUrl;
     const museumName = extractMuseumNames(artifact.collectionLocation)[0];
     const catalogEntry = artifactImageCatalog[artifact.id];

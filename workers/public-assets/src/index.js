@@ -12,6 +12,7 @@ const ALLOWED_PREFIXES = [
     'song-paintings/thumbnails/',
     'models/people-sort/',
     'river/',
+    'wenwu/',
 ];
 
 const MAX_EDGE_CACHE_BYTES = 10 * 1024 * 1024;
@@ -42,7 +43,11 @@ function normalizeKey(pathname) {
 }
 
 function defaultCacheControl(key) {
-    if (key.startsWith('song-paintings/thumbnails/')) {
+    if (
+        key.startsWith('song-paintings/thumbnails/') ||
+        key.startsWith('wenwu/thumbnails/') ||
+        key.startsWith('models/people-sort/ort/')
+    ) {
         return 'public, max-age=31536000, immutable';
     }
     return 'public, max-age=2592000, stale-while-revalidate=31536000';
@@ -87,7 +92,8 @@ export default {
         }
 
         const cache = caches.default;
-        const cacheKey = new Request(url.origin + '/' + key, { method: 'GET' });
+        const encodedKey = key.split('/').map(encodeURIComponent).join('/');
+        const cacheKey = new Request(url.origin + '/' + encodedKey, { method: 'GET' });
         const hasRange = request.headers.has('Range');
 
         if (!hasRange) {
