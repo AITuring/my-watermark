@@ -1,23 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getAMapSecurityConfig } from "@/components/amap/load-amap";
-import {
-    AUTO_LOCATE_ON_LOAD,
-    ENABLE_PROVINCE_HOVER,
-    PRESET_LOCATIONS,
-} from "./constants";
-import { deduceCityFromName, extractMuseumNames, normalizeMuseumQuery } from "./utils";
+import { getArtifactThumbUrl } from "./ArtifactImage";
+import { PRESET_LOCATIONS } from "./constants";
+import { parseArtifactMuseums } from "./model";
+import { deduceCityFromName, normalizeMuseumQuery } from "./utils";
 import type {
     AMapClustererInstance,
-    AMapDistrictItem,
-    AMapDistrictResult,
-    AMapGeocodeAddressResult,
-    AMapGeolocationResult,
     AMapInfoWindowInstance,
     AMapMapInstance,
     AMapMarkerInstance,
     AMapNamespace,
-    AMapPolygonInstance,
     Artifact,
     LocationCoordinate,
     WindowWithWenwuAMap,
@@ -27,42 +20,109 @@ const getWenwuWindow = (): WindowWithWenwuAMap => window as WindowWithWenwuAMap;
 const getAMap = (): AMapNamespace | undefined => getWenwuWindow().AMap;
 
 interface UseWenwuMapOptions {
+    enabled: boolean;
     artifacts: Artifact[];
     filteredArtifacts: Artifact[];
-    activeArtifact: Artifact | null;
-    isArtifactPanelOpen: boolean;
+    selectedMuseum: string | null;
+    seenIds: Set<number>;
+    onSelectMuseum?: (museum: string) => void;
+    onOpenArtifact?: (artifact: Artifact) => void;
+    onFilterMuseumInGallery?: (museum: string) => void;
 }
 
-const DEFAULT_MAP_CENTER: [number, number] = [116.397428, 39.90923];
+const DEFAULT_MAP_CENTER: [number, number] = [108.95, 34.26];
 const DEFAULT_MAP_ZOOM = 5;
-const FOCUSED_MAP_ZOOM = 14;
+const FOCUSED_MAP_ZOOM = 13;
 const AMAP_SCRIPT_SRC =
-    "https://webapi.amap.com/maps?v=1.4.15&key=7a9513e700e06c00890363af1bd2d926&plugin=AMap.Geocoder,AMap.PlaceSearch,AMap.MarkerClusterer";
+    "https://webapi.amap.com/maps?v=1.4.15&key=7a9513e700e06c00890363af1bd2d926&plugin=AMap.MarkerClusterer";
 
-const buildMarkerElement = (museum: string): HTMLDivElement => {
+const MUSEUM_SHORT_LABELS: Record<string, string> = {
+    故宫博物院: "故宫",
+    中国国家博物馆: "国博",
+    中国国家图书馆: "国图",
+    中国考古博物馆: "考古博",
+    首都博物馆: "首博",
+    清华大学: "清华",
+    陕西历史博物馆: "陕历博",
+    宝鸡青铜器博物院: "宝鸡青铜",
+    宝鸡周原博物院: "周原博",
+    法门寺博物馆: "法门寺",
+    西安碑林博物馆: "碑林",
+    西安博物院: "西博",
+    秦始皇帝陵博物院: "秦陵",
+    茂陵博物馆: "茂陵",
+    淳化县文博馆: "淳化",
+    湖南省博物馆: "湘博",
+    岳麓书院: "岳麓",
+    湖北省博物馆: "鄂博",
+    荆门市博物馆: "荆门",
+    上海博物馆: "上博",
+    南京博物院: "南博",
+    南京市博物馆: "南京市博",
+    南京大学: "南大",
+    苏州博物馆: "苏博",
+    扬州博物馆: "扬博",
+    镇江博物馆: "镇江",
+    浙江省博物馆: "浙博",
+    杭州博物馆: "杭博",
+    临安博物馆: "临安",
+    山西博物院: "晋博",
+    山西古建筑博物馆: "山西古建",
+    太原北齐壁画博物馆: "北齐壁画",
+    辽宁省博物馆: "辽博",
+    辽宁省考古研究所: "辽考古",
+    河北博物院: "冀博",
+    河北省文物研究所: "冀文研",
+    定州市博物馆: "定州",
+    马鞍山朱然家族墓地博物馆: "朱然墓",
+    安徽博物院: "皖博",
+    广汉三星堆博物馆: "三星堆",
+    成都金沙遗址博物馆: "金沙",
+    绵阳市博物馆: "绵阳",
+    河南博物院: "豫博",
+    二里头夏都博物馆: "二里头",
+    新疆维吾尔自治区博物馆: "新疆博",
+    甘肃省博物馆: "甘博",
+    敦煌研究院: "敦煌",
+    天津博物馆: "天博",
+    西汉南越王博物馆: "南越王",
+    山东省博物馆: "鲁博",
+    淄博博物馆: "淄博",
+    吉林省博物院: "吉博",
+    江西省博物馆: "赣博",
+    云南省博物馆: "云博",
+    贵州省博物馆: "黔博",
+    宁夏文物考古研究所: "宁夏考古",
+    青海省文物考古研究所: "青海考古",
+    西藏博物馆: "藏博",
+};
+
+function shortenMuseumLabel(name: string): string {
+    if (MUSEUM_SHORT_LABELS[name]) return MUSEUM_SHORT_LABELS[name];
+    return name
+        .replace(/维吾尔自治区/, "")
+        .replace(/博物院|博物馆/g, "")
+        .replace(/文物考古研究所/, "考古")
+        .slice(0, 5);
+}
+
+const buildMarkerElement = (
+    museum: string,
+    count: number,
+    isActive: boolean
+): HTMLDivElement => {
     const wrapper = document.createElement("div");
-    wrapper.className = "museum-marker";
-    wrapper.title = museum;
+    wrapper.className = isActive ? "museum-pin museum-pin--active" : "museum-pin";
+    wrapper.title = `${museum}（${count}件）`;
 
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "museum-icon");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("fill", "currentColor");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("width", "28");
-    svg.setAttribute("height", "28");
-    svg.setAttribute(
-        "style",
-        "color:#2563eb;filter: drop-shadow(0 2px 6px rgba(37, 99, 235, 0.35));"
-    );
+    const label = document.createElement("span");
+    label.textContent = shortenMuseumLabel(museum);
 
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute(
-        "d",
-        "M12 3 3 8v2h18V8L12 3zm-7 9h2v7H5v-7zm4 0h2v7H9v-7zm4 0h2v7h-2v-7zm4 0h2v7h-2v-7z"
-    );
-    svg.appendChild(path);
-    wrapper.appendChild(svg);
+    const badge = document.createElement("span");
+    badge.className = "museum-pin-count";
+    badge.textContent = String(count);
+
+    wrapper.append(label, badge);
     return wrapper;
 };
 
@@ -70,6 +130,9 @@ const buildInfoWindowContent = (
     museum: string,
     museumArtifacts: Artifact[],
     allMuseumArtifacts: Artifact[],
+    seenIds: Set<number>,
+    onOpenArtifact?: (artifact: Artifact) => void,
+    onFilterMuseumInGallery?: (museum: string) => void,
     onMouseEnter?: () => void,
     onMouseLeave?: () => void
 ): HTMLDivElement => {
@@ -81,46 +144,92 @@ const buildInfoWindowContent = (
     const header = document.createElement("div");
     header.className = "info-header";
 
-    const icon = document.createElement("span");
-    icon.className = "info-icon";
-    icon.textContent = "🏛️";
-
     const title = document.createElement("h4");
     title.className = "info-title";
     title.textContent = museum;
+    header.appendChild(title);
 
-    header.append(icon, title);
-
+    const seenInMuseum = allMuseumArtifacts.filter((a) => seenIds.has(a.id)).length;
     const stats = document.createElement("div");
     stats.className = "info-stats";
-    const chip = document.createElement("span");
-    chip.className = "chip";
-    chip.textContent = `馆藏总数 ${allMuseumArtifacts.length}`;
-    stats.appendChild(chip);
+
+    const totalChip = document.createElement("span");
+    totalChip.className = "chip chip-primary";
+    totalChip.textContent = `当前 ${museumArtifacts.length} / 馆藏 ${allMuseumArtifacts.length} 件`;
+    stats.appendChild(totalChip);
+
+    if (seenInMuseum > 0) {
+        const seenChip = document.createElement("span");
+        seenChip.className = "chip";
+        seenChip.textContent = `已亲眼见过 ${seenInMuseum} 件`;
+        stats.appendChild(seenChip);
+    }
 
     const list = document.createElement("div");
     list.className = "artifact-list";
     for (const artifact of museumArtifacts) {
         const item = document.createElement("div");
         item.className = "artifact-item";
-        item.style.cursor = "pointer";
-        item.title = "点击查看详情";
-        item.textContent = artifact.name;
+        item.title = `点击查看「${artifact.name}」`;
+
+        const thumbUrl = getArtifactThumbUrl(artifact);
+        if (thumbUrl) {
+            const img = document.createElement("img");
+            img.className = "artifact-item-thumb";
+            img.src = thumbUrl;
+            img.alt = artifact.name;
+            img.loading = "lazy";
+            img.referrerPolicy = "no-referrer";
+            item.appendChild(img);
+        }
+
+        const meta = document.createElement("div");
+        meta.className = "artifact-item-meta";
+
+        const nameEl = document.createElement("div");
+        nameEl.className = "artifact-item-name";
+        nameEl.textContent = artifact.name;
+
+        const eraEl = document.createElement("div");
+        eraEl.className = "artifact-item-era";
+        eraEl.textContent = `${artifact.era} · ${artifact.type}${seenIds.has(artifact.id) ? " · 已见" : ""}`;
+
+        meta.append(nameEl, eraEl);
+        item.appendChild(meta);
+
         item.addEventListener("click", () => {
-            window.openArtifact?.(artifact.id);
+            if (onOpenArtifact) {
+                onOpenArtifact(artifact);
+            } else {
+                window.openArtifact?.(artifact.id);
+            }
         });
         list.appendChild(item);
     }
 
     container.append(header, stats, list);
+
+    if (onFilterMuseumInGallery) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "info-filter-btn";
+        btn.textContent = `在图录中查看 ${museum} 全部展品 →`;
+        btn.addEventListener("click", () => onFilterMuseumInGallery(museum));
+        container.appendChild(btn);
+    }
+
     return container;
 };
 
 export const useWenwuMap = ({
+    enabled,
     artifacts,
     filteredArtifacts,
-    activeArtifact,
-    isArtifactPanelOpen,
+    selectedMuseum,
+    seenIds,
+    onSelectMuseum,
+    onOpenArtifact,
+    onFilterMuseumInGallery,
 }: UseWenwuMapOptions) => {
     const mapContainerRef = useRef<HTMLDivElement>(null);
     const mapInstanceRef = useRef<AMapMapInstance | null>(null);
@@ -129,24 +238,33 @@ export const useWenwuMap = ({
     const infoWindowRef = useRef<AMapInfoWindowInstance | null>(null);
     const hoverTimerRef = useRef<number | null>(null);
     const geocodeRunIdRef = useRef(0);
-    const hasAutoLocatedRef = useRef(false);
-    const provincePolygonsRef = useRef<Record<string, AMapPolygonInstance[]>>({});
     const locationCacheRef = useRef<Map<string, LocationCoordinate>>(new Map());
+
     const artifactsRef = useRef(artifacts);
     const filteredArtifactsRef = useRef(filteredArtifacts);
-
-    const [isLoadingMap, setIsLoadingMap] = useState(false);
-    const [currentProvince, setCurrentProvince] = useState<string | null>(null);
-    const [isMapReady, setIsMapReady] = useState(false);
+    const selectedMuseumRef = useRef(selectedMuseum);
+    const seenIdsRef = useRef(seenIds);
+    const onSelectMuseumRef = useRef(onSelectMuseum);
+    const onOpenArtifactRef = useRef(onOpenArtifact);
+    const onFilterMuseumRef = useRef(onFilterMuseumInGallery);
 
     artifactsRef.current = artifacts;
     filteredArtifactsRef.current = filteredArtifacts;
+    selectedMuseumRef.current = selectedMuseum;
+    seenIdsRef.current = seenIds;
+    onSelectMuseumRef.current = onSelectMuseum;
+    onOpenArtifactRef.current = onOpenArtifact;
+    onFilterMuseumRef.current = onFilterMuseumInGallery;
+
+    const [isLoadingMap, setIsLoadingMap] = useState(false);
+    const [mapError, setMapError] = useState(false);
+    const [isMapReady, setIsMapReady] = useState(false);
 
     const closeInfoWindow = useCallback(() => {
         try {
             infoWindowRef.current?.close();
         } catch {
-            // Ignore errors if map instance is already tearing down
+            // Ignore errors during teardown
         }
     }, []);
 
@@ -156,7 +274,7 @@ export const useWenwuMap = ({
         if (!infoWindowRef.current) {
             infoWindowRef.current = new AMap.InfoWindow({
                 isCustom: true,
-                offset: new AMap.Pixel(0, -12),
+                offset: new AMap.Pixel(0, -18),
                 autoMove: true,
                 closeWhenClickMap: true,
             });
@@ -164,43 +282,31 @@ export const useWenwuMap = ({
         return infoWindowRef.current;
     }, []);
 
-    const geocodeLocation = useCallback(
-        async (address: string): Promise<LocationCoordinate | null> => {
-            const cityHint = deduceCityFromName(address) || null;
-            const normalized = normalizeMuseumQuery(address);
-            const cacheKey = `${normalized}__${cityHint || "全国"}`;
-            const cached = locationCacheRef.current.get(cacheKey);
+    const lookupLocation = useCallback((museum: string): LocationCoordinate | null => {
+        const cityHint = deduceCityFromName(museum) || null;
+        const normalized = normalizeMuseumQuery(museum);
+        const cacheKey = `${normalized}__${cityHint || "全国"}`;
+        const cached = locationCacheRef.current.get(cacheKey);
+        if (cached) return { ...cached, artifacts: [...cached.artifacts] };
 
-            if (cached) {
-                return { ...cached, artifacts: [...cached.artifacts] };
-            }
+        const coords = PRESET_LOCATIONS[normalized] || PRESET_LOCATIONS[museum];
+        if (!coords) return null;
 
-            if (!PRESET_LOCATIONS[normalized]) return null;
+        const coordinate: LocationCoordinate = {
+            lng: coords[0],
+            lat: coords[1],
+            address: normalized,
+            artifacts: [],
+        };
+        locationCacheRef.current.set(cacheKey, coordinate);
+        return { ...coordinate, artifacts: [] };
+    }, []);
 
-            const [lng, lat] = PRESET_LOCATIONS[normalized];
-            const coordinate: LocationCoordinate = {
-                lng,
-                lat,
-                address: normalized,
-                artifacts: [],
-            };
-
-            locationCacheRef.current.set(cacheKey, coordinate);
-            return { ...coordinate, artifacts: [] };
-        },
-        []
-    );
-
-    const focusMuseumForArtifact = useCallback(
-        async (artifact: Artifact) => {
+    const focusMuseumByName = useCallback(
+        (museum: string) => {
             const mapInstance = mapInstanceRef.current;
             if (!mapInstance || !getAMap()) return;
-
-            const museums = extractMuseumNames(artifact.collectionLocation);
-            const museum = museums[0] || artifact.collectionLocation;
-            if (!museum) return;
-
-            const coordinate = await geocodeLocation(museum);
+            const coordinate = lookupLocation(museum);
             if (!coordinate) return;
 
             mapInstance.setZoomAndCenter(FOCUSED_MAP_ZOOM, [
@@ -209,28 +315,35 @@ export const useWenwuMap = ({
             ]);
 
             const museumArtifacts = filteredArtifactsRef.current.filter((item) =>
-                item.collectionLocation.includes(museum)
+                parseArtifactMuseums(item.collectionLocation).includes(museum)
             );
             const allMuseumArtifacts = artifactsRef.current.filter((item) =>
-                item.collectionLocation.includes(museum)
+                parseArtifactMuseums(item.collectionLocation).includes(museum)
             );
 
             closeInfoWindow();
-
             const infoWindow = getOrCreateInfoWindow();
             if (!infoWindow) return;
 
             infoWindow.setContent(
-                buildInfoWindowContent(museum, museumArtifacts, allMuseumArtifacts)
+                buildInfoWindowContent(
+                    museum,
+                    museumArtifacts.length > 0 ? museumArtifacts : allMuseumArtifacts,
+                    allMuseumArtifacts,
+                    seenIdsRef.current,
+                    onOpenArtifactRef.current,
+                    onFilterMuseumRef.current
+                )
             );
             infoWindow.open(mapInstance, [coordinate.lng, coordinate.lat]);
         },
-        [closeInfoWindow, geocodeLocation, getOrCreateInfoWindow]
+        [closeInfoWindow, getOrCreateInfoWindow, lookupLocation]
     );
 
-    const updateMapMarkers = useCallback(async () => {
+    const updateMapMarkers = useCallback(() => {
         const mapInstance = mapInstanceRef.current;
-        if (!mapInstance || !getAMap()) return;
+        const AMapNow = getAMap();
+        if (!mapInstance || !AMapNow) return;
 
         geocodeRunIdRef.current += 1;
         const runId = geocodeRunIdRef.current;
@@ -238,54 +351,50 @@ export const useWenwuMap = ({
 
         const markers: AMapMarkerInstance[] = [];
         const coordinates: [number, number][] = [];
-        const currentFilteredArtifacts = filteredArtifactsRef.current;
-        const currentArtifacts = artifactsRef.current;
-        const filteredMuseums = new Set<string>();
+        const currentFiltered = filteredArtifactsRef.current;
+        const currentAll = artifactsRef.current;
+        const activeMuseum = selectedMuseumRef.current;
 
-        currentFilteredArtifacts.forEach((artifact) => {
-            const museums = extractMuseumNames(artifact.collectionLocation);
-            museums.forEach((museum) => filteredMuseums.add(museum));
-        });
+        const filteredMuseums = new Set<string>();
+        for (const artifact of currentFiltered) {
+            for (const m of parseArtifactMuseums(artifact.collectionLocation)) {
+                filteredMuseums.add(m);
+            }
+        }
 
         for (const museum of Array.from(filteredMuseums)) {
             if (runId !== geocodeRunIdRef.current) return;
 
-            const museumArtifacts = currentFilteredArtifacts.filter((artifact) =>
-                artifact.collectionLocation.includes(museum)
+            const museumArtifacts = currentFiltered.filter((a) =>
+                parseArtifactMuseums(a.collectionLocation).includes(museum)
             );
-
             if (museumArtifacts.length === 0) continue;
 
-            const allMuseumArtifacts = currentArtifacts.filter((artifact) =>
-                artifact.collectionLocation.includes(museum)
+            const allMuseumArtifacts = currentAll.filter((a) =>
+                parseArtifactMuseums(a.collectionLocation).includes(museum)
             );
 
-            const coordinate = await geocodeLocation(museum);
-            if (runId !== geocodeRunIdRef.current) return;
+            const coordinate = lookupLocation(museum);
             if (!coordinate) continue;
 
-            coordinate.artifacts = museumArtifacts;
             coordinates.push([coordinate.lng, coordinate.lat]);
+            const isActive = activeMuseum === museum;
 
-            const AMap = getAMap();
-            if (!AMap) return;
-            const marker = new AMap.Marker({
+            const marker = new AMapNow.Marker({
                 position: [coordinate.lng, coordinate.lat],
-                content: buildMarkerElement(museum),
-                offset: new AMap.Pixel(-14, -28),
+                content: buildMarkerElement(museum, museumArtifacts.length, isActive),
+                offset: new AMapNow.Pixel(-36, -16),
                 clickable: true,
                 bubble: true,
                 cursor: "pointer",
-                zIndex: 120,
+                zIndex: isActive ? 160 : 120,
             });
 
             const scheduleClose = () => {
-                if (hoverTimerRef.current) {
-                    clearTimeout(hoverTimerRef.current);
-                }
+                if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
                 hoverTimerRef.current = window.setTimeout(() => {
                     closeInfoWindow();
-                }, 120);
+                }, 180);
             };
 
             const cancelClose = () => {
@@ -297,15 +406,16 @@ export const useWenwuMap = ({
 
             const openInfo = () => {
                 cancelClose();
-
                 const infoWindow = getOrCreateInfoWindow();
                 if (!infoWindow) return;
-
                 infoWindow.setContent(
                     buildInfoWindowContent(
                         museum,
                         museumArtifacts,
                         allMuseumArtifacts,
+                        seenIdsRef.current,
+                        onOpenArtifactRef.current,
+                        onFilterMuseumRef.current,
                         cancelClose,
                         scheduleClose
                     )
@@ -317,14 +427,12 @@ export const useWenwuMap = ({
             marker.on("mouseout", scheduleClose);
             marker.on("click", () => {
                 cancelClose();
+                onSelectMuseumRef.current?.(museum);
                 openInfo();
             });
 
             markers.push(marker);
         }
-
-        const AMapNow = getAMap();
-        if (runId !== geocodeRunIdRef.current || !AMapNow) return;
 
         const attachClusterer = () => {
             const AMapLoaded = getAMap();
@@ -334,8 +442,8 @@ export const useWenwuMap = ({
                     mapInstance,
                     markers,
                     {
-                        gridSize: 80,
-                        maxZoom: 15,
+                        gridSize: 70,
+                        maxZoom: 14,
                         averageCenter: true,
                         renderClusterMarker: (context) => {
                             const div = document.createElement("div");
@@ -346,9 +454,7 @@ export const useWenwuMap = ({
                             div.appendChild(span);
                             const currentAMap = getAMap();
                             if (currentAMap) {
-                                context.marker.setOffset(
-                                    new currentAMap.Pixel(-20, -20)
-                                );
+                                context.marker.setOffset(new currentAMap.Pixel(-21, -21));
                             }
                             context.marker.setContent(div);
                         },
@@ -366,31 +472,44 @@ export const useWenwuMap = ({
             AMapNow.plugin(["AMap.MarkerClusterer"], attachClusterer);
         }
 
+        if (activeMuseum) {
+            const coord = lookupLocation(activeMuseum);
+            if (coord) {
+                mapInstance.setZoomAndCenter(FOCUSED_MAP_ZOOM, [coord.lng, coord.lat]);
+                return;
+            }
+        }
+
         if (coordinates.length === 1) {
             const [lng, lat] = coordinates[0];
             mapInstance.setZoomAndCenter(FOCUSED_MAP_ZOOM, [lng, lat]);
         } else if (coordinates.length > 1) {
-            mapInstance.setFitView(null, false, [60, 60, 60, 60]);
+            mapInstance.setFitView(
+                markers as unknown as Parameters<AMapMapInstance["setFitView"]>[0],
+                false,
+                [84, 84, 96, 84]
+            );
         } else {
             mapInstance.setZoomAndCenter(DEFAULT_MAP_ZOOM, DEFAULT_MAP_CENTER);
         }
-    }, [closeInfoWindow, geocodeLocation, getOrCreateInfoWindow]);
+    }, [closeInfoWindow, getOrCreateInfoWindow, lookupLocation]);
 
+    // Initialize AMap lazily only when enabled (Atlas view active)
     useEffect(() => {
+        if (!enabled) return;
+
+        let cancelled = false;
+
         const initializeMap = () => {
+            if (cancelled) return;
             if (!mapContainerRef.current) {
-                setTimeout(() => {
-                    if (
-                        mapContainerRef.current &&
-                        getAMap() &&
-                        !mapInstanceRef.current
-                    ) {
+                window.setTimeout(() => {
+                    if (!cancelled && mapContainerRef.current && getAMap() && !mapInstanceRef.current) {
                         initializeMap();
                     }
-                }, 200);
+                }, 120);
                 return;
             }
-
             const AMap = getAMap();
             if (!AMap || mapInstanceRef.current) return;
 
@@ -405,212 +524,38 @@ export const useWenwuMap = ({
                     try {
                         if (typeof map.resize === "function") {
                             map.resize();
-                        } else {
-                            const center = map.getCenter();
-                            const zoom = map.getZoom();
-                            map.setZoom(zoom);
-                            map.setCenter(center);
                         }
                     } catch {
-                        // Ignore resize errors when map container is hidden
+                        // Ignore resize errors when container hidden
                     }
                 };
 
                 const onMapComplete = () => {
                     safeResize();
-                    setTimeout(() => {
+                    window.setTimeout(() => {
                         safeResize();
-                        void updateMapMarkers();
+                        updateMapMarkers();
+                        if (selectedMuseumRef.current) {
+                            focusMuseumByName(selectedMuseumRef.current);
+                        }
                     }, 0);
                 };
 
-                const onWinResize = () => {
-                    safeResize();
-                };
-
-                const setupProvinceHover = (mapIns: AMapMapInstance) => {
-                    const amap = getAMap();
-                    if (!amap) return;
-                    amap.plugin("AMap.DistrictSearch", () => {
-                        const loaded = getAMap();
-                        if (!loaded) return;
-                        const ds = new loaded.DistrictSearch({
-                            level: "country",
-                            subdistrict: 1,
-                            extensions: "all",
-                        });
-                        ds.search("中国", (status: string, result: AMapDistrictResult) => {
-                            const activeAmap = getAMap();
-                            if (status !== "complete" || !activeAmap) return;
-                            const provinces =
-                                result?.districtList?.[0]?.districtList || [];
-                            provinces.forEach((prov: AMapDistrictItem) => {
-                                const sub = new activeAmap.DistrictSearch({
-                                    level: "province",
-                                    extensions: "all",
-                                });
-                                sub.search(
-                                    prov.adcode,
-                                    (st: string, res: AMapDistrictResult) => {
-                                        const polyAmap = getAMap();
-                                        if (st !== "complete" || !polyAmap) return;
-                                        const district = res?.districtList?.[0];
-                                        const boundaries =
-                                            district?.boundaries || [];
-                                        const polygons: AMapPolygonInstance[] = [];
-                                        boundaries.forEach((path: unknown) => {
-                                            const polygon =
-                                                new polyAmap.Polygon({
-                                                    path,
-                                                    zIndex: 10,
-                                                    strokeWeight: 1,
-                                                    strokeColor: "#cbd5e1",
-                                                    fillOpacity: 0,
-                                                    fillColor: "#bfdbfe",
-                                                    bubble: true,
-                                                    cursor: "pointer",
-                                                });
-                                            polygon.on("mouseover", () =>
-                                                polygon.setOptions({
-                                                    fillOpacity: 0.08,
-                                                    strokeColor: "#60a5fa",
-                                                })
-                                            );
-                                            polygon.on("mouseout", () =>
-                                                polygon.setOptions({
-                                                    fillOpacity: 0,
-                                                    strokeColor: "#cbd5e1",
-                                                })
-                                            );
-                                            polygons.push(polygon);
-                                        });
-                                        provincePolygonsRef.current[
-                                            prov.adcode
-                                        ] = polygons;
-                                        polygons.forEach((polygon) =>
-                                            polygon.setMap(mapIns)
-                                        );
-                                    }
-                                );
-                            });
-                        });
-                    });
-                };
-
-                const autoLocateAndFilterProvince = (mapIns: AMapMapInstance) => {
-                    const amap = getAMap();
-                    if (!amap || hasAutoLocatedRef.current) return;
-                    amap.plugin(
-                        [
-                            "AMap.Geolocation",
-                            "AMap.Geocoder",
-                            "AMap.DistrictSearch",
-                        ],
-                        () => {
-                            const loaded = getAMap();
-                            if (!loaded) return;
-                            const geolocation = new loaded.Geolocation({
-                                enableHighAccuracy: true,
-                                timeout: 5000,
-                            });
-                            geolocation.getCurrentPosition(
-                                (status: string, result: AMapGeolocationResult) => {
-                                    const geoAmap = getAMap();
-                                    if (status !== "complete" || !geoAmap) return;
-                                    const position = result.position;
-                                    const geocoder = new geoAmap.Geocoder({});
-                                    geocoder.getAddress(
-                                        position,
-                                        (addressStatus: string, res: AMapGeocodeAddressResult) => {
-                                            const addrAmap = getAMap();
-                                            if (addressStatus !== "complete" || !addrAmap) {
-                                                return;
-                                            }
-
-                                            const addressComponent =
-                                                res?.regeocode?.addressComponent;
-                                            const provinceName =
-                                                addressComponent?.province ||
-                                                addressComponent?.city ||
-                                                addressComponent?.district ||
-                                                "";
-                                            if (!provinceName) return;
-
-                                            hasAutoLocatedRef.current = true;
-                                            setCurrentProvince(provinceName);
-
-                                            const ds =
-                                                new addrAmap.DistrictSearch(
-                                                    {
-                                                        level: "province",
-                                                        extensions: "all",
-                                                    }
-                                                );
-                                            ds.search(
-                                                provinceName,
-                                                (
-                                                    districtStatus: string,
-                                                    districtResult: AMapDistrictResult
-                                                ) => {
-                                                    const polyAmap = getAMap();
-                                                    if (
-                                                        districtStatus !==
-                                                            "complete" ||
-                                                        !polyAmap
-                                                    ) {
-                                                        return;
-                                                    }
-                                                    const district =
-                                                        districtResult
-                                                            ?.districtList?.[0];
-                                                    const boundaries =
-                                                        district?.boundaries ||
-                                                        [];
-                                                    if (!boundaries.length) {
-                                                        return;
-                                                    }
-                                                    const tempPolygon =
-                                                        new polyAmap.Polygon(
-                                                            {
-                                                                path: boundaries[0],
-                                                            }
-                                                        );
-                                                    mapIns.setFitView([
-                                                        tempPolygon,
-                                                    ]);
-                                                    tempPolygon.setMap(null);
-                                                }
-                                            );
-                                        }
-                                    );
-                                }
-                            );
-                        }
-                    );
-                };
-
+                const onWinResize = () => safeResize();
                 map.on("complete", onMapComplete);
                 window.addEventListener("resize", onWinResize);
 
                 if ("ResizeObserver" in window && mapContainerRef.current) {
-                    const ro = new ResizeObserver(() => {
-                        safeResize();
-                    });
+                    const ro = new ResizeObserver(() => safeResize());
                     ro.observe(mapContainerRef.current);
                     resizeObserverRef.current = ro;
                 }
 
                 mapInstanceRef.current = map;
                 setIsMapReady(true);
+                setMapError(false);
 
-                if (ENABLE_PROVINCE_HOVER) {
-                    setupProvinceHover(map);
-                }
-                if (AUTO_LOCATE_ON_LOAD) {
-                    autoLocateAndFilterProvince(map);
-                }
-
-                const cleanup = () => {
+                map.__wm_cleanup__ = () => {
                     window.removeEventListener("resize", onWinResize);
                     if (typeof map.off === "function") {
                         map.off("complete", onMapComplete);
@@ -620,58 +565,44 @@ export const useWenwuMap = ({
                         resizeObserverRef.current = null;
                     }
                 };
-                map.__wm_cleanup__ = cleanup;
             } catch (error) {
                 console.error("地图初始化失败:", error);
+                setMapError(true);
             }
         };
 
-        const loadAMapScript = () => {
-            if (getAMap()) {
-                initializeMap();
-                return;
-            }
-
+        if (getAMap()) {
+            initializeMap();
+        } else {
             setIsLoadingMap(true);
             getWenwuWindow()._AMapSecurityConfig = getAMapSecurityConfig();
 
-            const script = document.createElement("script");
-            script.src = AMAP_SCRIPT_SRC;
-            script.async = true;
-            script.onload = () => {
-                initializeMap();
-                setIsLoadingMap(false);
-            };
-            script.onerror = () => {
-                console.error("高德地图加载失败");
-                setIsLoadingMap(false);
-            };
-            document.head.appendChild(script);
-        };
+            const existingScript = document.querySelector<HTMLScriptElement>(
+                `script[src="${AMAP_SCRIPT_SRC}"]`
+            );
+            if (existingScript) {
+                existingScript.addEventListener("load", () => {
+                    setIsLoadingMap(false);
+                    initializeMap();
+                });
+            } else {
+                const script = document.createElement("script");
+                script.src = AMAP_SCRIPT_SRC;
+                script.async = true;
+                script.onload = () => {
+                    setIsLoadingMap(false);
+                    initializeMap();
+                };
+                script.onerror = () => {
+                    setIsLoadingMap(false);
+                    setMapError(true);
+                };
+                document.head.appendChild(script);
+            }
+        }
 
-        const timer = setTimeout(() => {
-            loadAMapScript();
-        }, 100);
-
-        return () => clearTimeout(timer);
-    }, [updateMapMarkers]);
-
-    useEffect(() => {
-        if (!activeArtifact || !isArtifactPanelOpen || !isMapReady) return;
-        void focusMuseumForArtifact(activeArtifact);
-    }, [activeArtifact, focusMuseumForArtifact, isArtifactPanelOpen, isMapReady]);
-
-    useEffect(() => {
-        if (!isMapReady) return;
-        void updateMapMarkers();
-    }, [filteredArtifacts, isMapReady, updateMapMarkers]);
-
-    useEffect(() => {
-        closeInfoWindow();
-    }, [closeInfoWindow, filteredArtifacts]);
-
-    useEffect(() => {
         return () => {
+            cancelled = true;
             if (hoverTimerRef.current) {
                 clearTimeout(hoverTimerRef.current);
                 hoverTimerRef.current = null;
@@ -681,14 +612,14 @@ export const useWenwuMap = ({
                 try {
                     mapInstance.__wm_cleanup__();
                 } catch {
-                    // Ignore cleanup errors during unmount
+                    // Ignore teardown errors
                 }
             }
             if (clustererRef.current?.clearMarkers) {
                 try {
                     clustererRef.current.clearMarkers();
                 } catch {
-                    // Ignore clusterer errors during unmount
+                    // Ignore teardown errors
                 }
             }
             clustererRef.current = null;
@@ -697,18 +628,29 @@ export const useWenwuMap = ({
                 try {
                     mapInstance.destroy();
                 } catch {
-                    // Ignore map destroy errors during unmount
+                    // Ignore teardown errors
                 }
             }
             infoWindowRef.current = null;
             mapInstanceRef.current = null;
+            setIsMapReady(false);
         };
-    }, [closeInfoWindow]);
+    }, [closeInfoWindow, enabled, focusMuseumByName, updateMapMarkers]);
+
+    useEffect(() => {
+        if (!isMapReady) return;
+        updateMapMarkers();
+    }, [filteredArtifacts, isMapReady, selectedMuseum, seenIds, updateMapMarkers]);
+
+    useEffect(() => {
+        if (!isMapReady || !selectedMuseum) return;
+        focusMuseumByName(selectedMuseum);
+    }, [focusMuseumByName, isMapReady, selectedMuseum]);
 
     return {
-        currentProvince,
-        focusMuseumForArtifact,
-        isLoadingMap,
         mapContainerRef,
+        isLoadingMap,
+        mapError,
+        focusMuseumByName,
     };
 };

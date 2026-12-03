@@ -194,6 +194,24 @@ export const useArtifactImage = (
     return imageUrl;
 };
 
+export const getArtifactFullImageUrl = (artifact: Pick<Artifact, "id" | "image">) => {
+    const catalogEntry = artifactImageCatalog[artifact.id];
+    return (
+        resolveArtifactImageUrl(catalogEntry?.localImage || artifact.image) ||
+        catalogEntry?.remoteImage
+    );
+};
+
+export const getArtifactThumbUrl = (artifact: Pick<Artifact, "id" | "image">) => {
+    const localFile = (artifactImageCatalog[artifact.id]?.localImage || artifact.image)
+        ?.split("/")
+        .pop();
+    const thumbnail = localFile
+        ? (artifactThumbnails as Record<string, string>)[localFile]
+        : undefined;
+    return resolveArtifactThumbnailUrl(thumbnail) || getArtifactFullImageUrl(artifact);
+};
+
 interface ArtifactImageProps {
     artifact: Artifact;
     alt: string;
@@ -210,11 +228,13 @@ export const ArtifactImage: React.FC<ArtifactImageProps> = ({
     eager = false,
 }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
-    const [isVisible, setIsVisible] = useState(eager);
+    const localFile = (artifactImageCatalog[artifact.id]?.localImage || artifact.image)?.split("/").pop();
+    const hasHostedImage = Boolean(localFile || artifactImageCatalog[artifact.id]?.remoteImage);
+    const [isVisible, setIsVisible] = useState(eager || hasHostedImage);
     const [thumbnailFailed, setThumbnailFailed] = useState(false);
     const [hasError, setHasError] = useState(false);
+    const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
     const imageUrl = useArtifactImage(artifact, isVisible || eager);
-    const localFile = (artifactImageCatalog[artifact.id]?.localImage || artifact.image)?.split("/").pop();
     const thumbnail = localFile ? (artifactThumbnails as Record<string, string>)[localFile] : undefined;
     const thumbnailUrl = resolveArtifactThumbnailUrl(thumbnail);
     const displayUrl = !eager && !thumbnailFailed && thumbnailUrl ? thumbnailUrl : imageUrl;
@@ -226,7 +246,7 @@ export const ArtifactImage: React.FC<ArtifactImageProps> = ({
             : museumName || "暂无配图";
 
     useEffect(() => {
-        if (eager || isVisible) return;
+        if (eager || hasHostedImage || isVisible) return;
 
         const target = containerRef.current;
         if (!target || typeof IntersectionObserver === "undefined") {
@@ -247,26 +267,31 @@ export const ArtifactImage: React.FC<ArtifactImageProps> = ({
         observer.observe(target);
 
         return () => observer.disconnect();
-    }, [eager, isVisible]);
+    }, [eager, hasHostedImage, isVisible]);
 
     useEffect(() => {
         setHasError(false);
         setThumbnailFailed(false);
+        setLoadedUrl(null);
     }, [artifact.id, imageUrl]);
+
+    const isLoaded = Boolean(displayUrl && loadedUrl === displayUrl);
 
     return (
         <div
             ref={containerRef}
-            className={`${className} relative overflow-hidden bg-gradient-to-br from-slate-100 via-white to-slate-100 dark:from-slate-800 dark:via-slate-900 dark:to-slate-800`}
+            className={`${className} relative overflow-hidden`}
         >
             {(isVisible || eager) && displayUrl && !hasError ? (
                 <img
+                    key={displayUrl}
                     src={displayUrl}
                     decoding="async"
                     alt={alt}
                     loading={eager ? "eager" : "lazy"}
                     referrerPolicy="no-referrer"
-                    className={`${imageClassName} block`}
+                    className={`${imageClassName} block transition-opacity duration-300 ${isLoaded ? "opacity-100" : "opacity-0"}`}
+                    onLoad={() => setLoadedUrl(displayUrl)}
                     onError={() => {
                         if (displayUrl === thumbnailUrl && !thumbnailFailed) setThumbnailFailed(true);
                         else setHasError(true);
@@ -274,10 +299,10 @@ export const ArtifactImage: React.FC<ArtifactImageProps> = ({
                 />
             ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/75 text-slate-500 shadow-sm dark:bg-slate-900/75 dark:text-slate-300">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/10 text-stone-400">
                         <ImageIcon className="h-5 w-5" />
                     </div>
-                    <p className="line-clamp-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <p className="line-clamp-2 text-xs font-medium text-stone-400">
                         {placeholderText}
                     </p>
                 </div>

@@ -1,51 +1,108 @@
-import React, { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import "highlight.js/styles/github.css";
-import "./map.css";
-import { Button } from "@/components/ui/button";
-import { Search } from "lucide-react";
+import React, {
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ChangeEvent,
+} from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
-    historyIcon,
-    historyImages,
-    wenwuTypeIcons,
-} from "./assets";
+    ArrowLeft,
+    ArrowUpRight,
+    Bookmark,
+    Check,
+    Clock,
+    Compass,
+    Download,
+    Landmark,
+    LayoutGrid,
+    MoonStar,
+    RotateCcw,
+    Search,
+    Shuffle,
+    SunMedium,
+    Trash2,
+    Upload,
+    X,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { ThemeContext } from "@/context";
 import { ArtifactCard } from "./ArtifactCard";
-import { ArtifactPanel } from "./ArtifactPanel";
-import { FilterBar } from "./FilterBar";
-import { BATCH_ORDER } from "./constants";
-import { useWenwuMap } from "./useWenwuMap";
+import { ArtifactDetailModal } from "./ArtifactDetailModal";
+import { ArtifactImage } from "./ArtifactImage";
+import { DynastyTimelineView } from "./DynastyTimelineView";
+import { MuseumAtlasView } from "./MuseumAtlasView";
 import {
-    belongsToProvince,
-    extractMuseumNames,
-    getEraColor,
-    getEraIcon,
-    getEraRank,
-    getTypeColor,
-} from "./utils";
+    BATCH_META_LIST,
+    BATCH_META_MAP,
+    DEFAULT_WENWU_FILTERS,
+    buildMuseumSummaries,
+    buildProvinceSummaries,
+    extractArtifactSpecs,
+    filterAndSortArtifacts,
+    formatCatalogNumber,
+    getChronologicalRank,
+    getShortCuratorialLead,
+    isDefaultWenwuFilters,
+    parseArtifactMuseums,
+    parseWenwuProgress,
+    pickDailySpotlightIndex,
+    serializeWenwuProgress,
+    type WenwuFilters,
+    type WenwuProgressFilter,
+    type WenwuSortKey,
+    type WenwuViewMode,
+} from "./model";
 import type { Artifact } from "./types";
+import { useWenwuProgress } from "./useWenwuProgress";
+import "./map.css";
+import "./wenwu.css";
+
+function downloadJsonFile(content: string, filename: string) {
+    const url = URL.createObjectURL(
+        new Blob([content + "\n"], { type: "application/json;charset=utf-8" })
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const Wenwu: React.FC = () => {
+    const { isDark, toggleTheme } = useContext(ThemeContext);
+    const [searchParams, setSearchParams] = useSearchParams();
+
     const [artifacts, setArtifacts] = useState<Artifact[]>([]);
-    const [filteredArtifacts, setFilteredArtifacts] = useState<Artifact[]>([]);
     const [isLoadingArtifacts, setIsLoadingArtifacts] = useState(true);
     const [artifactsError, setArtifactsError] = useState("");
     const [artifactsReloadKey, setArtifactsReloadKey] = useState(0);
-    const [searchTerm, setSearchTerm] = useState("");
-    const [selectedBatch, setSelectedBatch] = useState<string>("all");
-    const [selectedType, setSelectedType] = useState<string>("all");
-    const [selectedCollection, setSelectedCollection] = useState<string>("all");
-    const [selectedEra, setSelectedEra] = useState<string>("all");
-    const viewMode = "grid";
 
-    const [activeArtifact, setActiveArtifact] = useState<Artifact | null>(null);
-    const [isArtifactPanelOpen, setIsArtifactPanelOpen] = useState(false);
-    const closeTimerRef = useRef<number | null>(null);
+    const [viewMode, setViewMode] = useState<WenwuViewMode>("gallery");
+    const [filters, setFilters] = useState<WenwuFilters>(DEFAULT_WENWU_FILTERS);
+    const [selectedAtlasMuseum, setSelectedAtlasMuseum] = useState<string | null>(null);
+    const [spotlightShift, setSpotlightShift] = useState(0);
+    const [backupModalOpen, setBackupModalOpen] = useState(false);
+
+    const importInputRef = useRef<HTMLInputElement | null>(null);
+    const resultsTopRef = useRef<HTMLDivElement | null>(null);
+
+    const {
+        progress,
+        toggleSeen,
+        toggleWishlist,
+        mergeImportedProgress,
+        clearAllProgress,
+    } = useWenwuProgress();
 
     useEffect(() => {
+        const prevTitle = document.title;
+        document.title = "禁止出国（境）展览文物志 · 195 件国宝图录与寻宝地图";
         return () => {
-            if (closeTimerRef.current !== null) {
-                window.clearTimeout(closeTimerRef.current);
-                closeTimerRef.current = null;
-            }
+            document.title = prevTitle;
         };
     }, []);
 
@@ -56,22 +113,17 @@ const Wenwu: React.FC = () => {
         const loadArtifacts = async () => {
             setIsLoadingArtifacts(true);
             setArtifactsError("");
-
             try {
-                const response = await fetch(dataUrl, {
-                    signal: controller.signal,
-                });
-
+                const response = await fetch(dataUrl, { signal: controller.signal });
                 if (!response.ok) {
-                    throw new Error(`Failed to load artifacts: ${response.status}`);
+                    throw new Error(`HTTP ${response.status}`);
                 }
-
                 const payload = (await response.json()) as Artifact[];
                 setArtifacts(payload);
             } catch {
                 if (controller.signal.aborted) return;
                 setArtifacts([]);
-                setArtifactsError("文物数据加载失败，请重试");
+                setArtifactsError("文物名录加载失败，请检查网络后重试");
             } finally {
                 if (!controller.signal.aborted) {
                     setIsLoadingArtifacts(false);
@@ -80,407 +132,860 @@ const Wenwu: React.FC = () => {
         };
 
         void loadArtifacts();
-
         return () => controller.abort();
     }, [artifactsReloadKey]);
 
-    const openArtifactPanel = useCallback((artifact: Artifact) => {
-        if (closeTimerRef.current !== null) {
-            window.clearTimeout(closeTimerRef.current);
-            closeTimerRef.current = null;
-        }
-        setActiveArtifact(artifact);
-        setIsArtifactPanelOpen((prevOpen) => {
-            if (prevOpen) return true;
-            if (typeof window !== "undefined" && "requestAnimationFrame" in window) {
-                window.requestAnimationFrame(() => setIsArtifactPanelOpen(true));
-                return false;
-            }
-            return true;
-        });
-    }, []);
+    const activeArtifactId = useMemo(() => {
+        const raw = searchParams.get("id");
+        if (!raw) return null;
+        const parsed = Number(raw);
+        return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+    }, [searchParams]);
 
-    // 暴露给全局，供地图 InfoWindow 点击调用
+    const activeArtifact = useMemo(
+        () =>
+            activeArtifactId !== null
+                ? artifacts.find((a) => a.id === activeArtifactId) || null
+                : null,
+        [activeArtifactId, artifacts]
+    );
+
+    const openArtifact = useCallback(
+        (artifact: Artifact) => {
+            setSearchParams(
+                (prev) => {
+                    const next = new URLSearchParams(prev);
+                    next.set("id", String(artifact.id));
+                    return next;
+                },
+                { replace: false }
+            );
+        },
+        [setSearchParams]
+    );
+
+    const closeArtifact = useCallback(() => {
+        setSearchParams(
+            (prev) => {
+                const next = new URLSearchParams(prev);
+                next.delete("id");
+                return next;
+            },
+            { replace: true }
+        );
+    }, [setSearchParams]);
+
+    // Global bridge for AMap InfoWindow compatibility
     useEffect(() => {
         window.openArtifact = (id: number) => {
-            const artifact = artifacts.find((a) => a.id === id);
-            if (artifact) {
-                openArtifactPanel(artifact);
-            }
+            const target = artifacts.find((a) => a.id === id);
+            if (target) openArtifact(target);
         };
         return () => {
             delete window.openArtifact;
         };
-    }, [artifacts, openArtifactPanel]);
+    }, [artifacts, openArtifact]);
 
-    const closeArtifactPanel = useCallback(() => {
-        setIsArtifactPanelOpen(false);
-        if (closeTimerRef.current !== null) {
-            window.clearTimeout(closeTimerRef.current);
-        }
-        if (typeof window !== "undefined" && "setTimeout" in window) {
-            closeTimerRef.current = window.setTimeout(() => {
-                closeTimerRef.current = null;
-                setActiveArtifact(null);
-            }, 260);
-        } else {
-            setActiveArtifact(null);
-        }
+    const updateFilters = useCallback((patch: Partial<WenwuFilters>) => {
+        setFilters((prev) => ({ ...prev, ...patch }));
     }, []);
 
-    // 获取所有唯一的批次、类型、馆藏
-    const batches = useMemo(() => {
-        const uniqueBatches = [...new Set(artifacts.map((item) => item.batch))];
-        return uniqueBatches.sort();
+    const resetFilters = useCallback(() => {
+        setFilters(DEFAULT_WENWU_FILTERS);
+        setSelectedAtlasMuseum(null);
+    }, []);
+
+    // Derived facets with real counts
+    const batchCounts = useMemo(() => {
+        const counts: Record<string, number> = {};
+        for (const item of artifacts) {
+            counts[item.batch] = (counts[item.batch] || 0) + 1;
+        }
+        return counts;
     }, [artifacts]);
 
-    const types = useMemo(() => {
-        const uniqueTypes = [...new Set(artifacts.map((item) => item.type))];
-        return uniqueTypes.sort();
-    }, [artifacts]);
+    const typeFacets = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const item of artifacts) {
+            if (filters.batch !== "all" && item.batch !== filters.batch) continue;
+            counts.set(item.type, (counts.get(item.type) || 0) + 1);
+        }
+        return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+    }, [artifacts, filters.batch]);
 
-    const collections = useMemo(() => {
-        const allMuseums = new Set<string>();
-
-        artifacts.forEach((item) => {
-            const museums = extractMuseumNames(item.collectionLocation);
-            museums.forEach((museum) => allMuseums.add(museum));
+    const eraFacets = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const item of artifacts) {
+            if (!item.era?.trim()) continue;
+            counts.set(item.era, (counts.get(item.era) || 0) + 1);
+        }
+        return Array.from(counts.entries()).sort((a, b) => {
+            const diff = getChronologicalRank(a[0]) - getChronologicalRank(b[0]);
+            return diff !== 0 ? diff : a[0].localeCompare(b[0], "zh-CN");
         });
-
-        return Array.from(allMuseums).sort();
     }, [artifacts]);
 
-    const eras = useMemo(() => {
-        const uniqueEras = Array.from(
-            new Set(
-                artifacts
-                    .map((item) => item.era)
-                    .filter((e) => e && e.trim().length > 0)
-            )
+    const museumOptions = useMemo(
+        () => buildMuseumSummaries(artifacts, artifacts, progress.seenIds),
+        [artifacts, progress.seenIds]
+    );
+
+    const provinceOptions = useMemo(
+        () => buildProvinceSummaries(artifacts, progress.seenIds),
+        [artifacts, progress.seenIds]
+    );
+
+    const filteredArtifacts = useMemo(
+        () => filterAndSortArtifacts(artifacts, filters, progress),
+        [artifacts, filters, progress]
+    );
+
+    // Pilgrimage Passport metrics
+    const seenCount = progress.seenIds.size;
+    const wishlistCount = progress.wishlistIds.size;
+    const unlockedMuseumCount = useMemo(() => {
+        if (seenCount === 0) return 0;
+        const unlocked = new Set<string>();
+        for (const item of artifacts) {
+            if (!progress.seenIds.has(item.id)) continue;
+            for (const m of parseArtifactMuseums(item.collectionLocation)) {
+                unlocked.add(m);
+            }
+        }
+        return unlocked.size;
+    }, [artifacts, progress.seenIds, seenCount]);
+
+    const totalMuseumCount = museumOptions.length;
+    const progressPercent =
+        artifacts.length > 0 ? Math.round((seenCount / artifacts.length) * 100) : 0;
+
+    // Curatorial Lead Spotlight (shown on clean default Gallery view)
+    const showSpotlight =
+        viewMode === "gallery" &&
+        isDefaultWenwuFilters(filters) &&
+        filteredArtifacts.length > 0;
+
+    const spotlightArtifact = useMemo(() => {
+        if (!showSpotlight) return null;
+        const baseIdx = pickDailySpotlightIndex(filteredArtifacts.length);
+        const idx = (baseIdx + spotlightShift) % filteredArtifacts.length;
+        return filteredArtifacts[idx];
+    }, [filteredArtifacts, showSpotlight, spotlightShift]);
+
+    const spotlightSpecs = useMemo(
+        () => (spotlightArtifact ? extractArtifactSpecs(spotlightArtifact.desc) : []),
+        [spotlightArtifact]
+    );
+
+    const handleFilterMuseumFromElsewhere = useCallback(
+        (museum: string) => {
+            setFilters((prev) => ({ ...prev, museum, province: "all" }));
+            setViewMode("gallery");
+            window.requestAnimationFrame(() => {
+                resultsTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
+        },
+        []
+    );
+
+    const handleLocateMuseum = useCallback((museum: string) => {
+        setSelectedAtlasMuseum(museum);
+        setViewMode("atlas");
+        window.requestAnimationFrame(() => {
+            resultsTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+    }, []);
+
+    const handleExportProgress = () => {
+        const stamp = new Date().toISOString().slice(0, 10);
+        downloadJsonFile(
+            serializeWenwuProgress(progress),
+            `wenwu-195-progress-${stamp}.json`
         );
-
-        // 按时代远近排序：从最早到最近
-        uniqueEras.sort((a, b) => {
-            const ra = getEraRank(a);
-            const rb = getEraRank(b);
-            if (ra !== rb) return ra - rb;
-            // 同一权重下再按字面排序，保证稳定
-            return a.localeCompare(b, "zh");
-        });
-
-        return uniqueEras;
-    }, [artifacts]);
-
-    const {
-        currentProvince,
-        focusMuseumForArtifact,
-        isLoadingMap,
-        mapContainerRef,
-    } = useWenwuMap({
-        artifacts,
-        filteredArtifacts,
-        activeArtifact,
-        isArtifactPanelOpen,
-    });
-
-    // 筛选逻辑
-    useEffect(() => {
-        let filtered = [...artifacts];
-
-        // 按搜索词筛选
-        if (searchTerm) {
-            filtered = filtered.filter(
-                (item) =>
-                    item.name
-                        .toLowerCase()
-                        .includes(searchTerm.toLowerCase()) ||
-                    item.desc
-                        .toLowerCase()
-                        .includes(searchTerm.toLowerCase()) ||
-                    item.era.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                    item.excavationLocation
-                        .toLowerCase()
-                        .includes(searchTerm.toLowerCase()) ||
-                    item.collectionLocation
-                        .toLowerCase()
-                        .includes(searchTerm.toLowerCase())
-            );
-        }
-
-        // 按批次筛选
-        if (selectedBatch !== "all") {
-            filtered = filtered.filter((item) => item.batch === selectedBatch);
-        }
-
-        // 按类型筛选
-        if (selectedType !== "all") {
-            filtered = filtered.filter((item) => item.type === selectedType);
-        }
-
-        // 按馆藏筛选
-        if (selectedCollection !== "all") {
-            filtered = filtered.filter((item) =>
-                item.collectionLocation.includes(selectedCollection)
-            );
-        }
-        // 按时代筛选
-        if (selectedEra !== "all") {
-            filtered = filtered.filter((item) => item.era === selectedEra);
-        }
-
-        // 仅显示当前省（若已自动定位）
-        if (currentProvince) {
-            filtered = filtered.filter((item) =>
-                belongsToProvince(item, currentProvince)
-            );
-        }
-
-        // 排序：批次顺序（第一批 -> 第二批 -> 第三批） -> ID
-        filtered.sort((a, b) => {
-            const orderA = BATCH_ORDER[a.batch] || 99;
-            const orderB = BATCH_ORDER[b.batch] || 99;
-            if (orderA !== orderB) return orderA - orderB;
-            return a.id - b.id;
-        });
-
-        setFilteredArtifacts(filtered);
-    }, [
-        searchTerm,
-        selectedBatch,
-        selectedType,
-        selectedCollection,
-        artifacts,
-        selectedEra,
-        currentProvince,
-    ]);
-
-
-    // 重置筛选
-    const resetFilters = () => {
-        setSearchTerm("");
-        setSelectedBatch("all");
-        setSelectedType("all");
-        setSelectedCollection("all");
-        setSelectedEra("all");
+        toast.success("已导出 195 禁出文物打卡备份 JSON");
     };
 
+    const handleImportProgress = async (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        try {
+            if (file.size > 1024 * 1024) {
+                throw new Error("备份文件过大");
+            }
+            const validIds = new Set(artifacts.map((a) => a.id));
+            const parsed = parseWenwuProgress(await file.text(), validIds);
+            mergeImportedProgress(parsed);
+            toast.success(
+                `已合并 ${parsed.seenIds.size} 件已见与 ${parsed.wishlistIds.size} 件想去记录`
+            );
+            setBackupModalOpen(false);
+        } catch (err) {
+            toast.error(
+                err instanceof Error ? err.message : "导入失败，请选择有效备份文件"
+            );
+        }
+    };
+
+    const hasActiveFilters = !isDefaultWenwuFilters(filters);
+
     return (
-        <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f19] text-slate-600 dark:text-slate-400 font-sans selection:bg-indigo-100 dark:selection:bg-indigo-900/30">
-            {/* Background Texture - Subtle Grain */}
-            <div className="fixed inset-0 pointer-events-none opacity-[0.015] dark:opacity-[0.03] mix-blend-multiply dark:mix-blend-overlay"
-                style={{
-                    backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`
-                }}
-            />
-
-            {/* 顶部导航栏 - 更加极简 */}
-            <header className="fixed top-0 z-40 w-full">
-                <div className="w-full backdrop-blur-md bg-white/80 dark:bg-slate-950/80 border-b border-slate-200/50 dark:border-slate-800/50">
-                    <div className="max-w-[1800px] mx-auto px-4 h-16 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg overflow-hidden shadow-sm">
-                            <img
-                                src={historyIcon}
-                                alt="Icon"
-                                className="w-full h-full object-cover"
-                            />
-                        </div>
-                        <h1 className="text-lg font-bold text-slate-800 dark:text-slate-100 font-serif tracking-tight">
-                            禁止出境展览文物
-                        </h1>
+        <div className="ww-page">
+            <div className="ww-shell">
+                {/* Top Navigation & Theme Line */}
+                <nav className="ww-topline" aria-label="页面导航">
+                    <div className="ww-topline-left">
+                        <Link to="/" className="ww-back-link">
+                            <ArrowLeft size={15} />
+                            <span>返回应用库</span>
+                        </Link>
+                        <span className="ww-crumb-sep">/</span>
+                        <span>禁止出境展览文物志</span>
                     </div>
 
-                    {/* 居中搜索框 + 筛选 */}
-                    <div className="flex-1 max-w-4xl flex items-center justify-end lg:justify-center gap-3">
-                        <div className="w-full max-w-[260px] relative group">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <Search className="h-4 w-4 text-slate-400 group-focus-within:text-slate-600 dark:group-focus-within:text-slate-300 transition-colors" />
+                    <div className="ww-topline-actions">
+                        <button
+                            type="button"
+                            className="ww-icon-btn"
+                            onClick={() => setBackupModalOpen(true)}
+                            title="导出或恢复个人观展打卡记录"
+                        >
+                            <Download size={14} />
+                            <span className="hidden sm:inline">打卡备份</span>
+                        </button>
+                        <button
+                            type="button"
+                            className="ww-icon-btn ww-icon-btn--square"
+                            onClick={toggleTheme}
+                            aria-label={isDark ? "切换宣纸浅色展厅" : "切换夜游深色展厅"}
+                            title={isDark ? "切换宣纸浅色展厅" : "切换夜游深色展厅"}
+                        >
+                            {isDark ? <SunMedium size={16} /> : <MoonStar size={16} />}
+                        </button>
+                    </div>
+                </nav>
+
+                {/* Editorial Masthead + Pilgrimage Passport */}
+                <header className="ww-masthead">
+                    <div>
+                        <p className="ww-eyebrow">
+                            国家文物局三批名录 · 2002 / 2012 / 2013
+                        </p>
+                        <div className="ww-title-row">
+                            <h1 className="ww-title">禁止出国（境）展览文物志</h1>
+                            <span className="ww-seal" aria-hidden="true">
+                                禁出壹玖伍
+                            </span>
+                        </div>
+                        <p className="ww-subtitle">
+                            完整收录三批共计 195 件（组）永久留存境内的国宝重器，横跨七千年华夏器物与丹青脉络，分布于全国{" "}
+                            <span className="ww-num">{totalMuseumCount || 58}</span> 座文博机构与{" "}
+                            <span className="ww-num">{provinceOptions.length || 24}</span> 个省区市。
+                        </p>
+                    </div>
+
+                    {/* Personal Pilgrimage Passport */}
+                    <section className="ww-passport" aria-label="我的寻宝打卡进度">
+                        <div className="ww-passport-top">
+                            <span className="ww-passport-label">个人寻宝档案 · 亲眼见过</span>
+                            <div className="ww-passport-count">
+                                {seenCount}
+                                <span>/ {artifacts.length || 195}</span>
                             </div>
-                            <input
-                                type="text"
-                                className="block w-full pl-9 pr-3 py-1.5 text-sm border-none rounded-full bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500/50 dark:focus:ring-indigo-500/50 transition-all shadow-sm"
-                                placeholder="搜索文物、朝代或馆藏..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
+                        </div>
+                        <div
+                            className="ww-passport-bar"
+                            role="progressbar"
+                            aria-valuenow={seenCount}
+                            aria-valuemin={0}
+                            aria-valuemax={artifacts.length || 195}
+                        >
+                            <div
+                                className="ww-passport-bar-fill"
+                                style={{ width: `${progressPercent}%` }}
                             />
                         </div>
-
-                        <FilterBar
-                            mode="desktop"
-                            resultCount={filteredArtifacts.length}
-                            selectedBatch={selectedBatch}
-                            selectedType={selectedType}
-                            selectedEra={selectedEra}
-                            selectedCollection={selectedCollection}
-                            batches={batches}
-                            types={types}
-                            eras={eras}
-                            collections={collections}
-                            setSelectedBatch={setSelectedBatch}
-                            setSelectedType={setSelectedType}
-                            setSelectedEra={setSelectedEra}
-                            setSelectedCollection={setSelectedCollection}
-                            resetFilters={resetFilters}
-                            wenwuTypeIcons={wenwuTypeIcons}
-                            getEraIcon={getEraIcon}
-                        />
-                    </div>
-                </div>
-            </div>
-            </header>
-
-            <main className="max-w-[1800px] mx-auto p-4 pt-32 lg:px-6 lg:pb-6 lg:pt-24 grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    {/* 中间栏 -> 左栏：内容 (7 Columns) */}
-                <div className="lg:col-span-7">
-                    <ArtifactPanel
-                        artifact={activeArtifact}
-                        isOpen={isArtifactPanelOpen}
-                        onClose={closeArtifactPanel}
-                        onFocusMuseum={focusMuseumForArtifact}
-                        wenwuTypeIcons={wenwuTypeIcons}
-                        getEraIcon={getEraIcon}
-                        getEraColor={getEraColor}
-                        getTypeColor={getTypeColor}
-                    />
-                    <FilterBar
-                        mode="mobile"
-                        resultCount={filteredArtifacts.length}
-                        selectedBatch={selectedBatch}
-                        selectedType={selectedType}
-                        selectedEra={selectedEra}
-                        selectedCollection={selectedCollection}
-                        batches={batches}
-                        types={types}
-                        eras={eras}
-                        collections={collections}
-                        setSelectedBatch={setSelectedBatch}
-                        setSelectedType={setSelectedType}
-                        setSelectedEra={setSelectedEra}
-                        setSelectedCollection={setSelectedCollection}
-                        resetFilters={resetFilters}
-                        wenwuTypeIcons={wenwuTypeIcons}
-                        getEraIcon={getEraIcon}
-                    />
-
-                    {/* 视图切换与状态 - 已移至 Header */}
-                    <div className="hidden"></div>
-
-                    {/* 文物列表 */}
-                    <div
-                        className={
-                            viewMode === "grid"
-                                ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
-                                : "space-y-4"
-                        }
-                    >
-                        {isLoadingArtifacts ? (
-                            <div className="col-span-full flex flex-col items-center justify-center py-20 text-center space-y-4">
-                                <div className="w-10 h-10 rounded-full border-2 border-slate-200 border-t-indigo-500 animate-spin" />
-                                <div className="space-y-1">
-                                    <h3 className="text-lg font-medium text-slate-900">
-                                        正在加载文物数据
-                                    </h3>
-                                    <p className="text-sm text-slate-500">
-                                        首次加载会稍等一会
-                                    </p>
-                                </div>
-                            </div>
-                        ) : artifactsError ? (
-                            <div className="col-span-full flex flex-col items-center justify-center py-20 text-center space-y-4">
-                                <div className="space-y-1">
-                                    <h3 className="text-lg font-medium text-slate-900">
-                                        数据暂时没加载出来
-                                    </h3>
-                                    <p className="text-sm text-slate-500">
-                                        {artifactsError}
-                                    </p>
-                                </div>
-                                <Button
-                                    variant="outline"
+                        <div className="ww-passport-links">
+                            <div className="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    className="ww-passport-chip"
+                                    data-active={filters.progress === "seen" ? "true" : "false"}
                                     onClick={() =>
-                                        setArtifactsReloadKey((key) => key + 1)
+                                        updateFilters({
+                                            progress:
+                                                filters.progress === "seen" ? "all" : "seen",
+                                        })
                                     }
                                 >
-                                    重新加载
-                                </Button>
-                            </div>
-                        ) : filteredArtifacts.length === 0 ? (
-                            <div className="col-span-full flex flex-col items-center justify-center py-20 text-center space-y-4">
-                                <div className="w-32 h-32 rounded-full bg-slate-100 overflow-hidden shadow-inner">
-                                    <img
-                                        src={
-                                            historyImages[
-                                                Math.floor(
-                                                    Math.random() *
-                                                        historyImages.length
-                                                )
-                                            ]
-                                        }
-                                        alt="No results"
-                                        className="w-full h-full object-cover opacity-60 grayscale hover:grayscale-0 transition-all duration-500"
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <h3 className="text-lg font-medium text-slate-900">
-                                        暂无相关文物
-                                    </h3>
-                                    <p className="text-sm text-slate-500">
-                                        换个搜索词试试看吧
-                                    </p>
-                                </div>
-                                <Button
-                                    variant="outline"
-                                    onClick={resetFilters}
-                                    className="mt-4"
+                                    <Check size={12} />
+                                    <span className="ww-num">已见 {seenCount}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="ww-passport-chip"
+                                    data-active={
+                                        filters.progress === "wishlist" ? "true" : "false"
+                                    }
+                                    onClick={() =>
+                                        updateFilters({
+                                            progress:
+                                                filters.progress === "wishlist"
+                                                    ? "all"
+                                                    : "wishlist",
+                                        })
+                                    }
                                 >
-                                    重置筛选
-                                </Button>
+                                    <Bookmark size={12} />
+                                    <span className="ww-num">想去 {wishlistCount}</span>
+                                </button>
                             </div>
-                        ) : (
-                            filteredArtifacts.map((artifact) => (
-                                <ArtifactCard
-                                    key={artifact.id}
-                                    artifact={artifact}
-                                    searchTerm={searchTerm}
-                                    onClick={openArtifactPanel}
-                                    wenwuTypeIcons={wenwuTypeIcons}
-                                    getEraIcon={getEraIcon}
-                                    getEraColor={getEraColor}
-                                    getTypeColor={getTypeColor}
-                                />
-                            ))
+                            <span className="ww-passport-museums">
+                                解锁 {unlockedMuseumCount}/{totalMuseumCount || 58} 馆
+                            </span>
+                        </div>
+                    </section>
+                </header>
+
+                {/* View Mode Tabs + Historical Batch Rail */}
+                <div className="ww-nav-rail" ref={resultsTopRef}>
+                    <div className="ww-view-tabs" role="tablist" aria-label="展览视图切换">
+                        <button
+                            type="button"
+                            role="tab"
+                            className="ww-view-tab"
+                            aria-pressed={viewMode === "gallery"}
+                            aria-selected={viewMode === "gallery"}
+                            onClick={() => setViewMode("gallery")}
+                        >
+                            <LayoutGrid size={15} />
+                            <span>图录展厅</span>
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            className="ww-view-tab"
+                            aria-pressed={viewMode === "timeline"}
+                            aria-selected={viewMode === "timeline"}
+                            onClick={() => setViewMode("timeline")}
+                        >
+                            <Clock size={15} />
+                            <span>朝代长卷</span>
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            className="ww-view-tab"
+                            aria-pressed={viewMode === "atlas"}
+                            aria-selected={viewMode === "atlas"}
+                            onClick={() => setViewMode("atlas")}
+                        >
+                            <Compass size={15} />
+                            <span>寻宝地图</span>
+                        </button>
+                    </div>
+
+                    <div className="ww-batch-tabs" aria-label="按国家文物局公布批次筛选">
+                        <button
+                            type="button"
+                            className="ww-batch-pill"
+                            aria-pressed={filters.batch === "all"}
+                            onClick={() => updateFilters({ batch: "all" })}
+                        >
+                            全部名录 <small>{artifacts.length || 195}</small>
+                        </button>
+                        {BATCH_META_LIST.map((batch) => (
+                            <button
+                                key={batch.key}
+                                type="button"
+                                className="ww-batch-pill"
+                                aria-pressed={filters.batch === batch.key}
+                                onClick={() =>
+                                    updateFilters({
+                                        batch: filters.batch === batch.key ? "all" : batch.key,
+                                    })
+                                }
+                                title={batch.subtitle}
+                            >
+                                {batch.shortLabel} · {batch.year}
+                                <small>{batchCounts[batch.key] || 0}</small>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Sticky Command & Filter Dock */}
+                <section className="ww-controls" aria-label="文物检索与筛选">
+                    <div className="ww-filter-row">
+                        <div className="ww-search-box">
+                            <Search size={15} />
+                            <input
+                                type="search"
+                                value={filters.query}
+                                onChange={(e) => updateFilters({ query: e.target.value })}
+                                placeholder="搜索文物名、朝代、铭文、出土地或博物馆…"
+                                aria-label="搜索文物"
+                            />
+                            {filters.query && (
+                                <button
+                                    type="button"
+                                    className="ww-search-clear"
+                                    onClick={() => updateFilters({ query: "" })}
+                                    aria-label="清空搜索"
+                                >
+                                    <X size={12} />
+                                </button>
+                            )}
+                        </div>
+
+                        <label className="ww-select-wrap">
+                            <span>朝代</span>
+                            <select
+                                value={filters.era}
+                                onChange={(e) => updateFilters({ era: e.target.value })}
+                                aria-label="按朝代筛选"
+                            >
+                                <option value="all">全部朝代</option>
+                                {eraFacets.map(([era, count]) => (
+                                    <option key={era} value={era}>
+                                        {era} ({count})
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+
+                        <label className="ww-select-wrap">
+                            <span>馆藏</span>
+                            <select
+                                value={filters.museum}
+                                onChange={(e) => updateFilters({ museum: e.target.value })}
+                                aria-label="按馆藏机构筛选"
+                            >
+                                <option value="all">全部机构 ({totalMuseumCount})</option>
+                                {museumOptions.map((m) => (
+                                    <option key={m.name} value={m.name}>
+                                        {m.name} ({m.total})
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+
+                        <label className="ww-select-wrap">
+                            <span>打卡</span>
+                            <select
+                                value={filters.progress}
+                                onChange={(e) =>
+                                    updateFilters({
+                                        progress: e.target.value as WenwuProgressFilter,
+                                    })
+                                }
+                                aria-label="按打卡状态筛选"
+                            >
+                                <option value="all">全部状态</option>
+                                <option value="seen">仅看已亲眼见过</option>
+                                <option value="unseen">仅看尚未见过</option>
+                                <option value="wishlist">仅看想去清单</option>
+                            </select>
+                        </label>
+
+                        {viewMode === "gallery" && (
+                            <label className="ww-select-wrap">
+                                <span>排序</span>
+                                <select
+                                    value={filters.sort}
+                                    onChange={(e) =>
+                                        updateFilters({
+                                            sort: e.target.value as WenwuSortKey,
+                                        })
+                                    }
+                                    aria-label="文物排序方式"
+                                >
+                                    <option value="batch">默认批次序</option>
+                                    <option value="era-asc">朝代由古至今</option>
+                                    <option value="era-desc">朝代由近及远</option>
+                                    <option value="museum">按馆藏数量</option>
+                                </select>
+                            </label>
                         )}
                     </div>
 
-                </div>
+                    {/* Category Ribbon */}
+                    <div className="ww-type-ribbon" role="group" aria-label="按文物门类筛选">
+                        <button
+                            type="button"
+                            className="ww-type-chip"
+                            aria-pressed={filters.type === "all"}
+                            onClick={() => updateFilters({ type: "all" })}
+                        >
+                            全部门类
+                        </button>
+                        {typeFacets.map(([type, count]) => (
+                            <button
+                                key={type}
+                                type="button"
+                                className="ww-type-chip"
+                                aria-pressed={filters.type === type}
+                                onClick={() =>
+                                    updateFilters({
+                                        type: filters.type === type ? "all" : type,
+                                    })
+                                }
+                            >
+                                {type} <span>{count}</span>
+                            </button>
+                        ))}
+                    </div>
 
-                {/* 右侧栏：地图 (5 Columns) */}
-                <div className="lg:col-span-5 mt-6 lg:mt-0">
-                    <div className="lg:sticky lg:top-24">
-                        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden h-[500px] lg:h-[calc(100vh-8rem)] lg:min-h-[500px] relative group">
+                    {/* Result Summary & Active Filter Chips */}
+                    <div className="ww-result-strip">
+                        <div className="ww-num">
+                            当前展出 <strong>{filteredArtifacts.length}</strong> /{" "}
+                            {artifacts.length || 195} 件文物
+                        </div>
 
-                            {isLoadingMap ? (
-                                <div className="w-full h-full flex items-center justify-center bg-slate-50 dark:bg-slate-900">
-                                    <div className="flex flex-col items-center gap-3">
-                                        <div className="w-8 h-8 border-2 border-violet-200 border-t-violet-600 rounded-full animate-spin"></div>
-                                        <span className="text-xs text-slate-400 dark:text-slate-500">
-                                            加载地图资源...
+                        {hasActiveFilters && (
+                            <div className="ww-active-tags">
+                                {filters.province !== "all" && (
+                                    <button
+                                        type="button"
+                                        className="ww-active-tag"
+                                        onClick={() => updateFilters({ province: "all" })}
+                                    >
+                                        省市：{filters.province} <X size={11} />
+                                    </button>
+                                )}
+                                {filters.museum !== "all" && (
+                                    <button
+                                        type="button"
+                                        className="ww-active-tag"
+                                        onClick={() => updateFilters({ museum: "all" })}
+                                    >
+                                        馆藏：{filters.museum} <X size={11} />
+                                    </button>
+                                )}
+                                {filters.era !== "all" && (
+                                    <button
+                                        type="button"
+                                        className="ww-active-tag"
+                                        onClick={() => updateFilters({ era: "all" })}
+                                    >
+                                        朝代：{filters.era} <X size={11} />
+                                    </button>
+                                )}
+                                {filters.type !== "all" && (
+                                    <button
+                                        type="button"
+                                        className="ww-active-tag"
+                                        onClick={() => updateFilters({ type: "all" })}
+                                    >
+                                        门类：{filters.type} <X size={11} />
+                                    </button>
+                                )}
+                                {filters.progress !== "all" && (
+                                    <button
+                                        type="button"
+                                        className="ww-active-tag"
+                                        onClick={() => updateFilters({ progress: "all" })}
+                                    >
+                                        状态：
+                                        {filters.progress === "seen"
+                                            ? "已见过"
+                                            : filters.progress === "unseen"
+                                              ? "未见过"
+                                              : "想去清单"}{" "}
+                                        <X size={11} />
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className="ww-reset-btn"
+                                    onClick={resetFilters}
+                                >
+                                    重置全部条件
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </section>
+
+                {/* Main Exhibition Stage */}
+                <main>
+                    {isLoadingArtifacts ? (
+                        <div className="ww-empty">
+                            <h3>正在布展 195 件禁出文物…</h3>
+                            <p>正在载入完整文物档案与馆藏数据</p>
+                        </div>
+                    ) : artifactsError ? (
+                        <div className="ww-empty">
+                            <h3>文物名录暂时未能加载</h3>
+                            <p>{artifactsError}</p>
+                            <button
+                                type="button"
+                                className="ww-btn-primary"
+                                onClick={() => setArtifactsReloadKey((k) => k + 1)}
+                            >
+                                <RotateCcw size={14} />
+                                <span>重新加载</span>
+                            </button>
+                        </div>
+                    ) : filteredArtifacts.length === 0 ? (
+                        <div className="ww-empty">
+                            <h3>当前条件下暂无匹配文物</h3>
+                            <p>可以尝试放宽朝代、门类或打卡状态筛选，重新浏览全部 195 件国宝。</p>
+                            <button
+                                type="button"
+                                className="ww-btn-primary"
+                                onClick={resetFilters}
+                            >
+                                <RotateCcw size={14} />
+                                <span>恢复全部 195 件</span>
+                            </button>
+                        </div>
+                    ) : viewMode === "timeline" ? (
+                        <DynastyTimelineView
+                            artifacts={filteredArtifacts}
+                            searchTerm={filters.query}
+                            seenIds={progress.seenIds}
+                            wishlistIds={progress.wishlistIds}
+                            onOpenArtifact={openArtifact}
+                            onToggleSeen={toggleSeen}
+                            onToggleWishlist={toggleWishlist}
+                        />
+                    ) : viewMode === "atlas" ? (
+                        <MuseumAtlasView
+                            allArtifacts={artifacts}
+                            filteredArtifacts={filteredArtifacts}
+                            selectedProvince={filters.province}
+                            selectedMuseum={selectedAtlasMuseum}
+                            seenIds={progress.seenIds}
+                            onSelectProvince={(province) => updateFilters({ province })}
+                            onSelectMuseum={setSelectedAtlasMuseum}
+                            onOpenArtifact={openArtifact}
+                            onFilterMuseumInGallery={handleFilterMuseumFromElsewhere}
+                        />
+                    ) : (
+                        <>
+                            {/* Curatorial Lead Spotlight (Default Gallery View) */}
+                            {spotlightArtifact && (
+                                <section className="ww-spotlight" aria-label="今日展柜特写">
+                                    <div
+                                        className="ww-spotlight-media"
+                                        onClick={() => openArtifact(spotlightArtifact)}
+                                    >
+                                        <span className="ww-spotlight-badge">
+                                            <span>今日展柜</span>
+                                            <span>·</span>
+                                            <span className="ww-num">
+                                                {formatCatalogNumber(spotlightArtifact.id)}
+                                            </span>
                                         </span>
+                                        <ArtifactImage
+                                            artifact={spotlightArtifact}
+                                            alt={spotlightArtifact.name}
+                                            eager
+                                            className="ww-spotlight-img-box"
+                                            imageClassName="ww-spotlight-img"
+                                        />
                                     </div>
-                                </div>
-                            ) : (
-                                <div
-                                    ref={mapContainerRef}
-                                    className="w-full h-full bg-slate-50 dark:bg-slate-900 transition-opacity duration-500"
-                                />
+
+                                    <div className="ww-spotlight-body">
+                                        <div>
+                                            <div className="ww-spotlight-meta">
+                                                <span className="ww-spotlight-batch">
+                                                    {BATCH_META_MAP[spotlightArtifact.batch]
+                                                        ? `${BATCH_META_MAP[spotlightArtifact.batch].shortLabel}（${BATCH_META_MAP[spotlightArtifact.batch].year}）`
+                                                        : spotlightArtifact.batch}
+                                                </span>
+                                                <span>·</span>
+                                                <span>{spotlightArtifact.era}</span>
+                                                <span>·</span>
+                                                <span>{spotlightArtifact.type}</span>
+                                            </div>
+
+                                            <h2
+                                                className="ww-spotlight-title"
+                                                onClick={() => openArtifact(spotlightArtifact)}
+                                            >
+                                                {spotlightArtifact.name}
+                                            </h2>
+
+                                            <div className="ww-spotlight-museum">
+                                                <Landmark size={14} />
+                                                <span>{spotlightArtifact.collectionLocation}</span>
+                                            </div>
+
+                                            {spotlightSpecs.length > 0 && (
+                                                <div className="ww-spotlight-specs">
+                                                    {spotlightSpecs.map((spec) => (
+                                                        <span
+                                                            key={spec.label}
+                                                            className="ww-spec-pill ww-num"
+                                                        >
+                                                            <span>{spec.label}</span>
+                                                            {spec.value}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
+
+                                            <p className="ww-spotlight-excerpt">
+                                                {getShortCuratorialLead(spotlightArtifact.desc, 220)}
+                                            </p>
+                                        </div>
+
+                                        <div className="ww-spotlight-actions">
+                                            <button
+                                                type="button"
+                                                className="ww-btn-primary"
+                                                onClick={() => openArtifact(spotlightArtifact)}
+                                            >
+                                                <span>品鉴全貌与考据</span>
+                                                <ArrowUpRight size={15} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="ww-btn-secondary"
+                                                data-active={
+                                                    progress.seenIds.has(spotlightArtifact.id)
+                                                        ? "true"
+                                                        : "false"
+                                                }
+                                                onClick={() => toggleSeen(spotlightArtifact.id)}
+                                            >
+                                                <Check size={14} strokeWidth={2.5} />
+                                                <span>
+                                                    {progress.seenIds.has(spotlightArtifact.id)
+                                                        ? "已亲眼见过"
+                                                        : "标记见过"}
+                                                </span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="ww-btn-ghost"
+                                                onClick={() =>
+                                                    setSpotlightShift((s) => s + 13)
+                                                }
+                                            >
+                                                <Shuffle size={14} />
+                                                <span>换一件</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </section>
+                            )}
+
+                            {/* Full-Width Museum Exhibition Grid */}
+                            <section className="ww-grid" aria-label="禁止出境展览文物图录列表">
+                                {filteredArtifacts.map((artifact) => (
+                                    <ArtifactCard
+                                        key={artifact.id}
+                                        artifact={artifact}
+                                        searchTerm={filters.query}
+                                        isSeen={progress.seenIds.has(artifact.id)}
+                                        isWishlisted={progress.wishlistIds.has(artifact.id)}
+                                        onOpen={openArtifact}
+                                        onToggleSeen={toggleSeen}
+                                        onToggleWishlist={toggleWishlist}
+                                    />
+                                ))}
+                            </section>
+                        </>
+                    )}
+                </main>
+            </div>
+
+            {/* Full-Stage Curatorial Monograph Modal + HD Lightbox */}
+            <ArtifactDetailModal
+                artifact={activeArtifact}
+                allArtifacts={artifacts}
+                filteredArtifacts={filteredArtifacts}
+                searchTerm={filters.query}
+                isSeen={activeArtifact ? progress.seenIds.has(activeArtifact.id) : false}
+                isWishlisted={
+                    activeArtifact ? progress.wishlistIds.has(activeArtifact.id) : false
+                }
+                seenIds={progress.seenIds}
+                onClose={closeArtifact}
+                onSelectArtifact={openArtifact}
+                onToggleSeen={toggleSeen}
+                onToggleWishlist={toggleWishlist}
+                onFilterMuseum={handleFilterMuseumFromElsewhere}
+                onLocateMuseum={handleLocateMuseum}
+            />
+
+            {/* Progress Backup / Restore Dialog */}
+            {backupModalOpen && (
+                <div
+                    className="ww-backup-panel"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="寻宝打卡数据备份与恢复"
+                    onClick={(event) => {
+                        if (event.target === event.currentTarget) setBackupModalOpen(false);
+                    }}
+                >
+                    <div className="ww-backup-card">
+                        <div className="flex items-start justify-between gap-3">
+                            <h3>寻宝打卡档案管理</h3>
+                            <button
+                                type="button"
+                                className="ww-icon-btn ww-icon-btn--square"
+                                onClick={() => setBackupModalOpen(false)}
+                                aria-label="关闭"
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+                        <p>
+                            当前已记录{" "}
+                            <strong className="ww-num">{seenCount}</strong> 件亲眼见过、
+                            <strong className="ww-num">{wishlistCount}</strong>{" "}
+                            件想去清单。数据默认保存在当前浏览器本地，可随时导出 JSON 备份或在换设备时合并恢复。
+                        </p>
+                        <div className="ww-backup-actions">
+                            <button
+                                type="button"
+                                className="ww-btn-primary justify-center"
+                                onClick={handleExportProgress}
+                            >
+                                <Download size={15} />
+                                <span>导出打卡备份 (.json)</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="ww-btn-secondary justify-center"
+                                onClick={() => importInputRef.current?.click()}
+                            >
+                                <Upload size={15} />
+                                <span>导入并合并备份文件</span>
+                            </button>
+                            <input
+                                ref={importInputRef}
+                                type="file"
+                                accept="application/json,.json"
+                                className="hidden"
+                                onChange={handleImportProgress}
+                            />
+                            {(seenCount > 0 || wishlistCount > 0) && (
+                                <button
+                                    type="button"
+                                    className="ww-btn-secondary justify-center"
+                                    style={{ color: "var(--ww-cinnabar)" }}
+                                    onClick={() => {
+                                        if (window.confirm("确定清空当前浏览器中的全部 195 打卡记录吗？")) {
+                                            clearAllProgress();
+                                            toast.success("已清空本地打卡记录");
+                                        }
+                                    }}
+                                >
+                                    <Trash2 size={14} />
+                                    <span>清空本地记录</span>
+                                </button>
                             )}
                         </div>
                     </div>
                 </div>
-            </main>
-
-
-
+            )}
         </div>
     );
 };

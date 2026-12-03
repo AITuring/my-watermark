@@ -1,113 +1,126 @@
 import React from "react";
-import { Landmark } from "lucide-react";
+import { ArrowUpRight, Bookmark, Check, Landmark } from "lucide-react";
 
 import { ArtifactImage } from "./ArtifactImage";
 import { HighlightText } from "./components";
+import { BATCH_META_MAP, formatCatalogNumber, parseArtifactMuseums } from "./model";
 import type { Artifact } from "./types";
 
 interface ArtifactCardProps {
     artifact: Artifact;
     searchTerm: string;
-    onClick: (artifact: Artifact) => void;
-    wenwuTypeIcons: Record<string, string>;
-    getEraIcon: (era: string) => string | undefined;
-    getEraColor: (era: string) => string;
-    getTypeColor: (type: string) => string;
+    isSeen: boolean;
+    isWishlisted: boolean;
+    onOpen: (artifact: Artifact) => void;
+    onToggleSeen: (id: number) => void;
+    onToggleWishlist: (id: number) => void;
 }
 
 export const ArtifactCard: React.FC<ArtifactCardProps> = ({
     artifact,
     searchTerm,
-    onClick,
-    wenwuTypeIcons,
-    getEraIcon,
-    getEraColor,
-    getTypeColor,
+    isSeen,
+    isWishlisted,
+    onOpen,
+    onToggleSeen,
+    onToggleWishlist,
 }) => {
-    const eraIcon = getEraIcon(artifact.era);
-    const typeIcon = wenwuTypeIcons[artifact.type];
+    const batchMeta = BATCH_META_MAP[artifact.batch];
+    const primaryMuseum =
+        parseArtifactMuseums(artifact.collectionLocation)[0] ||
+        artifact.collectionLocation;
+    const hasSearch = searchTerm.trim().length > 0;
 
     return (
-        <div
-            onClick={() => onClick(artifact)}
-            className="
-                group cursor-pointer bg-white dark:bg-slate-900 rounded-xl transition-all duration-300 ease-out
-                border border-slate-200/60 dark:border-slate-800
-                hover:border-indigo-300 dark:hover:border-indigo-700
-                hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:hover:shadow-none
-                hover:-translate-y-1 relative overflow-hidden
-            "
+        <article
+            className="ww-card"
+            onClick={() => onOpen(artifact)}
+            onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onOpen(artifact);
+                }
+            }}
+            tabIndex={0}
+            role="button"
+            aria-label={`查看 ${artifact.name} 详情`}
         >
-            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 to-purple-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            <ArtifactImage
-                artifact={artifact}
-                alt={artifact.name}
-                className="h-44 border-b border-slate-200/70 bg-[radial-gradient(circle_at_top,rgba(99,102,241,0.08),transparent_55%),linear-gradient(180deg,rgba(248,250,252,0.96),rgba(241,245,249,0.92))] p-3 dark:border-slate-800 dark:bg-[radial-gradient(circle_at_top,rgba(99,102,241,0.14),transparent_55%),linear-gradient(180deg,rgba(15,23,42,0.98),rgba(15,23,42,0.92))]"
-                imageClassName="h-full w-full rounded-lg object-contain shadow-[0_10px_30px_rgba(15,23,42,0.08)] transition-transform duration-300 group-hover:scale-[1.01] dark:shadow-none"
-            />
-            <div className="p-5 flex flex-col h-full">
-                <div className="flex justify-between items-start mb-3">
-                    <div className="flex gap-2.5">
-                        <span
-                            className={`text-xs px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 border border-slate-100 dark:border-slate-700/50 ${getTypeColor(artifact.type)} bg-opacity-10 text-opacity-90 transition-all hover:bg-opacity-20`}
-                        >
-                            {typeIcon && (
-                                <img
-                                    loading="lazy"
-                                    decoding="async"
-                                    width={20}
-                                    height={20}
-                                    src={typeIcon}
-                                    alt={artifact.type}
-                                    className="w-5 h-5 rounded-sm object-contain"
-                                />
-                            )}
-                            {artifact.type}
-                        </span>
-                        <span
-                            className={`text-xs px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 border border-slate-100 dark:border-slate-700/50 ${getEraColor(artifact.era)} bg-opacity-10 text-opacity-90 transition-all hover:bg-opacity-20`}
-                        >
-                            {eraIcon && (
-                                <img
-                                    loading="lazy"
-                                    decoding="async"
-                                    width={20}
-                                    height={20}
-                                    src={eraIcon}
-                                    alt={artifact.era}
-                                    className="w-5 h-5 object-contain"
-                                />
-                            )}
-                            {artifact.era}
-                        </span>
-                    </div>
+            <div className="ww-card-vitrine">
+                <span className="ww-card-serial">{formatCatalogNumber(artifact.id)}</span>
+
+                <div className="ww-card-quick">
+                    <button
+                        type="button"
+                        className="ww-stamp-btn"
+                        data-kind="wish"
+                        data-active={isWishlisted ? "true" : "false"}
+                        aria-label={isWishlisted ? "移出想去清单" : "加入想去清单"}
+                        title={isWishlisted ? "移出想去清单" : "加入想去清单"}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onToggleWishlist(artifact.id);
+                        }}
+                    >
+                        <Bookmark size={12} fill={isWishlisted ? "currentColor" : "none"} />
+                    </button>
+                    <button
+                        type="button"
+                        className="ww-stamp-btn"
+                        data-kind="seen"
+                        data-active={isSeen ? "true" : "false"}
+                        aria-label={isSeen ? "取消已见标记" : "标记亲眼见过"}
+                        title={isSeen ? "取消已见标记" : "标记亲眼见过"}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onToggleSeen(artifact.id);
+                        }}
+                    >
+                        <Check size={12} strokeWidth={2.5} />
+                        {isSeen ? "已见" : "见过"}
+                    </button>
                 </div>
 
-                <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200 mb-2 font-serif group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors line-clamp-1 tracking-tight">
-                    <HighlightText text={artifact.name} highlight={searchTerm} />
-                </h3>
+                <ArtifactImage
+                    artifact={artifact}
+                    alt={artifact.name}
+                    className="ww-card-img-box"
+                    imageClassName="ww-card-img"
+                />
+            </div>
 
-                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-500 font-medium mb-4">
-                    <Landmark className="w-3.5 h-3.5 shrink-0 opacity-60 text-indigo-400" />
-                    <span className="truncate tracking-wide">
-                        {artifact.collectionLocation}
+            <div className="ww-card-plaque">
+                <div className="ww-card-meta">
+                    <span>{artifact.era}</span>
+                    <span className="ww-card-meta-sep">·</span>
+                    <span>{artifact.type}</span>
+                    <span className="ww-card-meta-sep">·</span>
+                    <span className="ww-card-batch-dot">
+                        {batchMeta ? `${batchMeta.shortLabel}` : artifact.batch}
                     </span>
                 </div>
 
-                <div className="text-sm text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed mt-auto font-light group-hover:text-slate-700 dark:group-hover:text-slate-300 transition-colors">
-                    {searchTerm ? (
+                <h3 className="ww-card-title">
+                    <HighlightText text={artifact.name} highlight={searchTerm} />
+                </h3>
+
+                {hasSearch && (
+                    <p className="ww-card-excerpt">
                         <HighlightText
                             text={artifact.desc}
                             highlight={searchTerm}
-                            contextLength={40}
+                            contextLength={34}
                         />
-                    ) : (
-                        <span className="text-slate-500 dark:text-slate-400">
-                            {artifact.desc}
-                        </span>
-                    )}
+                    </p>
+                )}
+
+                <div className="ww-card-museum">
+                    <span className="ww-card-museum-name" title={artifact.collectionLocation}>
+                        <Landmark size={13} />
+                        <span>{primaryMuseum}</span>
+                    </span>
+                    <ArrowUpRight size={14} style={{ flexShrink: 0, opacity: 0.5 }} />
                 </div>
             </div>
-        </div>
+        </article>
     );
 };
