@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {Check,ChevronDown,Loader2,Lock,Search,Plus,ExternalLink,Unlock,X} from 'lucide-react';
+import {Check,ChevronDown,Loader2,Search,Plus,ExternalLink,X} from 'lucide-react';
 import {Root as Dialog,Portal,Content,Close,Description as DialogDescription,Title as DialogTitle} from '@radix-ui/react-dialog';
 import {
     DEFAULT_FONT_ID,
@@ -8,38 +8,34 @@ import {
     fontFamily,
     fontName,
     getAllWatermarkFonts,
-    getPrivateFonts,
     importWatermarkFont,
-    lockPrivateFonts,
     missingFontCharacters,
     restorePrivateFonts,
     subscribeFonts,
-    unlockPrivateFonts,
 } from '../fonts/registry';
-import {isPrivateFontServiceConfigured, loadPrivatePreviewObjectUrl} from '../fonts/private-fonts';
+import {isPrivateFontServiceConfigured} from '../fonts/private-fonts';
 import {FONT_GROUPS,fontGroup} from '../fonts/groups';
 
 export default function WatermarkFontPicker({value=DEFAULT_FONT_ID,onChange,text,label='统一字体',scopeNote}:{value?:string;onChange:(id:string)=>void;text:string;label?:string;scopeNote?:string}){
     const [open,setOpen]=useState(false),[category,setCategory]=useState('全部'),[query,setQuery]=useState('');
     const [pending,setPending]=useState(''),[error,setError]=useState('');
-    const [privatePanelOpen,setPrivatePanelOpen]=useState(false);
-    const [passphrase,setPassphrase]=useState('');
-    const [privateBusy,setPrivateBusy]=useState(false);
     const input=useRef<HTMLInputElement>(null),sequence=useRef(0);
     const [gallery,setGallery]=useState<HTMLDivElement|null>(null);
     const all=useSyncExternalStore(subscribeFonts,getAllWatermarkFonts,getAllWatermarkFonts);
-    const privateFonts=useSyncExternalStore(subscribeFonts,getPrivateFonts,getPrivateFonts);
     const hasPrivateService=isPrivateFontServiceConfigured();
-    const privateUnlocked=privateFonts.length>0;
     const sample=text||'秋声赋卷 山川清远';
     const current=all.find(font=>font.id===value);
     const fonts=all.filter(font=>(category==='全部'||fontGroup(font)===category)&&`${font.name} ${font.category} ${font.tags}`.toLowerCase().includes(query.trim().toLowerCase()))
         .sort((a,b)=>Number(b.id===DEFAULT_FONT_ID)-Number(a.id===DEFAULT_FONT_ID));
-    const changeOpen=(next:boolean)=>{if(!next){sequence.current++;setPending('');setPrivatePanelOpen(false);}setOpen(next);};
+    const changeOpen=(next:boolean)=>{if(!next){sequence.current++;setPending('');}setOpen(next);};
     useEffect(()=>{
         if(!hasPrivateService)return;
         void restorePrivateFonts();
     },[hasPrivateService]);
+    useEffect(()=>{
+        // Retry the extended catalog each time the picker opens if an earlier attempt failed.
+        if(open&&hasPrivateService)void restorePrivateFonts();
+    },[open,hasPrivateService]);
     useEffect(()=>{
         if(!open)return;
         let cancelled=false;
@@ -48,29 +44,19 @@ export default function WatermarkFontPicker({value=DEFAULT_FONT_ID,onChange,text
     },[open,value,sample]);
     useEffect(()=>{
         if(!open||!gallery)return;
-        let cancelled=false;
-        const images=gallery.querySelectorAll<HTMLImageElement>('img[data-preview-src], img[data-private-preview]');
+        const images=gallery.querySelectorAll<HTMLImageElement>('img[data-preview-src]');
         const load=(image:HTMLImageElement)=>{
-            if(image.dataset.previewSrc){
-                image.src=image.dataset.previewSrc;
-                delete image.dataset.previewSrc;
-                return;
-            }
-            const privateSrc=image.dataset.privatePreview;
-            if(privateSrc){
-                delete image.dataset.privatePreview;
-                void loadPrivatePreviewObjectUrl(privateSrc).then(blobUrl=>{
-                    if(!cancelled)image.src=blobUrl;
-                }).catch(()=>{});
-            }
+            if(!image.dataset.previewSrc)return;
+            image.src=image.dataset.previewSrc;
+            delete image.dataset.previewSrc;
         };
-        if(!('IntersectionObserver' in window)){images.forEach(load);return ()=>{cancelled=true;};}
+        if(!('IntersectionObserver' in window)){images.forEach(load);return;}
         // Native lazy images may preload thousands of pixels beyond a modal's viewport.
         const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{
             if(entry.isIntersecting){load(entry.target as HTMLImageElement);observer.unobserve(entry.target);}
         }),{root:gallery,rootMargin:'80px 0px'});
         images.forEach(image=>observer.observe(image));
-        return()=>{cancelled=true;observer.disconnect();};
+        return()=>observer.disconnect();
     },[open,category,query,all,value,gallery]);
     const choose=async(id:string)=>{
         const request=++sequence.current;setPending(id);setError('');
@@ -80,33 +66,6 @@ export default function WatermarkFontPicker({value=DEFAULT_FONT_ID,onChange,text
             if(missing)setError(`缺少「${missing}」，这些字会由系统宋体补齐。`);
         }catch(reason){if(request===sequence.current)setError(reason instanceof Error?reason.message:'字体加载失败');}
         finally{if(request===sequence.current)setPending('');}
-    };
-    const handleUnlock=async()=>{
-        if(!passphrase.trim()||privateBusy)return;
-        setPrivateBusy(true);setError('');
-        try{
-            const unlocked=await unlockPrivateFonts(passphrase);
-            setPassphrase('');
-            setPrivatePanelOpen(false);
-            setError(`已加载 ${unlocked.length} 款扩展字库，仅保存在当前浏览器。`);
-        }catch(reason){
-            setError(reason instanceof Error?reason.message:'扩展字库加载失败');
-        }finally{
-            setPrivateBusy(false);
-        }
-    };
-    const handleLock=async()=>{
-        if(privateBusy)return;
-        setPrivateBusy(true);setError('');
-        try{
-            const wasPrivate=current?.private;
-            await lockPrivateFonts();
-            if(wasPrivate)onChange(DEFAULT_FONT_ID);
-            setPrivatePanelOpen(false);
-            setError('已移除扩展字库并清除本机缓存。');
-        }finally{
-            setPrivateBusy(false);
-        }
     };
     return <div className="wm-font-field">
         <span className="wm-label">{label}{scopeNote && <span className="wm-scope-all">{scopeNote}</span>}</span>
@@ -118,21 +77,9 @@ export default function WatermarkFontPicker({value=DEFAULT_FONT_ID,onChange,text
                 <Close className="wm-font-panel-close" aria-label="关闭字体选择"><X size={16}/></Close>
                 <div className="wm-font-heading"><div><DialogTitle>字体</DialogTitle><DialogDescription className="sr-only">搜索字体或作者，点击字体即可应用。</DialogDescription></div>
                     <div className="wm-font-heading-actions">
-                        {hasPrivateService && <button type="button" className={`wm-font-import ${privateUnlocked?'is-unlocked':''}`} onClick={()=>{setError('');setPrivatePanelOpen(prev=>!prev);}} aria-expanded={privatePanelOpen}>
-                            {privateUnlocked?<><Unlock size={13}/>扩展 ({privateFonts.length})</>:<><Lock size={13}/>扩展字库</>}
-                        </button>}
                         <button type="button" className="wm-font-import" onClick={()=>input.current?.click()}><Plus size={13}/>导入字体</button>
                     </div>
                 </div>
-                {hasPrivateService && privatePanelOpen && <div className="wm-font-private-bar">
-                    {privateUnlocked ? <>
-                        <span className="wm-help">已加载 {privateFonts.length} 款扩展字库（口令仅存于当前设备）。</span>
-                        <button type="button" className="wm-secondary-button" disabled={privateBusy} onClick={()=>void handleLock()}>退出并清除</button>
-                    </> : <form className="wm-font-private-form" onSubmit={event=>{event.preventDefault();void handleUnlock();}}>
-                        <input type="password" value={passphrase} onChange={event=>setPassphrase(event.target.value)} placeholder="输入口令加载扩展字库" aria-label="扩展字库口令" autoComplete="current-password" />
-                        <button type="submit" className="wm-secondary-button" disabled={privateBusy||!passphrase.trim()}>{privateBusy?'验证中…':'加载'}</button>
-                    </form>}
-                </div>}
                 <input ref={input} type="file" accept=".ttf,.otf,.woff,.woff2" className="hidden" aria-label="导入本地字体" onChange={async event=>{
                     const file=event.target.files?.[0];if(!file)return;
                     const request=++sequence.current;setError('');setPending('import');
@@ -146,9 +93,7 @@ export default function WatermarkFontPicker({value=DEFAULT_FONT_ID,onChange,text
                     {fonts.map(font=><button type="button" className={`wm-font-card wm-font-choice ${font.id===value?'is-selected':''}`} key={font.id} aria-pressed={font.id===value} aria-label={`使用${font.name}`} title={font.name} onClick={()=>void choose(font.id)}>
                         <span className="wm-font-card-heading"><strong className="flex items-center gap-1.5 min-w-0"><span className="truncate">{font.name}</span>{font.private&&<span className="wm-font-private-badge">扩展</span>}</strong>{pending===font.id?<Loader2 size={14} className="animate-spin"/>:font.id===value?<Check size={14}/>:null}</span>
                         {!font.localSource&&!font.id.startsWith('imported-')?(
-                            font.private && font.previewUrl
-                                ? <span className="wm-font-image-sample"><img data-private-preview={font.previewUrl} alt="字体真实字形预览" width={180} height={55} decoding="async"/></span>
-                                : <span className="wm-font-image-sample"><img data-preview-src={`/fonts/watermark/preview-${font.id}.png`} alt="字体真实字形预览" width={180} height={55} decoding="async"/></span>
+                            <span className="wm-font-image-sample"><img data-preview-src={font.private&&font.previewUrl?font.previewUrl:`/fonts/watermark/preview-${font.id}.png`} alt="字体真实字形预览" width={180} height={55} decoding="async"/></span>
                         ):<span className="wm-font-sample" style={{fontFamily:fontFamily(font.id)}}>{FONT_PREVIEW_TEXT}</span>}
                     </button>)}
                 </div>{!fonts.length&&<p className="wm-help py-6 text-center">没有匹配字体，可换个关键词或导入字体。</p>}</div>

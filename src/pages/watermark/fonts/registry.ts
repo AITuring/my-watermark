@@ -1,14 +1,9 @@
 import { loadFontResource } from "./resources";
 import {
-    PRIVATE_FONT_SUBSET_CACHE,
-    clearPrivateFontCaches,
-    clearStoredPrivateFontPassphrase,
+    clearLegacyPrivateFontPassphrase,
     fetchPrivateFontCatalog,
-    getPrivateFontHeaders,
-    getStoredPrivateFontPassphrase,
     isPrivateFontServiceConfigured,
     isPrivateFontUrl,
-    setStoredPrivateFontPassphrase,
 } from "./private-fonts";
 import catalog from './catalog.json';
 import aoyagiCoverage from './aoyagi-coverage.json';
@@ -50,7 +45,7 @@ let allFontsSnapshot: WatermarkFont[] = [...WATERMARK_FONTS];
 let privateRestorePromise: Promise<WatermarkFont[]> | null = null;
 const registered = new Map<string, Promise<FontFace[]>>();
 const ranges = new Map<string, string[]>();
-const definitions = new WeakMap<FontFace,{urls:string[];unicodeRange?:string;isPrivate?:boolean}>();
+const definitions = new WeakMap<FontFace,{urls:string[];unicodeRange?:string}>();
 const faceLoads = new WeakMap<FontFace,Promise<FontFace>>();
 export const FONT_PREVIEW_TEXT = '永和九年';
 
@@ -65,11 +60,7 @@ async function loadFace(face:FontFace) {
     let pending=faceLoads.get(face);
     if(!pending) {
         pending=(async()=>{
-            const headers = definition.isPrivate ? getPrivateFontHeaders(definition.urls[0]) : undefined;
-            const data=await loadFontResource(
-                definition.urls,
-                definition.isPrivate ? { headers, cacheName: PRIVATE_FONT_SUBSET_CACHE } : undefined,
-            );
+            const data=await loadFontResource(definition.urls);
             const loaded=new FontFace(face.family,data,{style:'normal',weight:'400',...(definition.unicodeRange?{unicodeRange:definition.unicodeRange}:{})});
             await loaded.load();document.fonts.add(loaded);return loaded;
         })();
@@ -82,7 +73,7 @@ export const subscribeFonts = (listener: () => void) => { listeners.add(listener
 export const getImportedFonts = () => importedFonts;
 export const getPrivateFonts = () => privateFonts;
 export const getAllWatermarkFonts = () => allFontsSnapshot;
-export const isPrivateFontsUnlocked = () => privateFonts.length > 0;
+export const isPrivateFontsLoaded = () => privateFonts.length > 0;
 export const hasWatermarkFont = (id: string) => allFontsSnapshot.some(font => font.id === id);
 export const fontFamily = (id = DEFAULT_FONT_ID) => id === 'system-song'
     ? '"Songti SC", "SimSun", serif' : `"WM_${id}", "Songti SC", serif`;
@@ -124,12 +115,9 @@ async function registerFont(font: WatermarkFont): Promise<FontFace[]> {
         const controller = new AbortController();
         const timer = window.setTimeout(() => controller.abort(),font.metadataUrl===url && !isPrivate?2000:5000);
         try {
-            const headers = isPrivate ? getPrivateFontHeaders(url) : undefined;
-            if (isPrivate && !headers) throw new Error('扩展字库未启用，请先输入口令');
             const response = await fetch(url,{
                 signal:controller.signal,
                 cache: isPrivate ? 'default' : 'force-cache',
-                ...(headers ? { headers } : {}),
             });
             if (!response.ok) throw new Error(`字体服务器返回 ${response.status}`);
             const css = await response.text();
@@ -149,7 +137,7 @@ async function registerFont(font: WatermarkFont): Promise<FontFace[]> {
                 const candidates = isPrivate
                     ? primary
                     : [primary[0],primary[0]?.replace('https://cdn.jsdelivr.net/npm/','https://unpkg.com/'),...primary.slice(1)].filter((value):value is string=>Boolean(value));
-                definitions.set(face,{urls:candidates,unicodeRange,isPrivate});
+                definitions.set(face,{urls:candidates,unicodeRange});
                 faces.push(face);
                 coverage.push(unicodeRange || 'U+0-10FFFF');
             }
@@ -162,23 +150,16 @@ async function registerFont(font: WatermarkFont): Promise<FontFace[]> {
     throw new Error(`在线字体加载失败，请重试或选择其他字体。${lastError instanceof Error ? lastError.message : ''}`);
 }
 
-export async function unlockPrivateFonts(passphrase: string): Promise<WatermarkFont[]> {
-    const fonts = await fetchPrivateFontCatalog(passphrase);
-    setStoredPrivateFontPassphrase(passphrase);
-    const publicIds = new Set(WATERMARK_FONTS.map(font => font.id));
-    privateFonts = fonts.filter(font => !publicIds.has(font.id));
-    privateRestorePromise = Promise.resolve(privateFonts);
-    refreshSnapshot();
-    return privateFonts;
-}
-
+/**
+ * Load the extended (R2-hosted) font catalog for every visitor. Concurrent
+ * callers share one request; a failure is not cached so a later call retries.
+ */
 export async function restorePrivateFonts(): Promise<WatermarkFont[]> {
     if (privateFonts.length) return privateFonts;
     if (!isPrivateFontServiceConfigured()) return [];
-    const saved = getStoredPrivateFontPassphrase();
-    if (!saved) return [];
     if (!privateRestorePromise) {
-        privateRestorePromise = fetchPrivateFontCatalog(saved)
+        clearLegacyPrivateFontPassphrase();
+        privateRestorePromise = fetchPrivateFontCatalog()
             .then((fonts) => {
                 const publicIds = new Set(WATERMARK_FONTS.map(font => font.id));
                 privateFonts = fonts.filter(font => !publicIds.has(font.id));
@@ -193,30 +174,9 @@ export async function restorePrivateFonts(): Promise<WatermarkFont[]> {
     return privateRestorePromise;
 }
 
-export async function lockPrivateFonts(): Promise<void> {
-    const removedIds = new Set(privateFonts.map(font => font.id));
-    clearStoredPrivateFontPassphrase();
-    privateFonts = [];
-    privateRestorePromise = null;
-    for (const id of removedIds) {
-        registered.delete(id);
-        ranges.delete(id);
-    }
-    if (typeof document !== 'undefined' && document.fonts) {
-        for (const face of [...document.fonts]) {
-            const raw = face.family.replace(/^["']|["']$/g, '');
-            if (raw.startsWith('WM_') && removedIds.has(raw.slice(3))) {
-                document.fonts.delete(face);
-            }
-        }
-    }
-    await clearPrivateFontCaches();
-    refreshSnapshot();
-}
-
 export async function ensureWatermarkFont(id = DEFAULT_FONT_ID, text = '秋声赋卷') {
     if (id === 'system-song') return fontFamily(id);
-    if (!hasWatermarkFont(id) && getStoredPrivateFontPassphrase()) {
+    if (!hasWatermarkFont(id)) {
         await restorePrivateFonts();
     }
     let pending=registered.get(id);

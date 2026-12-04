@@ -12,12 +12,12 @@ const privateFontsCode=ts.transpileModule(await readFile(new URL('../src/pages/w
 
 function environment({privateBase='https://fonts.example.test',privateCatalog=[]}={}) {
     const faces=new Set(), calls=[], resourceCalls=[], storage=new Map();
-    const state={css:'@font-face {src:url(./part.woff2) format("woff2");unicode-range:U+4E00-9FFF;}',loads:0,passphrase:'valid-pass'};
+    const state={css:'@font-face {src:url(./part.woff2) format("woff2");unicode-range:U+4E00-9FFF;}',loads:0,catalogStatus:200};
     class FontFace {constructor(family,source,descriptors){Object.assign(this,{family,source,descriptors});} async load(){return this;}}
     const mockFetch=async(url,init)=>{
         calls.push({url,auth:init?.headers?.Authorization});
         if(url===`${privateBase}/catalog.json`){
-            if(init?.headers?.Authorization!==`Bearer ${state.passphrase}`)return {ok:false,status:401,async json(){return {error:'Unauthorized'};}};
+            if(state.catalogStatus!==200)return {ok:false,status:state.catalogStatus};
             return {ok:true,status:200,async json(){return privateCatalog;}};
         }
         return {ok:true,status:200,async text(){return state.css;}};
@@ -81,35 +81,77 @@ test('default Song uses the bundled open-source Kesong font and loads its actual
     assert.equal(api.missingFontCharacters(api.DEFAULT_FONT_ID,'江山放牧图卷'),'');
 });
 
-test('extended font unlock authenticates only extended origin requests and lock clears them',async()=>{
+test('extended catalog loads for a new visitor without a passphrase and font bytes stay on demand',async()=>{
     const privateCatalog=[{
         id:'custom-song',name:'自定义宋体',category:'宋体',
         cssUrl:'/fonts/watermark/custom/custom-song-7d6f54fc26b0.css',
         metadataUrl:'/fonts/watermark/custom/custom-song-7d6f54fc26b0.css',
         source:'',tags:'扩展字体 宋体',
     }];
-    const {api,privateApi,calls,resourceCalls,storage}=environment({privateCatalog});
-    assert.equal(api.isPrivateFontsUnlocked(),false);
-    await assert.rejects(api.unlockPrivateFonts('wrong-pass'),/口令不正确/);
-    assert.equal(api.isPrivateFontsUnlocked(),false);
-
-    const unlocked=await api.unlockPrivateFonts('valid-pass');
-    assert.equal(unlocked.length,1);
-    assert.equal(api.isPrivateFontsUnlocked(),true);
-    assert.equal(storage.get('wm:private-font-passphrase'),'valid-pass');
-    assert.equal(privateApi.getPrivateFontHeaders('https://cdn.jsdelivr.net/foo.woff2'),undefined);
-    assert.equal(privateApi.getPrivateFontHeaders('https://fonts.example.test/custom/a.woff2')?.Authorization,'Bearer valid-pass');
+    const {api,calls,resourceCalls,storage}=environment({privateCatalog});
+    assert.equal(storage.size,0);
+    assert.equal(api.isPrivateFontsLoaded(),false);
+    const [loaded,concurrent]=await Promise.all([api.restorePrivateFonts(),api.restorePrivateFonts()]);
+    assert.equal(loaded.length,1);
+    assert.equal(loaded,concurrent);
+    assert.equal(api.isPrivateFontsLoaded(),true);
+    assert.equal(api.hasWatermarkFont('custom-song'),true);
+    assert.equal(loaded[0].previewUrl,'https://fonts.example.test/previews/preview-custom-song.png');
+    assert.equal(calls.length,1);
+    assert.equal(resourceCalls.length,0);
+    await api.restorePrivateFonts();
+    assert.equal(calls.length,1);
+    assert.equal(storage.size,0);
 
     await api.ensureWatermarkFont('custom-song','江山');
     assert.equal(calls.at(-1).url,'https://fonts.example.test/fonts/watermark/custom/custom-song-7d6f54fc26b0.css');
-    assert.equal(calls.at(-1).auth,'Bearer valid-pass');
-    assert.equal(resourceCalls.at(-1).options?.headers?.Authorization,'Bearer valid-pass');
-    assert.equal(resourceCalls.at(-1).options?.cacheName,'watermark-private-font-subsets-v1');
+    assert.ok(calls.every(call=>call.auth===undefined));
+    assert.equal(resourceCalls.at(-1).urls[0],'https://fonts.example.test/fonts/watermark/custom/part.woff2');
+    assert.equal(resourceCalls.at(-1).options,undefined);
+});
 
-    await api.lockPrivateFonts();
-    assert.equal(api.isPrivateFontsUnlocked(),false);
+test('extended catalog removes the legacy saved passphrase and preserves built-in fonts on ID collisions',async()=>{
+    const {api,calls,storage}=environment({privateCatalog:[
+        {...catalog[0],name:'Duplicate'},
+        {id:'custom-song',name:'扩展宋体',category:'宋体',cssUrl:'/founder/song.css',source:'',tags:'宋体'},
+    ]});
+    storage.set('wm:private-font-passphrase','old-passphrase');
+    const fonts=await api.restorePrivateFonts();
+    assert.equal(fonts.length,1);
+    assert.equal(api.getAllWatermarkFonts().filter(font=>font.id===catalog[0].id).length,1);
+    assert.equal(api.getAllWatermarkFonts().find(font=>font.id===catalog[0].id).name,catalog[0].name);
     assert.equal(storage.has('wm:private-font-passphrase'),false);
-    assert.equal(api.hasWatermarkFont('custom-song'),false);
+    assert.equal(calls[0].auth,undefined);
+});
+
+test('saved extended font selections discover the catalog automatically',async()=>{
+    const {api,calls,resourceCalls}=environment({privateCatalog:[
+        {id:'custom-song',name:'扩展宋体',category:'宋体',cssUrl:'/founder/song.css',source:'',tags:'宋体'},
+    ]});
+    await api.ensureWatermarkFont('custom-song','江山');
+    assert.equal(calls[0].url,'https://fonts.example.test/catalog.json');
+    assert.equal(calls[1].url,'https://fonts.example.test/founder/song.css');
+    assert.equal(resourceCalls.length,1);
+    assert.ok(calls.every(call=>call.auth===undefined));
+});
+
+test('a failed extended catalog can be retried while bundled fonts remain usable',async()=>{
+    const {api,state,calls}=environment({privateCatalog:[
+        {id:'custom-song',name:'扩展宋体',category:'宋体',cssUrl:'/founder/song.css',source:'',tags:'宋体'},
+    ]});
+    state.catalogStatus=503;
+    assert.equal((await api.restorePrivateFonts()).length,0);
+    assert.equal(api.isPrivateFontsLoaded(),false);
+    await api.ensureWatermarkFont('kesong','江山');
+    state.catalogStatus=200;
+    assert.equal((await api.restorePrivateFonts()).length,1);
+    assert.equal(calls.filter(call=>call.url.endsWith('/catalog.json')).length,2);
+});
+
+test('an unconfigured extended service does not request a catalog',async()=>{
+    const {api,calls}=environment({privateBase:''});
+    assert.equal((await api.restorePrivateFonts()).length,0);
+    assert.equal(calls.length,0);
 });
 
 test('unicode coverage checks ranges, wildcard ranges and missing characters',async()=>{

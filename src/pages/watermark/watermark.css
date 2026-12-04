@@ -484,9 +484,4 @@
 @media(max-width:520px){.wm-scope-guide-group dl>div{grid-template-columns:1fr;gap:1px}}
 
 .wm-font-heading-actions{display:flex;align-items:center;gap:8px}
-.wm-font-import.is-unlocked{color:var(--wm-accent);border-color:var(--wm-accent)}
-.wm-font-private-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--wm-border);border-radius:9px;background:var(--wm-panel)}
-.wm-font-private-form{display:flex;align-items:center;gap:8px;width:100%}
-.wm-font-private-form input{flex:1;min-width:0;height:30px;padding:0 9px;border:1px solid var(--wm-border);border-radius:6px;background:var(--wm-bg);color:var(--wm-text);font-size:12px;outline:none}
-.wm-font-private-form input:focus{border-color:var(--wm-accent)}
 .wm-font-private-badge{flex-shrink:0;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:500;background:var(--wm-selected);color:var(--wm-accent)}
