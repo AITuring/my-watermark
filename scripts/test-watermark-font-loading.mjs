@@ -62,3 +62,47 @@ test('settled downloads release memory and subsequent requests use persistent ca
     assert.equal(fetches,2);assert.equal(hits,2);
     assert.deepEqual(authSeen,[undefined,'Bearer secret']);
 });
+
+test('all mirrored descriptors are versioned, remain on R2 for glyph bytes and include the default font',async()=>{
+    const index=JSON.parse(await readFile(new URL('src/pages/watermark/fonts/extended-metadata.json',root),'utf8'));
+    assert.ok(Object.keys(index).length>=70);
+    assert.ok(Object.keys(index).some(url=>url.includes('/fzxijinljw-')));
+    for(const [remote,local] of Object.entries(index)){
+        assert.ok(remote.startsWith('https://fonts-private.aituring.xyz/'));
+        assert.match(local,/^\/fonts\/watermark\/extended-[a-zA-Z0-9_-]+-[a-f0-9]{12}\.css$/);
+        const css=await readCss(local);
+        assert.ok(css.includes('@font-face'));
+        const urls=[...css.matchAll(/url\("([^"]+)"\)/g)].map(match=>match[1]);
+        assert.ok(urls.length>0);
+        assert.ok(urls.every(url=>url.startsWith('https://fonts-private.aituring.xyz/')&&url.endsWith('.woff2')));
+    }
+});
+
+test('cached glyphs resolve even when all network download slots are busy',async()=>{
+    const code=ts.transpileModule(await readFile(new URL('src/pages/watermark/fonts/resources.ts',root),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+    const api={},release=[];
+    vm.runInNewContext(code,{exports:api,Promise,Map,Set,AbortController,Error,setTimeout,clearTimeout,Response,
+        caches:{async open(){return {async match(url){if(url==='/cached.woff2')return new Response(new Uint8Array([1,2]));},async put(){}};}},
+        async fetch(){await new Promise(resolve=>release.push(resolve));return new Response(new Uint8Array([3]));},
+    });
+    const slow=Array.from({length:4},(_,i)=>api.loadFontResource([`/slow-${i}.woff2`]));
+    while(release.length<4)await new Promise(resolve=>setImmediate(resolve));
+    try{
+        const result=await Promise.race([api.loadFontResource(['/cached.woff2']),new Promise((_,reject)=>setTimeout(()=>reject(Error('cached font blocked by network')),100))]);
+        assert.equal(result.byteLength,2);
+    }finally{release.forEach(resolve=>resolve());await Promise.all(slow);}
+});
+
+test('production fonts prefer the same-origin cache while retaining R2 fallback and existing browser cache keys',async()=>{
+    const code=ts.transpileModule(await readFile(new URL('src/pages/watermark/fonts/resources.ts',root),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+    const api={},calls=[],cached=[];
+    vm.runInNewContext(code,{exports:api,Promise,Map,Set,AbortController,Error,setTimeout:(fn,ms)=>setTimeout(fn,ms<1000?1:ms),clearTimeout,Response,URL,
+        window:{location:{href:'https://mark.aituring.xyz/watermark'}},
+        caches:{async open(){return {async match(){},async put(url){cached.push(url);}};}},
+        async fetch(url){calls.push(url);return url.startsWith('/api/')?new Response('<html>static hosting fallback</html>',{headers:{'Content-Type':'text/html'}}):new Response(new Uint8Array([1]));},
+    });
+    const direct='https://fonts-private.aituring.xyz/fonts/watermark/founder/fzxijinljw-common-123456789abc.woff2';
+    await api.loadFontResource([direct]);
+    assert.deepEqual(calls,['/api/watermark-font/fzxijinljw-common-123456789abc.woff2',direct]);
+    assert.deepEqual(cached,[direct]);
+});

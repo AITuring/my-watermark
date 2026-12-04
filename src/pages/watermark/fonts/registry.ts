@@ -7,6 +7,7 @@ import {
 } from "./private-fonts";
 import catalog from './catalog.json';
 import aoyagiCoverage from './aoyagi-coverage.json';
+import extendedMetadata from './extended-metadata.json';
 
 export interface WatermarkFont {
     id: string;
@@ -47,6 +48,7 @@ const registered = new Map<string, Promise<FontFace[]>>();
 const ranges = new Map<string, string[]>();
 const definitions = new WeakMap<FontFace,{urls:string[];unicodeRange?:string}>();
 const faceLoads = new WeakMap<FontFace,Promise<FontFace>>();
+const mirroredMetadata: Record<string,string> = extendedMetadata;
 export const FONT_PREVIEW_TEXT = '永和九年';
 
 function refreshSnapshot() {
@@ -109,16 +111,17 @@ async function registerFont(font: WatermarkFont): Promise<FontFace[]> {
     let lastError: unknown;
     const isPrivate = Boolean(font.private) || isPrivateFontUrl(font.cssUrl);
     // Mirror fallback is only used for public CDN fonts after the primary CDN fails.
+    const localMetadata = mirroredMetadata[font.metadataUrl || font.cssUrl];
     const urls = isPrivate
-        ? [...new Set([font.metadataUrl, font.cssUrl].filter((value):value is string=>Boolean(value)))]
+        ? [...new Set([localMetadata,font.metadataUrl, font.cssUrl].filter((value):value is string=>Boolean(value)))]
         : [...new Set([font.metadataUrl,font.cssUrl,font.cssUrl.replace('https://cdn.jsdelivr.net/npm/','https://unpkg.com/')].filter((value):value is string=>Boolean(value)))];
     for (const url of urls) {
         const controller = new AbortController();
-        const timer = window.setTimeout(() => controller.abort(),font.metadataUrl===url && !isPrivate?2000:5000);
+        const timer = window.setTimeout(() => controller.abort(),url===localMetadata?1000:font.metadataUrl===url && !isPrivate?2000:5000);
         try {
             const response = await fetch(url,{
                 signal:controller.signal,
-                cache: isPrivate ? 'default' : 'force-cache',
+                cache: 'force-cache',
             });
             if (!response.ok) throw new Error(`字体服务器返回 ${response.status}`);
             const css = await response.text();
@@ -175,21 +178,32 @@ export async function restorePrivateFonts(): Promise<WatermarkFont[]> {
     return privateRestorePromise;
 }
 
-export async function ensureWatermarkFont(id = DEFAULT_FONT_ID, text = '秋声赋卷') {
-    if (id === 'system-song') return fontFamily(id);
+async function getFontFaces(id: string, metadataOnly=false): Promise<FontFace[]> {
+    if (id === 'system-song') return [];
     if (!hasWatermarkFont(id)) {
         await restorePrivateFonts();
     }
+    const font=allFontsSnapshot.find(item=>item.id===id);
+    if (!font) throw new Error('所选字体不存在，请重新选择');
+    if (metadataOnly&&(font.fontUrl||font.localSource)) return [];
     let pending=registered.get(id);
     if (!pending) {
-        const font=allFontsSnapshot.find(item=>item.id===id);
-        if (!font) throw new Error('所选字体不存在，请重新选择');
         pending=registerFont(font);
         registered.set(id,pending);
         pending.catch(()=>registered.delete(id));
     }
-    const faces = await pending;
-    const characters=Array.from(text || '秋');
+    return pending;
+}
+
+/** Prepare just the descriptors for visible choices, without downloading glyphs. */
+export function prepareWatermarkFontMetadata(id: string): Promise<FontFace[]> {
+    return getFontFaces(id,true);
+}
+
+export async function ensureWatermarkFont(id = DEFAULT_FONT_ID, text = '秋声赋卷') {
+    if (id === 'system-song') return fontFamily(id);
+    const faces = await getFontFaces(id);
+    const characters=[...new Set(Array.from(text || '秋'))];
     await Promise.all(faces.filter(face=>{
         const range=definitions.get(face)?.unicodeRange;
         return !range || characters.some(character=>unicodeRangeIncludes(range,character));

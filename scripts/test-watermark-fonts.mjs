@@ -7,15 +7,17 @@ import ts from 'typescript';
 
 const catalog=JSON.parse(await readFile(new URL('../src/pages/watermark/fonts/catalog.json',import.meta.url),'utf8'));
 const coverage=JSON.parse(await readFile(new URL('../src/pages/watermark/fonts/aoyagi-coverage.json',import.meta.url),'utf8'));
+const extendedMetadata=JSON.parse(await readFile(new URL('../src/pages/watermark/fonts/extended-metadata.json',import.meta.url),'utf8'));
 const code=ts.transpileModule(await readFile(new URL('../src/pages/watermark/fonts/registry.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
 const privateFontsCode=ts.transpileModule(await readFile(new URL('../src/pages/watermark/fonts/private-fonts.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
 
 function environment({privateBase='https://fonts.example.test',privateCatalog=[]}={}) {
     const faces=new Set(), calls=[], resourceCalls=[], storage=new Map();
-    const state={css:'@font-face {src:url(./part.woff2) format("woff2");unicode-range:U+4E00-9FFF;}',loads:0,catalogStatus:200};
+    const state={css:'@font-face {src:url(./part.woff2) format("woff2");unicode-range:U+4E00-9FFF;}',loads:0,catalogStatus:200,failedUrls:new Set()};
     class FontFace {constructor(family,source,descriptors){Object.assign(this,{family,source,descriptors});} async load(){return this;}}
     const mockFetch=async(url,init)=>{
         calls.push({url,auth:init?.headers?.Authorization});
+        if(state.failedUrls.has(url))return {ok:false,status:503};
         if(url===`${privateBase}/catalog.json`){
             if(state.catalogStatus!==200)return {ok:false,status:state.catalogStatus};
             return {ok:true,status:200,async json(){return privateCatalog;}};
@@ -35,6 +37,7 @@ function environment({privateBase='https://fonts.example.test',privateCatalog=[]
         require(path){
             if(path.includes('resources'))return {async loadFontResource(urls,options){resourceCalls.push({urls,options});return new ArrayBuffer(8);}};
             if(path.includes('private-fonts'))return privateExports;
+            if(path.includes('extended-metadata'))return extendedMetadata;
             if(path.includes('aoyagi'))return coverage;
             return catalog;
         },
@@ -135,6 +138,39 @@ test('saved extended font selections discover the catalog automatically',async()
     assert.equal(calls[1].url,'https://fonts.example.test/founder/song.css');
     assert.equal(resourceCalls.length,1);
     assert.ok(calls.every(call=>call.auth===undefined));
+});
+
+test('visible R2 choices prepare same-origin metadata without downloading glyphs; selection shares that work',async()=>{
+    const base='https://fonts-private.aituring.xyz';
+    const font={id:'fzxijinljw',name:'方正细金陵简体',category:'宋体',cssUrl:'/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css',source:'',tags:'宋体'};
+    const {api,state,calls,resourceCalls}=environment({privateBase:base,privateCatalog:[font]});
+    state.css='@font-face {src:url("https://fonts-private.aituring.xyz/founder/glyphs.woff2");unicode-range:U+4E00-9FFF;}';
+    await Promise.all([api.prepareWatermarkFontMetadata(font.id),api.prepareWatermarkFontMetadata(font.id)]);
+    assert.equal(calls.length,2);
+    assert.equal(calls[1].url,extendedMetadata[`${base}${font.cssUrl}`]);
+    assert.equal(resourceCalls.length,0);
+    await api.ensureWatermarkFont(font.id,'江山');
+    assert.equal(calls.length,2);
+    assert.equal(resourceCalls.length,1);
+    assert.equal(resourceCalls[0].urls[0],`${base}/founder/glyphs.woff2`);
+});
+
+test('preparing a visible unpartitioned font does not load the full font file',async()=>{
+    const {api,faces,resourceCalls,calls}=environment();
+    assert.equal((await api.prepareWatermarkFontMetadata('aoyagi-lishu')).length,0);
+    assert.equal(faces.size,0);assert.equal(resourceCalls.length,0);assert.equal(calls.length,0);
+    await api.ensureWatermarkFont('aoyagi-lishu','秋');
+    assert.equal(faces.size,1);
+});
+
+test('R2 metadata remains a fallback if the local descriptor mirror is unavailable',async()=>{
+    const base='https://fonts-private.aituring.xyz';
+    const font={id:'fzxijinljw',name:'方正细金陵简体',category:'宋体',cssUrl:'/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css',source:'',tags:'宋体'};
+    const {api,state,calls}=environment({privateBase:base,privateCatalog:[font]});
+    state.failedUrls.add(extendedMetadata[`${base}${font.cssUrl}`]);
+    await api.ensureWatermarkFont(font.id,'江山');
+    assert.equal(calls[1].url,extendedMetadata[`${base}${font.cssUrl}`]);
+    assert.equal(calls[2].url,`${base}${font.cssUrl}`);
 });
 
 test('a failed extended catalog can be retried while bundled fonts remain usable',async()=>{

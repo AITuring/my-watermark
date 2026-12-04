@@ -9,6 +9,7 @@ const nodeTestSuites = [
     'scripts/test-asset-url.mjs',
     'scripts/test-collage.mjs',
     'scripts/test-crop-image-source.mjs',
+    'scripts/test-font-assets.mjs',
     'scripts/test-hydration-state.mjs',
     'scripts/test-image-export.mjs',
     'scripts/test-museum-events.mjs',
@@ -35,6 +36,7 @@ const nodeTestSuites = [
     'scripts/test-watermark-typography.mjs',
     'scripts/test-wenwu.mjs',
     'server/usage.test.mjs',
+    'server/font-proxy.test.mjs',
 ];
 
 const standaloneScripts = [
