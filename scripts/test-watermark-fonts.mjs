@@ -69,15 +69,17 @@ test('system font works without network and concurrent requests share font metad
     assert.equal(api.missingFontCharacters('yidianyan','秋声'), '');
 });
 
-test('default Song uses the bundled open-source Kesong font and loads its actual glyphs',async()=>{
-    const {api,state,calls,resourceCalls}=environment();
-    assert.equal(api.DEFAULT_FONT_ID,'kesong');
-    const font=catalog.find(item=>item.id===api.DEFAULT_FONT_ID);
-    assert.equal(font.name,'香萃刻宋');assert.equal(font.category,'宋体');
-    state.css=await readFile(new URL(`../public${font.metadataUrl}`,import.meta.url),'utf8');
+test('default Song discovers Fangzheng Xi Jinling on R2 and loads its glyphs without a passphrase',async()=>{
+    const font={id:'fzxijinljw',name:'方正细金陵简体',category:'宋体',cssUrl:'/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css',source:'',tags:'宋体'};
+    const {api,calls,resourceCalls}=environment({privateCatalog:[font]});
+    assert.equal(api.DEFAULT_FONT_ID,'fzxijinljw');
+    assert.equal(api.fontName(),'方正细金陵简体');
     const family=await api.ensureWatermarkFont(undefined,'江山放牧图卷');
-    assert.ok(family.includes('WM_kesong'));
-    assert.equal(calls[0].url,font.metadataUrl);assert.ok(resourceCalls.length>0);
+    assert.ok(family.includes('WM_fzxijinljw'));
+    assert.equal(calls[0].url,'https://fonts.example.test/catalog.json');
+    assert.equal(calls[1].url,`https://fonts.example.test${font.cssUrl}`);
+    assert.ok(calls.every(call=>call.auth===undefined));
+    assert.ok(resourceCalls.length>0);
     assert.equal(api.missingFontCharacters(api.DEFAULT_FONT_ID,'江山放牧图卷'),'');
 });
 

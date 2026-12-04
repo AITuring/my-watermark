@@ -10,7 +10,7 @@ const catalog=JSON.parse(await readFile(new URL('../src/pages/watermark/fonts/ca
 
 function loadSelection(fonts){
     const api={};
-    vm.runInNewContext(code,{exports:api,require:()=>({DEFAULT_FONT_ID:'kesong',getAllWatermarkFonts:()=>fonts})});
+    vm.runInNewContext(code,{exports:api,require:()=>({DEFAULT_FONT_ID:'fzxijinljw',getAllWatermarkFonts:()=>fonts})});
     return api;
 }
 
@@ -32,7 +32,7 @@ test('when extended fonts are loaded, known artists dynamically match by metadat
         ['东晋-王羲之兰亭序','ext-wang-xing'],['北宋-米芾蜀素帖','ext-mi-xing'],['唐-孙过庭书谱','ext-sun-cao']];
     for(const [name,id] of cases){assert.equal(extendedApi.suggestWatermarkFont(name),id);}
     for(const name of ['明-何朝宗德化窑白釉观音.jpg','春秋-四虎蟠龙纹豆.jpg','西汉-玉熊.jpg','DSC01067.jpg']){
-        assert.equal(extendedApi.suggestWatermarkFont(name),'kesong');
+        assert.equal(extendedApi.suggestWatermarkFont(name),'fzxijinljw');
     }
 });
 
@@ -45,13 +45,13 @@ test('in default public mode, known artists and artworks fall back to bundled op
         assert.ok(catalog.some(font=>font.id===suggested));
     }
     for(const name of ['明-何朝宗德化窑白釉观音.jpg','春秋-四虎蟠龙纹豆.jpg','西汉-玉熊.jpg','DSC01067.jpg']){
-        assert.equal(publicApi.suggestWatermarkFont(name),'kesong');
+        assert.equal(publicApi.suggestWatermarkFont(name),'fzxijinljw');
     }
 });
 
 test('title and description share one font while manual choices win over automatic suggestions',()=>{
     const automatic=publicApi.resolveWatermarkTypography('明-何朝宗观音.jpg',{});
-    assert.equal(automatic.fontId,'kesong');assert.equal(automatic.captionFontId,automatic.fontId);
+    assert.equal(automatic.fontId,'fzxijinljw');assert.equal(automatic.captionFontId,automatic.fontId);
     const manual=publicApi.resolveWatermarkTypography('北宋-祁序《江山放牧图卷》.jpg',{}, {fontId:'jhlst',captionFontId:'legacy'});
     assert.equal(manual.fontId,'jhlst');assert.equal(manual.captionFontId,'jhlst');
     const disabled=publicApi.resolveWatermarkTypography('元-赵孟頫《秋声赋卷》.jpg',{fontId:'jhlst'},{},false);
@@ -59,18 +59,18 @@ test('title and description share one font while manual choices win over automat
 });
 
 test('compact names default to DEFAULT_FONT_ID while a manual name font still wins',()=>{
-    assert.equal(publicApi.resolveWatermarkTypography('元-赵孟頫《秋声赋卷》',{compactMode:true}).fontId,'kesong');
-    assert.equal(publicApi.resolveWatermarkTypography('元-赵孟頫《秋声赋卷》',{}, {compactMode:true,authorFontId:'calligraphy'}).fontId,'kesong');
+    assert.equal(publicApi.resolveWatermarkTypography('元-赵孟頫《秋声赋卷》',{compactMode:true}).fontId,'fzxijinljw');
+    assert.equal(publicApi.resolveWatermarkTypography('元-赵孟頫《秋声赋卷》',{}, {compactMode:true,authorFontId:'calligraphy'}).fontId,'fzxijinljw');
     assert.equal(publicApi.resolveWatermarkTypography('元-赵孟頫《秋声赋卷》',{compactMode:true}, {fontId:'custom'}).fontId,'custom');
 });
 
 test('batch typography stays shared across filenames and the shared choice wins over legacy per-image entries',()=>{
     const first=publicApi.resolveWatermarkTypography('元-赵孟頫《秋声赋卷》',{});
     const second=publicApi.resolveWatermarkTypography('唐-颜真卿《祭侄文稿》',{});
-    assert.equal(first.fontId,'kesong');
+    assert.equal(first.fontId,'fzxijinljw');
     assert.equal(second.fontId,first.fontId);
-    const shared=publicApi.resolveWatermarkTypography('x',{fontId:'kesong',authorFontId:'author-font'},{fontId:'other',authorFontId:'legacy-author'});
-    assert.equal(shared.fontId,'kesong');
-    assert.equal(shared.captionFontId,'kesong');
+    const shared=publicApi.resolveWatermarkTypography('x',{fontId:'fzxijinljw',authorFontId:'author-font'},{fontId:'other',authorFontId:'legacy-author'});
+    assert.equal(shared.fontId,'fzxijinljw');
+    assert.equal(shared.captionFontId,'fzxijinljw');
     assert.equal(shared.authorFontId,'author-font');
 });

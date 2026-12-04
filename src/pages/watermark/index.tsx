@@ -2,7 +2,7 @@ import { DEFAULT_FONT_ID, missingFontCharacters, restorePrivateFonts } from "./f
 import { applyColorToWatermark, extractDominantColors, getAdaptiveWatermarkRenderMetrics, getWatermarkMaximumScale, fitWatermarkPosition } from "@/utils/watermark-editor";
 import { analyzeWatermarkCaption, extractWatermarkCaption } from "./filename-watermark";
 import { clearCaptionCorrection, getCaptionCorrection, loadCaptionCorrections, saveCaptionCorrections, setCaptionCorrection, type CaptionCorrectionMap } from "./caption-corrections";
-import { resolveWatermarkTypography, suggestWatermarkFont } from './font-selection';
+import { resolveWatermarkTypography } from './font-selection';
 import { getWatermarkLineModel } from './watermark-lines';
 import { rebaseTextWatermarkScale } from './layout-metrics';
 import { createSmartWatermark, createSizedTextWatermark } from "./smart-watermark";
@@ -541,10 +541,9 @@ const Watermark: React.FC = () => {
 
             setImages((prevImages) => {
                 if (prevImages.length === 0) {
-                    // Pick the initial automatic font once for the batch. The
-                    // choice is shared by every image; later images must not
-                    // derive a different font from their own filenames.
-                    const initialFont = suggestWatermarkFont(uploadImages[0].file.name);
+                    // Start every batch in the default font, regardless of the
+                    // first filename, and preserve any manual font choice.
+                    const initialFont = DEFAULT_FONT_ID;
                     setBaseWatermarkConfig(previous => previous.fontId || previous.captionFontId
                         ? previous
                         : {...previous, fontId: initialFont, captionFontId: initialFont});

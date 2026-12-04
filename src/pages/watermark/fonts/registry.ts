@@ -21,7 +21,7 @@ export interface WatermarkFont {
     source: string;
     tags: string;
 }
-export const DEFAULT_FONT_ID = 'kesong';
+export const DEFAULT_FONT_ID = 'fzxijinljw';
 export const FONT_CATEGORIES = ['全部', '古籍刻本', '篆书', '隶书', '楷书', '行书', '草书', '宋体', '黑体', '手写', '名家', '已导入'];
 export const WATERMARK_FONTS: WatermarkFont[] = [
     {id:'system-song',name:'系统宋体',category:'宋体',source:'',tags:'系统'},
@@ -77,7 +77,8 @@ export const isPrivateFontsLoaded = () => privateFonts.length > 0;
 export const hasWatermarkFont = (id: string) => allFontsSnapshot.some(font => font.id === id);
 export const fontFamily = (id = DEFAULT_FONT_ID) => id === 'system-song'
     ? '"Songti SC", "SimSun", serif' : `"WM_${id}", "Songti SC", serif`;
-export const fontName = (id = DEFAULT_FONT_ID) => allFontsSnapshot.find(font => font.id === id)?.name || '系统宋体';
+export const fontName = (id = DEFAULT_FONT_ID) => allFontsSnapshot.find(font => font.id === id)?.name
+    || (id === DEFAULT_FONT_ID ? '方正细金陵简体' : '系统宋体');
 
 export function unicodeRangeIncludes(range: string, character: string) {
     const code = character.codePointAt(0)!;
