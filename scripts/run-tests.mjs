@@ -36,7 +36,7 @@ const nodeTestSuites = [
     'scripts/test-watermark-typography.mjs',
     'scripts/test-wenwu.mjs',
     'server/usage.test.mjs',
-    'server/font-proxy.test.mjs',
+    'scripts/test-font-routing.mjs',
 ];
 
 const standaloneScripts = [

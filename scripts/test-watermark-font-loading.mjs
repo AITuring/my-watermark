@@ -99,7 +99,7 @@ test('production fonts prefer the same-origin cache while retaining R2 fallback 
     vm.runInNewContext(code,{exports:api,Promise,Map,Set,AbortController,Error,setTimeout:(fn,ms)=>setTimeout(fn,ms<1000?1:ms),clearTimeout,Response,URL,
         window:{location:{href:'https://mark.aituring.xyz/watermark'}},
         caches:{async open(){return {async match(){},async put(url){cached.push(url);}};}},
-        async fetch(url){calls.push(url);return url.startsWith('/api/')?new Response('<html>static hosting fallback</html>',{headers:{'Content-Type':'text/html'}}):new Response(new Uint8Array([1]));},
+        async fetch(url,init){calls.push(url);if(url.startsWith('/api/')){assert.equal(init.credentials,'omit');return new Response('<html>static hosting fallback</html>',{headers:{'Content-Type':'text/html'}});}return new Response(new Uint8Array([1]));},
     });
     const direct='https://fonts-private.aituring.xyz/fonts/watermark/founder/fzxijinljw-common-123456789abc.woff2';
     await api.loadFontResource([direct]);

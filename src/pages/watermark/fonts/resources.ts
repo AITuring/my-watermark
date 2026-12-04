@@ -57,6 +57,7 @@ async function readResource(urls: string[], options?: FontResourceOptions): Prom
                         signal: controller.signal,
                         cache: options?.headers ? 'default' : 'force-cache',
                         ...(options?.headers ? { headers: options.headers } : {}),
+                        ...(url.startsWith('/api/watermark-font/') ? {credentials:'omit' as const} : {}),
                     };
                     const response=await fetch(url, init);
                     if(!response.ok)throw new Error(`字体文件返回 ${response.status}`);
