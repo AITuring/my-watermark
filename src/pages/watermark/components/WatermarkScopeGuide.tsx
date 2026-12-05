@@ -25,6 +25,7 @@ const GROUPS: GuideGroup[] = [
         items: [
             {name: '水印文字', detail: '标题、说明、单行文字'},
             {name: '水印校对', detail: '每一行的修改只保存到那一行对应的图片'},
+            {name: '独立透明水印的大小、透明度和位置', detail: '按图片分别设置，调整 A 不影响 B；新图片使用默认大小、透明度并居中'},
         ],
     },
     {
@@ -35,7 +36,7 @@ const GROUPS: GuideGroup[] = [
             {name: '字体'},
             {name: '水印透明度'},
             {name: '背景模糊'},
-            {name: '独立透明水印', detail: '开关、大小、透明度、位置、颜色'},
+            {name: '独立透明水印', detail: '开关和颜色作用于所有图片'},
             {name: '导出质量、版权声明'},
         ],
     },

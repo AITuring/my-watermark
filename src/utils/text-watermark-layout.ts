@@ -1,4 +1,4 @@
-export interface LayoutShape {width:number;height:number}
+export interface LayoutShape {width:number;height:number;baseline?:number}
 export interface LayoutItem {role:'text'|'icon';x:number;y:number;width:number;height:number;index?:number}
 
 export type CaptionRun = {text:string;field?:'textLine1'|'textLine2';fontScale?:number};
@@ -148,9 +148,18 @@ export function arrangeCompactWatermark(main:LayoutShape|undefined,author:Layout
     const add=(role:'text'|'icon',shape:LayoutShape,x:number,y:number,index?:number)=>items.push({role,...shape,x,y,index});
     if(!paired){
         const width=Math.max(main?.width??0,author?.width??0,seal?.width??0);
+        const textShapes=[main,author].filter((shape):shape is LayoutShape=>Boolean(shape));
+        // Text shapes are cropped to visible ink, so align their baselines rather than their top edges.
+        const textBaseline=vertical?0:Math.max(0,...textShapes.map(shape=>shape.baseline??shape.height));
+        const textYs=textShapes.map(shape=>vertical?0:textBaseline-(shape.baseline??shape.height));
+        const textTop=Math.min(0,...textYs);
+        const textBottom=Math.max(0,...textShapes.map((shape,index)=>textYs[index]+shape.height));
+        // Center the seal against the actual text line, including any font-specific ascender/descender differences.
+        const sealY=vertical?0:textTop+(textBottom-textTop-(seal?.height??0))/2;
         let cursor=0;
         const append=(role:'text'|'icon',shape:LayoutShape,index?:number)=>{
-            add(role,shape,vertical?(width-shape.width)/2:cursor,vertical?cursor:0,index);
+            const y=vertical?cursor:role==='icon'?sealY:textBaseline-(shape.baseline??shape.height);
+            add(role,shape,vertical?(width-shape.width)/2:cursor,y,index);
             cursor+=(vertical?shape.height:shape.width)+gap;
         };
         if(seal)append('icon',seal);
