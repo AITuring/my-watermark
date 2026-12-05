@@ -18,7 +18,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
 import DarkToggle from '@/components/DarkToggle';
 
@@ -68,22 +67,94 @@ const RULE_CONFIGS: Array<{
   { type: 'add_suffix', label: '添加后缀', placeholder: '输入后缀，点击 + 添加...', id: 'suffix-input' }
 ];
 
-const FileNameTooltip = ({
-  name,
-  className
-}: {
-  name: string;
-  className?: string;
-}) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <div className={className}>{name}</div>
-    </TooltipTrigger>
-    <TooltipContent className="max-w-[420px] break-all whitespace-pre-wrap">
-      {name}
-    </TooltipContent>
-  </Tooltip>
-);
+const getFileNameDiff = (originalName: string, newName: string) => {
+  const original = Array.from(originalName);
+  const next = Array.from(newName);
+  const sharedLength = Math.min(original.length, next.length);
+  let prefixLength = 0;
+  let suffixLength = 0;
+
+  while (prefixLength < sharedLength && original[prefixLength] === next[prefixLength]) {
+    prefixLength += 1;
+  }
+  while (
+    suffixLength < original.length - prefixLength &&
+    suffixLength < next.length - prefixLength &&
+    original[original.length - suffixLength - 1] === next[next.length - suffixLength - 1]
+  ) {
+    suffixLength += 1;
+  }
+
+  return {
+    removed: original.slice(prefixLength, original.length - suffixLength).join(''),
+    added: next.slice(prefixLength, next.length - suffixLength).join('')
+  };
+};
+
+const FilePreviewRow = ({ file }: { file: FileItem }) => {
+  const nameDiff = getFileNameDiff(file.originalName, file.newName);
+  const hasNameChange = nameDiff.removed.length > 0 || nameDiff.added.length > 0;
+
+  return (
+    <motion.div
+      layout
+      className={`group flex items-start justify-between gap-3 rounded-xl border p-3 transition-colors
+        ${file.status === 'success' ? 'bg-green-50 dark:bg-green-900/20 border-green-100 dark:border-green-900/30' :
+          file.status === 'error' ? 'bg-red-50 dark:bg-red-900/20 border-red-100 dark:border-red-900/30' :
+          'bg-background/88 dark:bg-card/72 border-border/70 hover:border-purple-200 dark:hover:border-purple-700/50'}`}
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
+          <FileText className="h-4 w-4" />
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-start">
+            <div className="min-w-0">
+              <span className="mr-2 text-[10px] font-medium text-muted-foreground">原名</span>
+              <span className="break-all text-sm leading-relaxed text-muted-foreground">{file.originalName}</span>
+            </div>
+            <ArrowRight className="hidden h-3 w-3 shrink-0 text-muted-foreground/60 md:mt-1 md:block" />
+            <div className="min-w-0">
+              <span className="mr-2 text-[10px] font-medium text-muted-foreground">新名</span>
+              <span className={`break-all text-sm font-medium leading-relaxed ${
+                file.originalName !== file.newName
+                  ? 'text-[#8C7CF0] dark:text-[#A79AF5]'
+                  : 'text-foreground'
+              }`}>{file.newName}</span>
+            </div>
+          </div>
+
+          {hasNameChange && (
+            <div
+              className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs leading-relaxed"
+              aria-label={`改动：${nameDiff.removed ? `删除 ${nameDiff.removed}` : ''}${nameDiff.removed && nameDiff.added ? '；' : ''}${nameDiff.added ? `新增 ${nameDiff.added}` : ''}`}
+            >
+              <span className="shrink-0 font-medium text-muted-foreground">改动：</span>
+              {nameDiff.removed && (
+                <span className="break-all text-red-600 dark:text-red-400">
+                  <span className="mr-1 text-[10px] font-semibold">−</span>{nameDiff.removed}
+                </span>
+              )}
+              {nameDiff.added && (
+                <span className="break-all text-emerald-700 dark:text-emerald-400">
+                  <span className="mr-1 text-[10px] font-semibold">＋</span>{nameDiff.added}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {file.status === 'success' && (
+        <span className="shrink-0 px-2 text-xs font-medium text-green-600">完成</span>
+      )}
+      {file.status === 'error' && (
+        <span className="shrink-0 px-2 text-xs font-medium text-red-600">错误</span>
+      )}
+    </motion.div>
+  );
+};
 
 type PermissionDescriptorOptions = { mode?: 'read' | 'readwrite' };
 type PermissionCapableHandle = FileSystemHandle & {
@@ -625,7 +696,6 @@ const FileRenamer: React.FC = () => {
 
           {/* Right Panel: File List */}
           <div className="lg:col-span-8">
-            <TooltipProvider>
             <Card className="flex h-[600px] flex-col overflow-hidden rounded-2xl border-0 bg-card/90 shadow-sm ring-1 ring-border/60 backdrop-blur-sm dark:bg-card/80">
               <div className="flex items-center justify-between border-b border-border/60 bg-background/45 p-4 dark:bg-card/55">
                 <div className="flex items-center gap-2">
@@ -660,52 +730,11 @@ const FileRenamer: React.FC = () => {
                       <p className="text-sm mt-2">请选择文件夹或文件开始重命名</p>
                     </div>
                   ) : (
-                    processedFiles.map(file => (
-                      <motion.div
-                        key={file.id}
-                        layout
-                        className={`group p-3 rounded-xl border flex items-center justify-between transition-colors
-                          ${file.status === 'success' ? 'bg-green-50 dark:bg-green-900/20 border-green-100 dark:border-green-900/30' :
-                            file.status === 'error' ? 'bg-red-50 dark:bg-red-900/20 border-red-100 dark:border-red-900/30' :
-                            'bg-background/88 dark:bg-card/72 border-border/70 hover:border-purple-200 dark:hover:border-purple-700/50'}`}
-                      >
-                        <div className="flex items-center gap-4 flex-1 overflow-hidden">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
-                             <FileText className="w-4 h-4" />
-                          </div>
-
-                          <div className="flex-1 min-w-0 grid grid-cols-2 gap-4">
-                            <FileNameTooltip
-                              name={file.originalName}
-                              className="truncate text-sm text-muted-foreground"
-                            />
-                            <div className="flex items-center gap-2 min-w-0">
-                              <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
-                              <FileNameTooltip
-                                name={file.newName}
-                                className={`truncate text-sm font-medium ${
-                                  file.originalName !== file.newName
-                                    ? 'text-[#8C7CF0] dark:text-[#A79AF5]'
-                                    : 'text-foreground'
-                                }`}
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {file.status === 'success' && (
-                          <span className="text-xs font-medium text-green-600 px-2">完成</span>
-                        )}
-                        {file.status === 'error' && (
-                          <span className="text-xs font-medium text-red-600 px-2">错误</span>
-                        )}
-                      </motion.div>
-                    ))
+                    processedFiles.map(file => <FilePreviewRow key={file.id} file={file} />)
                   )}
                 </div>
               </ScrollArea>
             </Card>
-            </TooltipProvider>
           </div>
         </div>
       </div>
