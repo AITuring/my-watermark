@@ -1,0 +1,1 @@
+import{j as r}from"./app-runtime-D5Q8YX4Y.js";import{S as s}from"./index-6yEGhxsV.js";import"./ui-primitives-BrsZgwXE.js";import"./asset-url-B3sudRdq.js";function i(){return r.jsx(s,{mode:"personal"})}export{i as default};
