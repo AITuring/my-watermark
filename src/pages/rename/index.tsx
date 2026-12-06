@@ -50,11 +50,18 @@ interface FileItem {
   error?: string;
 }
 
-interface Rule {
-  id: string;
-  type: 'delete' | 'add_prefix' | 'add_suffix';
-  value: string;
-}
+type Rule =
+  | { id: string; type: 'replace'; value: string; replacement: string }
+  | { id: string; type: 'insert_before'; value: string; insertedText: string }
+  | { id: string; type: 'delete' | 'add_prefix' | 'add_suffix'; value: string };
+
+const RULE_LABELS: Record<Rule['type'], string> = {
+  replace: '替换',
+  insert_before: '插入',
+  delete: '删除',
+  add_prefix: '前缀',
+  add_suffix: '后缀'
+};
 
 const RULE_CONFIGS: Array<{
   type: Rule['type'];
@@ -62,6 +69,8 @@ const RULE_CONFIGS: Array<{
   placeholder: string;
   id: string;
 }> = [
+  { type: 'insert_before', label: '在指定文字前插入', placeholder: '输入定位标记...', id: 'insert-before-input' },
+  { type: 'replace', label: '查找并替换', placeholder: '输入要查找的原文本...', id: 'replace-input' },
   { type: 'delete', label: '删除文本', placeholder: '输入要删除的文本，点击 + 添加...', id: 'delete-input' },
   { type: 'add_prefix', label: '添加前缀', placeholder: '输入前缀，点击 + 添加...', id: 'prefix-input' },
   { type: 'add_suffix', label: '添加后缀', placeholder: '输入后缀，点击 + 添加...', id: 'suffix-input' }
@@ -173,10 +182,14 @@ const FileRenamer: React.FC = () => {
   const [files, setFiles] = useState<FileItem[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const [ruleInputs, setRuleInputs] = useState<Record<Rule['type'], string>>({
+    replace: '',
+    insert_before: '',
     delete: '',
     add_prefix: '',
     add_suffix: ''
   });
+  const [replacementInput, setReplacementInput] = useState('');
+  const [insertBeforeInput, setInsertBeforeInput] = useState('');
   const [filterKeyword, setFilterKeyword] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [dirHandle, setDirHandle] = useState<FileSystemDirectoryHandle | null>(null);
@@ -274,10 +287,22 @@ const FileRenamer: React.FC = () => {
   };
 
   // --- Rules Logic ---
-  const addRule = (type: Rule['type'], rawValue: string) => {
+  const addRule = (type: Rule['type'], rawValue: string, rawSecondary = '') => {
     const value = rawValue.replace(/[\r\n]+/g, '');
-    if (!value.trim()) return;
-    setRules(prev => [...prev, { id: Math.random().toString(36).slice(2, 11), type, value }]);
+    if (!value.trim()) return false;
+    const id = Math.random().toString(36).slice(2, 11);
+    if (type === 'replace') {
+      const replacement = rawSecondary.replace(/[\r\n]+/g, '');
+      if (!replacement.trim()) return false;
+      setRules(prev => [...prev, { id, type, value, replacement }]);
+    } else if (type === 'insert_before') {
+      const insertedText = rawSecondary.replace(/[\r\n]+/g, '');
+      if (!insertedText.trim()) return false;
+      setRules(prev => [...prev, { id, type, value, insertedText }]);
+    } else {
+      setRules(prev => [...prev, { id, type, value }]);
+    }
+    return true;
   };
 
   const updateRuleInput = (type: Rule['type'], value: string) => {
@@ -286,8 +311,18 @@ const FileRenamer: React.FC = () => {
 
   const submitRule = (type: Rule['type']) => {
     const value = ruleInputs[type];
-    addRule(type, value);
+    if (type === 'replace' && !replacementInput.trim()) {
+      toast.error('请填写“替换为”；只删除文本可使用“删除文本”规则');
+      return;
+    }
+    if (type === 'insert_before' && !insertBeforeInput.trim()) {
+      toast.error('请填写要插入的内容');
+      return;
+    }
+    if (!addRule(type, value, type === 'insert_before' ? insertBeforeInput : replacementInput)) return;
     setRuleInputs(prev => ({ ...prev, [type]: '' }));
+    if (type === 'replace') setReplacementInput('');
+    if (type === 'insert_before') setInsertBeforeInput('');
   };
 
   const removeRule = (id: string) => {
@@ -305,7 +340,15 @@ const FileRenamer: React.FC = () => {
       const extension = extIndex !== -1 ? name.substring(extIndex) : '';
 
       rules.forEach(rule => {
-        if (rule.type === 'delete') {
+        if (rule.type === 'replace') {
+          baseName = baseName.split(rule.value).join(rule.replacement);
+        } else if (rule.type === 'insert_before') {
+          const markerIndex = baseName.indexOf(rule.value);
+          const alreadyInserted = markerIndex >= 0 && baseName.slice(0, markerIndex).endsWith(rule.insertedText);
+          if (markerIndex >= 0 && !alreadyInserted) {
+            baseName = `${baseName.slice(0, markerIndex)}${rule.insertedText}${baseName.slice(markerIndex)}`;
+          }
+        } else if (rule.type === 'delete') {
           baseName = baseName.split(rule.value).join('');
         } else if (rule.type === 'add_prefix') {
           baseName = rule.value + baseName;
@@ -615,21 +658,72 @@ const FileRenamer: React.FC = () => {
                       <label className="mb-1 block text-xs font-medium text-muted-foreground" htmlFor={id}>
                         {label}
                       </label>
-                      <div className="flex gap-2 items-start">
-                        <Textarea
-                          id={id}
-                          rows={3}
-                          value={ruleInputs[type]}
-                          placeholder={placeholder}
-                          className="min-h-[84px] flex-1 resize-y rounded-lg border-border/80 bg-background/95 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-[#C6B9FF]/45"
-                          onChange={(e) => updateRuleInput(type, e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                              e.preventDefault();
-                              submitRule(type);
-                            }
-                          }}
-                        />
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1 space-y-2">
+                          {(type === 'replace' || type === 'insert_before') && (
+                            <label className="block text-[11px] font-medium text-muted-foreground" htmlFor={id}>
+                              {type === 'replace' ? '查找内容' : '定位标记'}
+                            </label>
+                          )}
+                          <Textarea
+                            id={id}
+                            rows={type === 'replace' ? 2 : 3}
+                            value={ruleInputs[type]}
+                            placeholder={type === 'replace'
+                              ? '例如 辽-鎏金錾花银骨朵-'
+                              : type === 'insert_before' ? '例如 DSC' : placeholder}
+                            className="min-h-[72px] w-full resize-y rounded-lg border-border/80 bg-background/95 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-[#C6B9FF]/45"
+                            onChange={(e) => updateRuleInput(type, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                                e.preventDefault();
+                                submitRule(type);
+                              }
+                            }}
+                          />
+                          {type === 'replace' && (
+                            <div className="space-y-1.5">
+                              <label className="block text-[11px] font-medium text-muted-foreground" htmlFor="replace-with-input">
+                                替换为
+                              </label>
+                              <Textarea
+                                id="replace-with-input"
+                                rows={2}
+                                value={replacementInput}
+                                placeholder="例如 辽-鎏金錾花银骨朵-国家博物馆藏-"
+                                className="min-h-[72px] w-full resize-y rounded-lg border-border/80 bg-background/95 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-[#C6B9FF]/45"
+                                onChange={(e) => setReplacementInput(e.target.value.replace(/[\r\n]+/g, ''))}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                                    e.preventDefault();
+                                    submitRule(type);
+                                  }
+                                }}
+                              />
+                            </div>
+                          )}
+                          {type === 'insert_before' && (
+                            <div className="space-y-1.5">
+                              <label className="block text-[11px] font-medium text-muted-foreground" htmlFor="insert-before-content-input">
+                                插入内容
+                              </label>
+                              <Textarea
+                                id="insert-before-content-input"
+                                rows={2}
+                                value={insertBeforeInput}
+                                placeholder="例如 国家博物馆藏-"
+                                className="min-h-[72px] w-full resize-y rounded-lg border-border/80 bg-background/95 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-[#C6B9FF]/45"
+                                onChange={(e) => setInsertBeforeInput(e.target.value.replace(/[\r\n]+/g, ''))}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                                    e.preventDefault();
+                                    submitRule(type);
+                                  }
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
                         <Button
                           type="button"
                           size="sm"
@@ -641,7 +735,11 @@ const FileRenamer: React.FC = () => {
                         </Button>
                       </div>
                       <p className="mt-2 text-[11px] text-muted-foreground">
-                        支持长文本输入，使用 `Cmd/Ctrl + Enter` 或点击 + 添加
+                        {type === 'replace'
+                          ? '替换文件名主体中的所有匹配项，扩展名保持不变。'
+                          : type === 'insert_before'
+                            ? '在第一个定位标记前插入；没有标记的文件保持不变。'
+                            : '支持长文本输入，使用 `Cmd/Ctrl + Enter` 或点击 + 添加'}
                       </p>
                     </div>
                   ))}
@@ -658,15 +756,29 @@ const FileRenamer: React.FC = () => {
                         exit={{ opacity: 0, scale: 0.95 }}
                         className="group flex items-center justify-between rounded-xl border border-purple-200/55 bg-background/90 p-3 shadow-sm dark:border-purple-900/40 dark:bg-card/85"
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
                           <Badge variant="secondary" className="bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-300 border-0">
-                            {rule.type === 'delete' ? '删除' : rule.type === 'add_prefix' ? '前缀' : '后缀'}
+                            {RULE_LABELS[rule.type]}
                           </Badge>
-                          <span className="text-sm font-medium text-foreground">&quot;{rule.value}&quot;</span>
+                          <span className="min-w-0 break-all text-sm font-medium text-foreground">
+                            {rule.type === 'replace' ? (
+                              <>
+                                &quot;{rule.value}&quot;
+                                <ArrowRight className="mx-1 inline h-3 w-3 text-muted-foreground" />
+                                &quot;{rule.replacement}&quot;
+                              </>
+                            ) : rule.type === 'insert_before' ? (
+                              <>
+                                在 &quot;{rule.value}&quot; 前插入 &quot;{rule.insertedText}&quot;
+                              </>
+                            ) : (
+                              <>&quot;{rule.value}&quot;</>
+                            )}
+                          </span>
                         </div>
                         <button
                           type="button"
-                          aria-label={`删除${rule.type === 'delete' ? '删除' : rule.type === 'add_prefix' ? '前缀' : '后缀'}规则`}
+                          aria-label={`删除${RULE_LABELS[rule.type]}规则`}
                           onClick={() => removeRule(rule.id)}
                           className="text-muted-foreground/60 transition-colors hover:text-red-400"
                         >
