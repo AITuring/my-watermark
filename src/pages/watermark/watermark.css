@@ -485,3 +485,5 @@
 
 .wm-font-heading-actions{display:flex;align-items:center;gap:8px}
 .wm-font-private-badge{flex-shrink:0;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:500;background:var(--wm-selected);color:var(--wm-accent)}
+/* Marks settings that always belong to the current image, whatever the 当前/全部 switch says. */
+.wm-scope-current{display:inline-block;margin-left:5px;padding:0 4px;border:1px solid color-mix(in srgb,var(--wm-accent,#8d632c) 35%,transparent);border-radius:3px;color:var(--wm-accent,#8d632c);font-size:10px;font-weight:400;line-height:10px;letter-spacing:0;vertical-align:1px;white-space:nowrap}

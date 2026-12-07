@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 
 const COLORS = [
     {value:'#ffffff',name:'白色'},
@@ -9,7 +9,7 @@ const COLORS = [
 
 export default function WatermarkColorControl({value,onChange,onAuto,autoLabel="自动",label="文字 / 图标颜色",suggestions=[]}: {
     autoLabel?: string;
-    label?: string;
+    label?: ReactNode;
     suggestions?: string[];
     value: string;
     onChange: (value:string) => void;

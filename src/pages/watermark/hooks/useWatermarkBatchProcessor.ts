@@ -8,6 +8,7 @@ import { useSmoothProgress } from "@/pages/watermark/hooks/useSmoothProgress";
 import { importWithRecovery } from "@/utils/import-recovery";
 import {
     DEFAULT_TRANSPARENT_WATERMARK_POSITION,
+    TRANSPARENT_WATERMARK_ENABLED,
     TRANSPARENT_WATERMARK_OPACITY,
     TRANSPARENT_WATERMARK_SCALE,
 } from "@/utils/transparent-watermark";
@@ -18,9 +19,9 @@ interface UseWatermarkBatchProcessorOptions {
     watermarkColorUrls: Record<string, string>;
     watermarkOpacity: number;
     watermarkBlur: boolean;
-    /** Visibility and color are shared; size, opacity and position are per image. */
+    /** The color is shared; on/off, size, opacity and position are per image (on by default). */
     transparentWatermark: {
-        enabled: boolean; url: string; opacities: Record<string, number>; scales: Record<string, number>; positions: Record<string, {x: number; y: number}>;
+        enabledById: Record<string, boolean>; url: string; opacities: Record<string, number>; scales: Record<string, number>; positions: Record<string, {x: number; y: number}>;
     };
     copyrightStatement: string;
     quality: number;
@@ -165,7 +166,7 @@ export function useWatermarkBatchProcessor({
                             }
 
                             const protection = transparentWatermark;
-                            const transparentImg = protection.enabled && protection.url
+                            const transparentImg = (protection.enabledById[img.id] ?? TRANSPARENT_WATERMARK_ENABLED) && protection.url
                                 ? await getWatermarkImage(protection.url)
                                 : undefined;
 

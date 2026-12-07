@@ -11,7 +11,7 @@ export interface WatermarkTextRegion extends Rect{
     inputOffsetX?:number;inputOffsetY?:number;lineHeight?:number;
 }
 type Glyph={text:string;x:number;y:number;angle:number;field?:Field;fontSize:number;fontFamily:string;ink:Rect};
-type TextShape=Rect&{glyphs:Glyph[]};
+type TextShape=Rect&{glyphs:Glyph[];baseline?:number};
 
 function measureShape(ctx:CanvasRenderingContext2D,runs:{text:string;field?:Field;fontScale?:number}[],vertical:boolean,size:number,spacing:number,family:string):TextShape{
     const glyphs:Glyph[]=[];let cursor=0,left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;

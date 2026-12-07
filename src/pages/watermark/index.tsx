@@ -61,7 +61,7 @@ import { findSmartWatermarkPosition, loadPositionImage } from "./smart-position"
 import { PreviewUrlLease, recoverPreviewUrl } from "@/utils/preview-url-lease";
 
 import type {WatermarkDownloadMode} from './export-downloads';
-import { DEFAULT_TRANSPARENT_WATERMARK_POSITION, TRANSPARENT_WATERMARK_OPACITY, TRANSPARENT_WATERMARK_SCALE } from '@/utils/transparent-watermark';
+import { DEFAULT_TRANSPARENT_WATERMARK_POSITION, TRANSPARENT_WATERMARK_ENABLED, TRANSPARENT_WATERMARK_OPACITY, TRANSPARENT_WATERMARK_SCALE } from '@/utils/transparent-watermark';
 
 const WATERMARK_OVERSIZE_THRESHOLD_BYTES = 30 * 1024 * 1024;
 // Fields that hold the watermark's words. They always belong to the current image only
@@ -234,12 +234,18 @@ const Watermark: React.FC = () => {
     const [quality, setQuality] = useState(0.95);
     const [watermarkBlur, setWatermarkBlur] = useState(true);
     const [watermarkOpacity, setWatermarkOpacity] = useState(1);
-    // The switch and color are shared; each image stores its own size, opacity and position.
-    // The 当前/全部 switch never changes whether this watermark is exported.
-    const [transparentWatermarkEnabled, setTransparentWatermarkEnabled] = useState(false);
+    // Independent watermark: on by default for every image. Each image keeps its own switch,
+    // size, opacity and position; only the color is shared. The 当前/全部 switch never applies.
+    const [transparentWatermarkEnabledById, setTransparentWatermarkEnabledById] = useState<Record<string, boolean>>({});
     const [transparentWatermarkOpacities, setTransparentWatermarkOpacities] = useState<Record<string, number>>({});
     const [transparentWatermarkScales, setTransparentWatermarkScales] = useState<Record<string, number>>({});
     const [transparentWatermarkPositions, setTransparentWatermarkPositions] = useState<Record<string, {x: number; y: number}>>({});
+    const currentTransparentWatermarkEnabled = currentImg
+        ? transparentWatermarkEnabledById[currentImg.id] ?? TRANSPARENT_WATERMARK_ENABLED
+        : TRANSPARENT_WATERMARK_ENABLED;
+    const updateCurrentTransparentWatermarkEnabled = (value: boolean) => {
+        if (currentImg) setTransparentWatermarkEnabledById(previous => ({...previous, [currentImg.id]: value}));
+    };
     const currentTransparentWatermarkOpacity = currentImg
         ? transparentWatermarkOpacities[currentImg.id] ?? TRANSPARENT_WATERMARK_OPACITY
         : TRANSPARENT_WATERMARK_OPACITY;
@@ -263,7 +269,7 @@ const Watermark: React.FC = () => {
     // Tinted copies of the independent watermark, keyed by color.
     const [transparentTintUrls, setTransparentTintUrls] = useState<Record<string, string>>({});
     const transparentWatermark = {
-        enabled: transparentWatermarkEnabled,
+        enabledById: transparentWatermarkEnabledById,
         color: transparentWatermarkColor,
         url: transparentWatermarkColor ? transparentTintUrls[transparentWatermarkColor] ?? transparentWatermarkUrl : transparentWatermarkUrl,
         opacities: transparentWatermarkOpacities,
@@ -1006,8 +1012,8 @@ const Watermark: React.FC = () => {
                             }}
                             watermarkOpacity={watermarkOpacity}
                             setWatermarkOpacity={setWatermarkOpacity}
-                            transparentWatermarkEnabled={transparentWatermarkEnabled}
-                            setTransparentWatermarkEnabled={setTransparentWatermarkEnabled}
+                            transparentWatermarkEnabled={currentTransparentWatermarkEnabled}
+                            setTransparentWatermarkEnabled={updateCurrentTransparentWatermarkEnabled}
                             transparentWatermarkUrl={transparentWatermark.url}
                             transparentWatermarkBaseUrl={transparentWatermarkUrl}
                             transparentWatermarkOpacity={currentTransparentWatermarkOpacity}
@@ -1127,7 +1133,7 @@ const Watermark: React.FC = () => {
                             watermarkBlur={watermarkBlur}
                             watermarkOpacity={watermarkOpacity}
                             onWatermarkOpacityChange={setWatermarkOpacity}
-                            transparentWatermarkEnabled={transparentWatermarkEnabled}
+                            transparentWatermarkEnabled={currentTransparentWatermarkEnabled}
                             transparentWatermarkUrl={transparentWatermark.url}
                             transparentWatermarkBaseUrl={transparentWatermarkUrl}
                             transparentWatermarkOpacity={currentTransparentWatermarkOpacity}
@@ -1192,8 +1198,8 @@ const Watermark: React.FC = () => {
                     setQuality={setQuality}
                     watermarkOpacity={watermarkOpacity}
                     setWatermarkOpacity={setWatermarkOpacity}
-                    transparentWatermarkEnabled={transparentWatermarkEnabled}
-                    setTransparentWatermarkEnabled={setTransparentWatermarkEnabled}
+                    transparentWatermarkEnabled={currentTransparentWatermarkEnabled}
+                    setTransparentWatermarkEnabled={updateCurrentTransparentWatermarkEnabled}
                     transparentWatermarkOpacity={currentTransparentWatermarkOpacity}
                     setTransparentWatermarkOpacity={updateCurrentTransparentWatermarkOpacity}
                     transparentWatermarkScale={currentTransparentWatermarkScale}
