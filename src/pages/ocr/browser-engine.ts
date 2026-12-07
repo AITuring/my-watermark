@@ -1,5 +1,6 @@
 import { perspectiveSourceCrop, rectifyCanvas, type Point } from './perspective';
 import type LibRaw from 'libraw-wasm';
+import { needsShapeRecovery, shapeRecoverySize, restoreShapeCoordinates } from './shape-recovery';
 import { orderLines } from './result-layout';
 import { recognitionQuality, needsDetailedPass, preferDetailedPass } from './recognition-policy';
 import { PaddleClient } from './paddle-client';
@@ -82,11 +83,12 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
             const detailed=await engine.predict(image,{textDetLimitSideLen:2048,textDetLimitType:'max',textRecScoreThresh:.55});
             if (preferDetailedPass(result.items,detailed.items)) result=detailed;
         }
+        let mean=255;
         if (enhance) {
             const sample=bound(image,image.width,image.height,256);
             const rgba=sample.getContext('2d')!.getImageData(0,0,sample.width,sample.height).data;
             let sum=0;for(let i=0;i<rgba.length;i+=4)sum+=rgba[i]*.2126+rgba[i+1]*.7152+rgba[i+2]*.0722;
-            const mean=sum/(rgba.length/4);sample.width=sample.height=1;
+            mean=sum/(rgba.length/4);sample.width=sample.height=1;
             if (mean<65) {
                 progress('正在比较暗图增强结果…');
                 const improved=canvas(image.width,image.height),ctx=improved.getContext('2d')!;
@@ -96,6 +98,25 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
                 ctx.putImageData(data,0,0);
                 try {const candidate=await engine.predict(improved,{textDetLimitSideLen:detectionLimit,textDetLimitType:'max',textRecScoreThresh:.55});if(recognitionQuality(candidate.items)>recognitionQuality(result.items))result=candidate;}
                 finally {improved.width=improved.height=1;}
+            }
+        }
+        if (!fineDetail && enhance && needsShapeRecovery(result.items,image.width,image.height,mean,layout)) {
+            const baselineQuality=recognitionQuality(result.items);
+            for (const [index,stretch] of [2,3].entries()) {
+                if(runGeneration!==generation)throw new Error('OCR 任务已取消。');
+                progress(`正在恢复斜拍字形（${index+1}/2）…`);
+                const size=shapeRecoverySize(image.width,image.height,stretch);
+                const recovered=canvas(size.width,size.height);
+                try {
+                    const context=recovered.getContext('2d')!;
+                    context.imageSmoothingEnabled=true;context.imageSmoothingQuality='high';
+                    context.drawImage(image,0,0,size.width,size.height);
+                    const candidate=await engine.predict(recovered,{textDetLimitSideLen:detectionLimit,textDetLimitType:'max',textRecScoreThresh:.55});
+                    const score=recognitionQuality(candidate.items);
+                    if(score>Math.max(8,baselineQuality*1.1) && score>recognitionQuality(result.items)+.5 && candidate.items.length>=result.items.length*.75) {
+                        result={...candidate,items:restoreShapeCoordinates(candidate.items,image.width,image.height,size.width,size.height)};
+                    }
+                } finally { recovered.width=recovered.height=1; }
             }
         }
         const ordered=orderLines(result.items,image.width,image.height,layout);

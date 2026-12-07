@@ -18,7 +18,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
 import DarkToggle from '@/components/DarkToggle';
 
@@ -51,11 +50,18 @@ interface FileItem {
   error?: string;
 }
 
-interface Rule {
-  id: string;
-  type: 'delete' | 'add_prefix' | 'add_suffix';
-  value: string;
-}
+type Rule =
+  | { id: string; type: 'replace'; value: string; replacement: string }
+  | { id: string; type: 'insert_before'; value: string; insertedText: string }
+  | { id: string; type: 'delete' | 'add_prefix' | 'add_suffix'; value: string };
+
+const RULE_LABELS: Record<Rule['type'], string> = {
+  replace: '替换',
+  insert_before: '插入',
+  delete: '删除',
+  add_prefix: '前缀',
+  add_suffix: '后缀'
+};
 
 const RULE_CONFIGS: Array<{
   type: Rule['type'];
@@ -63,27 +69,101 @@ const RULE_CONFIGS: Array<{
   placeholder: string;
   id: string;
 }> = [
+  { type: 'insert_before', label: '在指定文字前插入', placeholder: '输入定位标记...', id: 'insert-before-input' },
+  { type: 'replace', label: '查找并替换', placeholder: '输入要查找的原文本...', id: 'replace-input' },
   { type: 'delete', label: '删除文本', placeholder: '输入要删除的文本，点击 + 添加...', id: 'delete-input' },
   { type: 'add_prefix', label: '添加前缀', placeholder: '输入前缀，点击 + 添加...', id: 'prefix-input' },
   { type: 'add_suffix', label: '添加后缀', placeholder: '输入后缀，点击 + 添加...', id: 'suffix-input' }
 ];
 
-const FileNameTooltip = ({
-  name,
-  className
-}: {
-  name: string;
-  className?: string;
-}) => (
-  <Tooltip>
-    <TooltipTrigger asChild>
-      <div className={className}>{name}</div>
-    </TooltipTrigger>
-    <TooltipContent className="max-w-[420px] break-all whitespace-pre-wrap">
-      {name}
-    </TooltipContent>
-  </Tooltip>
-);
+const getFileNameDiff = (originalName: string, newName: string) => {
+  const original = Array.from(originalName);
+  const next = Array.from(newName);
+  const sharedLength = Math.min(original.length, next.length);
+  let prefixLength = 0;
+  let suffixLength = 0;
+
+  while (prefixLength < sharedLength && original[prefixLength] === next[prefixLength]) {
+    prefixLength += 1;
+  }
+  while (
+    suffixLength < original.length - prefixLength &&
+    suffixLength < next.length - prefixLength &&
+    original[original.length - suffixLength - 1] === next[next.length - suffixLength - 1]
+  ) {
+    suffixLength += 1;
+  }
+
+  return {
+    removed: original.slice(prefixLength, original.length - suffixLength).join(''),
+    added: next.slice(prefixLength, next.length - suffixLength).join('')
+  };
+};
+
+const FilePreviewRow = ({ file }: { file: FileItem }) => {
+  const nameDiff = getFileNameDiff(file.originalName, file.newName);
+  const hasNameChange = nameDiff.removed.length > 0 || nameDiff.added.length > 0;
+
+  return (
+    <motion.div
+      layout
+      className={`group flex items-start justify-between gap-3 rounded-xl border p-3 transition-colors
+        ${file.status === 'success' ? 'bg-green-50 dark:bg-green-900/20 border-green-100 dark:border-green-900/30' :
+          file.status === 'error' ? 'bg-red-50 dark:bg-red-900/20 border-red-100 dark:border-red-900/30' :
+          'bg-background/88 dark:bg-card/72 border-border/70 hover:border-purple-200 dark:hover:border-purple-700/50'}`}
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
+          <FileText className="h-4 w-4" />
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-start">
+            <div className="min-w-0">
+              <span className="mr-2 text-[10px] font-medium text-muted-foreground">原名</span>
+              <span className="break-all text-sm leading-relaxed text-muted-foreground">{file.originalName}</span>
+            </div>
+            <ArrowRight className="hidden h-3 w-3 shrink-0 text-muted-foreground/60 md:mt-1 md:block" />
+            <div className="min-w-0">
+              <span className="mr-2 text-[10px] font-medium text-muted-foreground">新名</span>
+              <span className={`break-all text-sm font-medium leading-relaxed ${
+                file.originalName !== file.newName
+                  ? 'text-[#8C7CF0] dark:text-[#A79AF5]'
+                  : 'text-foreground'
+              }`}>{file.newName}</span>
+            </div>
+          </div>
+
+          {hasNameChange && (
+            <div
+              className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs leading-relaxed"
+              aria-label={`改动：${nameDiff.removed ? `删除 ${nameDiff.removed}` : ''}${nameDiff.removed && nameDiff.added ? '；' : ''}${nameDiff.added ? `新增 ${nameDiff.added}` : ''}`}
+            >
+              <span className="shrink-0 font-medium text-muted-foreground">改动：</span>
+              {nameDiff.removed && (
+                <span className="break-all text-red-600 dark:text-red-400">
+                  <span className="mr-1 text-[10px] font-semibold">−</span>{nameDiff.removed}
+                </span>
+              )}
+              {nameDiff.added && (
+                <span className="break-all text-emerald-700 dark:text-emerald-400">
+                  <span className="mr-1 text-[10px] font-semibold">＋</span>{nameDiff.added}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {file.status === 'success' && (
+        <span className="shrink-0 px-2 text-xs font-medium text-green-600">完成</span>
+      )}
+      {file.status === 'error' && (
+        <span className="shrink-0 px-2 text-xs font-medium text-red-600">错误</span>
+      )}
+    </motion.div>
+  );
+};
 
 type PermissionDescriptorOptions = { mode?: 'read' | 'readwrite' };
 type PermissionCapableHandle = FileSystemHandle & {
@@ -102,10 +182,14 @@ const FileRenamer: React.FC = () => {
   const [files, setFiles] = useState<FileItem[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
   const [ruleInputs, setRuleInputs] = useState<Record<Rule['type'], string>>({
+    replace: '',
+    insert_before: '',
     delete: '',
     add_prefix: '',
     add_suffix: ''
   });
+  const [replacementInput, setReplacementInput] = useState('');
+  const [insertBeforeInput, setInsertBeforeInput] = useState('');
   const [filterKeyword, setFilterKeyword] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [dirHandle, setDirHandle] = useState<FileSystemDirectoryHandle | null>(null);
@@ -203,10 +287,22 @@ const FileRenamer: React.FC = () => {
   };
 
   // --- Rules Logic ---
-  const addRule = (type: Rule['type'], rawValue: string) => {
+  const addRule = (type: Rule['type'], rawValue: string, rawSecondary = '') => {
     const value = rawValue.replace(/[\r\n]+/g, '');
-    if (!value.trim()) return;
-    setRules(prev => [...prev, { id: Math.random().toString(36).slice(2, 11), type, value }]);
+    if (!value.trim()) return false;
+    const id = Math.random().toString(36).slice(2, 11);
+    if (type === 'replace') {
+      const replacement = rawSecondary.replace(/[\r\n]+/g, '');
+      if (!replacement.trim()) return false;
+      setRules(prev => [...prev, { id, type, value, replacement }]);
+    } else if (type === 'insert_before') {
+      const insertedText = rawSecondary.replace(/[\r\n]+/g, '');
+      if (!insertedText.trim()) return false;
+      setRules(prev => [...prev, { id, type, value, insertedText }]);
+    } else {
+      setRules(prev => [...prev, { id, type, value }]);
+    }
+    return true;
   };
 
   const updateRuleInput = (type: Rule['type'], value: string) => {
@@ -215,8 +311,18 @@ const FileRenamer: React.FC = () => {
 
   const submitRule = (type: Rule['type']) => {
     const value = ruleInputs[type];
-    addRule(type, value);
+    if (type === 'replace' && !replacementInput.trim()) {
+      toast.error('请填写“替换为”；只删除文本可使用“删除文本”规则');
+      return;
+    }
+    if (type === 'insert_before' && !insertBeforeInput.trim()) {
+      toast.error('请填写要插入的内容');
+      return;
+    }
+    if (!addRule(type, value, type === 'insert_before' ? insertBeforeInput : replacementInput)) return;
     setRuleInputs(prev => ({ ...prev, [type]: '' }));
+    if (type === 'replace') setReplacementInput('');
+    if (type === 'insert_before') setInsertBeforeInput('');
   };
 
   const removeRule = (id: string) => {
@@ -234,7 +340,15 @@ const FileRenamer: React.FC = () => {
       const extension = extIndex !== -1 ? name.substring(extIndex) : '';
 
       rules.forEach(rule => {
-        if (rule.type === 'delete') {
+        if (rule.type === 'replace') {
+          baseName = baseName.split(rule.value).join(rule.replacement);
+        } else if (rule.type === 'insert_before') {
+          const markerIndex = baseName.indexOf(rule.value);
+          const alreadyInserted = markerIndex >= 0 && baseName.slice(0, markerIndex).endsWith(rule.insertedText);
+          if (markerIndex >= 0 && !alreadyInserted) {
+            baseName = `${baseName.slice(0, markerIndex)}${rule.insertedText}${baseName.slice(markerIndex)}`;
+          }
+        } else if (rule.type === 'delete') {
           baseName = baseName.split(rule.value).join('');
         } else if (rule.type === 'add_prefix') {
           baseName = rule.value + baseName;
@@ -544,21 +658,72 @@ const FileRenamer: React.FC = () => {
                       <label className="mb-1 block text-xs font-medium text-muted-foreground" htmlFor={id}>
                         {label}
                       </label>
-                      <div className="flex gap-2 items-start">
-                        <Textarea
-                          id={id}
-                          rows={3}
-                          value={ruleInputs[type]}
-                          placeholder={placeholder}
-                          className="min-h-[84px] flex-1 resize-y rounded-lg border-border/80 bg-background/95 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-[#C6B9FF]/45"
-                          onChange={(e) => updateRuleInput(type, e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                              e.preventDefault();
-                              submitRule(type);
-                            }
-                          }}
-                        />
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1 space-y-2">
+                          {(type === 'replace' || type === 'insert_before') && (
+                            <label className="block text-[11px] font-medium text-muted-foreground" htmlFor={id}>
+                              {type === 'replace' ? '查找内容' : '定位标记'}
+                            </label>
+                          )}
+                          <Textarea
+                            id={id}
+                            rows={type === 'replace' ? 2 : 3}
+                            value={ruleInputs[type]}
+                            placeholder={type === 'replace'
+                              ? '例如 辽-鎏金錾花银骨朵-'
+                              : type === 'insert_before' ? '例如 DSC' : placeholder}
+                            className="min-h-[72px] w-full resize-y rounded-lg border-border/80 bg-background/95 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-[#C6B9FF]/45"
+                            onChange={(e) => updateRuleInput(type, e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                                e.preventDefault();
+                                submitRule(type);
+                              }
+                            }}
+                          />
+                          {type === 'replace' && (
+                            <div className="space-y-1.5">
+                              <label className="block text-[11px] font-medium text-muted-foreground" htmlFor="replace-with-input">
+                                替换为
+                              </label>
+                              <Textarea
+                                id="replace-with-input"
+                                rows={2}
+                                value={replacementInput}
+                                placeholder="例如 辽-鎏金錾花银骨朵-国家博物馆藏-"
+                                className="min-h-[72px] w-full resize-y rounded-lg border-border/80 bg-background/95 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-[#C6B9FF]/45"
+                                onChange={(e) => setReplacementInput(e.target.value.replace(/[\r\n]+/g, ''))}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                                    e.preventDefault();
+                                    submitRule(type);
+                                  }
+                                }}
+                              />
+                            </div>
+                          )}
+                          {type === 'insert_before' && (
+                            <div className="space-y-1.5">
+                              <label className="block text-[11px] font-medium text-muted-foreground" htmlFor="insert-before-content-input">
+                                插入内容
+                              </label>
+                              <Textarea
+                                id="insert-before-content-input"
+                                rows={2}
+                                value={insertBeforeInput}
+                                placeholder="例如 国家博物馆藏-"
+                                className="min-h-[72px] w-full resize-y rounded-lg border-border/80 bg-background/95 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-[#C6B9FF]/45"
+                                onChange={(e) => setInsertBeforeInput(e.target.value.replace(/[\r\n]+/g, ''))}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                                    e.preventDefault();
+                                    submitRule(type);
+                                  }
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
                         <Button
                           type="button"
                           size="sm"
@@ -570,7 +735,11 @@ const FileRenamer: React.FC = () => {
                         </Button>
                       </div>
                       <p className="mt-2 text-[11px] text-muted-foreground">
-                        支持长文本输入，使用 `Cmd/Ctrl + Enter` 或点击 + 添加
+                        {type === 'replace'
+                          ? '替换文件名主体中的所有匹配项，扩展名保持不变。'
+                          : type === 'insert_before'
+                            ? '在第一个定位标记前插入；没有标记的文件保持不变。'
+                            : '支持长文本输入，使用 `Cmd/Ctrl + Enter` 或点击 + 添加'}
                       </p>
                     </div>
                   ))}
@@ -587,15 +756,29 @@ const FileRenamer: React.FC = () => {
                         exit={{ opacity: 0, scale: 0.95 }}
                         className="group flex items-center justify-between rounded-xl border border-purple-200/55 bg-background/90 p-3 shadow-sm dark:border-purple-900/40 dark:bg-card/85"
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
                           <Badge variant="secondary" className="bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-300 border-0">
-                            {rule.type === 'delete' ? '删除' : rule.type === 'add_prefix' ? '前缀' : '后缀'}
+                            {RULE_LABELS[rule.type]}
                           </Badge>
-                          <span className="text-sm font-medium text-foreground">&quot;{rule.value}&quot;</span>
+                          <span className="min-w-0 break-all text-sm font-medium text-foreground">
+                            {rule.type === 'replace' ? (
+                              <>
+                                &quot;{rule.value}&quot;
+                                <ArrowRight className="mx-1 inline h-3 w-3 text-muted-foreground" />
+                                &quot;{rule.replacement}&quot;
+                              </>
+                            ) : rule.type === 'insert_before' ? (
+                              <>
+                                在 &quot;{rule.value}&quot; 前插入 &quot;{rule.insertedText}&quot;
+                              </>
+                            ) : (
+                              <>&quot;{rule.value}&quot;</>
+                            )}
+                          </span>
                         </div>
                         <button
                           type="button"
-                          aria-label={`删除${rule.type === 'delete' ? '删除' : rule.type === 'add_prefix' ? '前缀' : '后缀'}规则`}
+                          aria-label={`删除${RULE_LABELS[rule.type]}规则`}
                           onClick={() => removeRule(rule.id)}
                           className="text-muted-foreground/60 transition-colors hover:text-red-400"
                         >
@@ -625,7 +808,6 @@ const FileRenamer: React.FC = () => {
 
           {/* Right Panel: File List */}
           <div className="lg:col-span-8">
-            <TooltipProvider>
             <Card className="flex h-[600px] flex-col overflow-hidden rounded-2xl border-0 bg-card/90 shadow-sm ring-1 ring-border/60 backdrop-blur-sm dark:bg-card/80">
               <div className="flex items-center justify-between border-b border-border/60 bg-background/45 p-4 dark:bg-card/55">
                 <div className="flex items-center gap-2">
@@ -660,52 +842,11 @@ const FileRenamer: React.FC = () => {
                       <p className="text-sm mt-2">请选择文件夹或文件开始重命名</p>
                     </div>
                   ) : (
-                    processedFiles.map(file => (
-                      <motion.div
-                        key={file.id}
-                        layout
-                        className={`group p-3 rounded-xl border flex items-center justify-between transition-colors
-                          ${file.status === 'success' ? 'bg-green-50 dark:bg-green-900/20 border-green-100 dark:border-green-900/30' :
-                            file.status === 'error' ? 'bg-red-50 dark:bg-red-900/20 border-red-100 dark:border-red-900/30' :
-                            'bg-background/88 dark:bg-card/72 border-border/70 hover:border-purple-200 dark:hover:border-purple-700/50'}`}
-                      >
-                        <div className="flex items-center gap-4 flex-1 overflow-hidden">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
-                             <FileText className="w-4 h-4" />
-                          </div>
-
-                          <div className="flex-1 min-w-0 grid grid-cols-2 gap-4">
-                            <FileNameTooltip
-                              name={file.originalName}
-                              className="truncate text-sm text-muted-foreground"
-                            />
-                            <div className="flex items-center gap-2 min-w-0">
-                              <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/60" />
-                              <FileNameTooltip
-                                name={file.newName}
-                                className={`truncate text-sm font-medium ${
-                                  file.originalName !== file.newName
-                                    ? 'text-[#8C7CF0] dark:text-[#A79AF5]'
-                                    : 'text-foreground'
-                                }`}
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {file.status === 'success' && (
-                          <span className="text-xs font-medium text-green-600 px-2">完成</span>
-                        )}
-                        {file.status === 'error' && (
-                          <span className="text-xs font-medium text-red-600 px-2">错误</span>
-                        )}
-                      </motion.div>
-                    ))
+                    processedFiles.map(file => <FilePreviewRow key={file.id} file={file} />)
                   )}
                 </div>
               </ScrollArea>
             </Card>
-            </TooltipProvider>
           </div>
         </div>
       </div>

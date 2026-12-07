@@ -40,7 +40,7 @@ console.log('PaddleOCR real-geometry reading order and normalized position check
 
 const policySource = await readFile(new URL('../src/pages/ocr/recognition-policy.ts', import.meta.url), 'utf8');
 const policyCode = ts.transpileModule(policySource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
-const { needsDetailedPass, preferDetailedPass } = await import(`data:text/javascript;base64,${Buffer.from(policyCode).toString('base64')}`);
+const { recognitionQuality, needsDetailedPass, preferDetailedPass } = await import(`data:text/javascript;base64,${Buffer.from(policyCode).toString('base64')}`);
 const corpus = JSON.parse(await readFile(new URL('./fixtures/ocr/corpus-cases.json', import.meta.url), 'utf8'));
 for (const id of [13,16]) {
     const c = corpus.find(item=>item.id===id);
@@ -63,3 +63,24 @@ for (const id of [38,40,173]) {
     assert.equal(preferDetailedPass(c.variants[1280].items,c.variants[2048].items),false,'Do not accept extra border fragments or marginal changes');
 }
 console.log('Museum corpus: columns, oblique reading order and conservative detailed-pass selection passed');
+
+const shapeSource=await readFile(new URL('../src/pages/ocr/shape-recovery.ts',import.meta.url),'utf8');
+const shapeCode=ts.transpileModule(shapeSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
+const {needsShapeRecovery,shapeRecoverySize,restoreShapeCoordinates}=await import(`data:text/javascript;base64,${Buffer.from(shapeCode).toString('base64')}`);
+const compressed=JSON.parse(await readFile(new URL('./fixtures/ocr/compressed-label.json',import.meta.url),'utf8'));
+assert.ok(needsShapeRecovery(compressed.before,compressed.width,compressed.height,30,'auto'));
+assert.equal(needsShapeRecovery(compressed.before,680,244,150,'auto'),false);
+assert.equal(needsShapeRecovery(compressed.before,680,244,30,'vertical'),false);
+assert.equal(needsShapeRecovery(cases.vertical.items,cases.vertical.width,cases.vertical.height,30,'auto'),false);
+assert.equal(needsShapeRecovery(cases.horizontal.items,cases.horizontal.width,cases.horizontal.height,30,'auto'),false);
+assert.deepEqual(shapeRecoverySize(680,244,3),{width:1360,height:1464});
+const originalJson=JSON.stringify(compressed.after);
+const restored=restoreShapeCoordinates(compressed.after,680,244,compressed.workWidth,compressed.workHeight);
+assert.equal(JSON.stringify(compressed.after),originalJson,'Coordinate mapping must not mutate model output');
+for(const item of restored)for(const [x,y] of item.poly){assert.ok(x>=0&&x<=680);assert.ok(y>=0&&y<=244);}
+assert.ok(restored.some(item=>item.text==='十六国'));
+assert.ok(restored.some(item=>item.text==='西安市文物保护考古研究院藏'));
+assert.ok(recognitionQuality(compressed.after)>recognitionQuality(compressed.before)*1.1);
+assert.ok(restored.some(item=>item.text==='陕西西安焦村十六国墓M34出土'));
+const bounded=shapeRecoverySize(2400,1600,3);assert.ok(bounded.width*bounded.height<=6_000_000);assert.ok(Math.max(bounded.width,bounded.height)<=4096);
+console.log('Compressed Chinese label retry gating, pixel limits and original-coordinate mapping passed');

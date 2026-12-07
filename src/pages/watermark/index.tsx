@@ -61,7 +61,7 @@ import { findSmartWatermarkPosition, loadPositionImage } from "./smart-position"
 import { PreviewUrlLease, recoverPreviewUrl } from "@/utils/preview-url-lease";
 
 import type {WatermarkDownloadMode} from './export-downloads';
-import { TRANSPARENT_WATERMARK_OPACITY, TRANSPARENT_WATERMARK_SCALE } from '@/utils/transparent-watermark';
+import { DEFAULT_TRANSPARENT_WATERMARK_POSITION, TRANSPARENT_WATERMARK_OPACITY, TRANSPARENT_WATERMARK_SCALE } from '@/utils/transparent-watermark';
 
 const WATERMARK_OVERSIZE_THRESHOLD_BYTES = 30 * 1024 * 1024;
 // Fields that hold the watermark's words. They always belong to the current image only
@@ -234,12 +234,30 @@ const Watermark: React.FC = () => {
     const [quality, setQuality] = useState(0.95);
     const [watermarkBlur, setWatermarkBlur] = useState(true);
     const [watermarkOpacity, setWatermarkOpacity] = useState(1);
-    // Independent watermark: one setting for every image. The 当前/全部 switch never applies to it,
-    // so turning it on can never leave some exports unprotected.
+    // The switch and color are shared; each image stores its own size, opacity and position.
+    // The 当前/全部 switch never changes whether this watermark is exported.
     const [transparentWatermarkEnabled, setTransparentWatermarkEnabled] = useState(false);
-    const [transparentWatermarkOpacity, setTransparentWatermarkOpacity] = useState(TRANSPARENT_WATERMARK_OPACITY);
-    const [transparentWatermarkScale, setTransparentWatermarkScale] = useState(TRANSPARENT_WATERMARK_SCALE);
-    const [transparentWatermarkPosition, setTransparentWatermarkPosition] = useState({x: 0.5, y: 0.5});
+    const [transparentWatermarkOpacities, setTransparentWatermarkOpacities] = useState<Record<string, number>>({});
+    const [transparentWatermarkScales, setTransparentWatermarkScales] = useState<Record<string, number>>({});
+    const [transparentWatermarkPositions, setTransparentWatermarkPositions] = useState<Record<string, {x: number; y: number}>>({});
+    const currentTransparentWatermarkOpacity = currentImg
+        ? transparentWatermarkOpacities[currentImg.id] ?? TRANSPARENT_WATERMARK_OPACITY
+        : TRANSPARENT_WATERMARK_OPACITY;
+    const currentTransparentWatermarkScale = currentImg
+        ? transparentWatermarkScales[currentImg.id] ?? TRANSPARENT_WATERMARK_SCALE
+        : TRANSPARENT_WATERMARK_SCALE;
+    const currentTransparentWatermarkPosition = currentImg
+        ? transparentWatermarkPositions[currentImg.id] ?? DEFAULT_TRANSPARENT_WATERMARK_POSITION
+        : DEFAULT_TRANSPARENT_WATERMARK_POSITION;
+    const updateCurrentTransparentWatermarkOpacity = (value: number) => {
+        if (currentImg) setTransparentWatermarkOpacities(previous => ({...previous, [currentImg.id]: value}));
+    };
+    const updateCurrentTransparentWatermarkScale = (value: number) => {
+        if (currentImg) setTransparentWatermarkScales(previous => ({...previous, [currentImg.id]: value}));
+    };
+    const updateCurrentTransparentWatermarkPosition = (position: {x: number; y: number}) => {
+        if (currentImg) setTransparentWatermarkPositions(previous => ({...previous, [currentImg.id]: position}));
+    };
     const [transparentWatermarkUrl] = useState(DEFAULT_TRANSPARENT_WATERMARK_URL);
     const [transparentWatermarkColor, setTransparentWatermarkColor] = useState('');
     // Tinted copies of the independent watermark, keyed by color.
@@ -248,9 +266,9 @@ const Watermark: React.FC = () => {
         enabled: transparentWatermarkEnabled,
         color: transparentWatermarkColor,
         url: transparentWatermarkColor ? transparentTintUrls[transparentWatermarkColor] ?? transparentWatermarkUrl : transparentWatermarkUrl,
-        opacity: transparentWatermarkOpacity,
-        scale: transparentWatermarkScale,
-        position: transparentWatermarkPosition,
+        opacities: transparentWatermarkOpacities,
+        scales: transparentWatermarkScales,
+        positions: transparentWatermarkPositions,
     };
     const [copyrightStatement, setCopyrightStatement] = useState(DEFAULT_COPYRIGHT_STATEMENT);
     const [mobileView, setMobileView] = useState<"editor" | "gallery">(
@@ -992,12 +1010,12 @@ const Watermark: React.FC = () => {
                             setTransparentWatermarkEnabled={setTransparentWatermarkEnabled}
                             transparentWatermarkUrl={transparentWatermark.url}
                             transparentWatermarkBaseUrl={transparentWatermarkUrl}
-                            transparentWatermarkOpacity={transparentWatermarkOpacity}
-                            transparentWatermarkScale={transparentWatermarkScale}
-                            transparentWatermarkPosition={transparentWatermarkPosition}
-                            onTransparentWatermarkTransform={setTransparentWatermarkPosition}
-                            setTransparentWatermarkOpacity={setTransparentWatermarkOpacity}
-                            setTransparentWatermarkScale={setTransparentWatermarkScale}
+                            transparentWatermarkOpacity={currentTransparentWatermarkOpacity}
+                            transparentWatermarkScale={currentTransparentWatermarkScale}
+                            transparentWatermarkPosition={currentTransparentWatermarkPosition}
+                            onTransparentWatermarkTransform={updateCurrentTransparentWatermarkPosition}
+                            setTransparentWatermarkOpacity={updateCurrentTransparentWatermarkOpacity}
+                            setTransparentWatermarkScale={updateCurrentTransparentWatermarkScale}
                             transparentWatermarkColor={transparentWatermarkColor}
                             onTransparentWatermarkColorChange={color => void handleTransparentWatermarkColorChange(color)}
                             copyrightStatement={copyrightStatement}
@@ -1112,10 +1130,10 @@ const Watermark: React.FC = () => {
                             transparentWatermarkEnabled={transparentWatermarkEnabled}
                             transparentWatermarkUrl={transparentWatermark.url}
                             transparentWatermarkBaseUrl={transparentWatermarkUrl}
-                            transparentWatermarkOpacity={transparentWatermarkOpacity}
-                            transparentWatermarkScale={transparentWatermarkScale}
-                            transparentWatermarkPosition={transparentWatermarkPosition}
-                            onTransparentWatermarkTransform={setTransparentWatermarkPosition}
+                            transparentWatermarkOpacity={currentTransparentWatermarkOpacity}
+                            transparentWatermarkScale={currentTransparentWatermarkScale}
+                            transparentWatermarkPosition={currentTransparentWatermarkPosition}
+                            onTransparentWatermarkTransform={updateCurrentTransparentWatermarkPosition}
                         />
                     )}
                 </div>
@@ -1176,10 +1194,10 @@ const Watermark: React.FC = () => {
                     setWatermarkOpacity={setWatermarkOpacity}
                     transparentWatermarkEnabled={transparentWatermarkEnabled}
                     setTransparentWatermarkEnabled={setTransparentWatermarkEnabled}
-                    transparentWatermarkOpacity={transparentWatermarkOpacity}
-                    setTransparentWatermarkOpacity={setTransparentWatermarkOpacity}
-                    transparentWatermarkScale={transparentWatermarkScale}
-                    setTransparentWatermarkScale={setTransparentWatermarkScale}
+                    transparentWatermarkOpacity={currentTransparentWatermarkOpacity}
+                    setTransparentWatermarkOpacity={updateCurrentTransparentWatermarkOpacity}
+                    transparentWatermarkScale={currentTransparentWatermarkScale}
+                    setTransparentWatermarkScale={updateCurrentTransparentWatermarkScale}
                     transparentWatermarkColor={transparentWatermarkColor}
                     onTransparentWatermarkColorChange={color => void handleTransparentWatermarkColorChange(color)}
                     copyrightStatement={copyrightStatement}

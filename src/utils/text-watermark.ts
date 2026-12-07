@@ -62,7 +62,7 @@ function measureShape(ctx:CanvasRenderingContext2D,runs:{text:string;field?:Fiel
         }
     }
     if(!glyphs.length)return{x:0,y:0,width:0,height:0,glyphs:[]};
-    return{x:0,y:0,width:right-left,height:bottom-top,glyphs:glyphs.map(g=>({...g,x:g.x-left,y:g.y-top,ink:{...g.ink,x:g.ink.x-left,y:g.ink.y-top}}))};
+    return{x:0,y:0,width:right-left,height:bottom-top,baseline:vertical?undefined:-top,glyphs:glyphs.map(g=>({...g,x:g.x-left,y:g.y-top,ink:{...g.ink,x:g.ink.x-left,y:g.ink.y-top}}))};
 }
 
 /** Original pixels are preserved by the caller; the same PNG is used for preview and export. */

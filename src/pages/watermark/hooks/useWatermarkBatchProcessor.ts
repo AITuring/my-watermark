@@ -6,6 +6,11 @@ import confetti from "canvas-confetti";
 import { ImgWithPosition, WatermarkPosition } from "@/types";
 import { useSmoothProgress } from "@/pages/watermark/hooks/useSmoothProgress";
 import { importWithRecovery } from "@/utils/import-recovery";
+import {
+    DEFAULT_TRANSPARENT_WATERMARK_POSITION,
+    TRANSPARENT_WATERMARK_OPACITY,
+    TRANSPARENT_WATERMARK_SCALE,
+} from "@/utils/transparent-watermark";
 
 interface UseWatermarkBatchProcessorOptions {
     resolveWatermark?: (image: ImgWithPosition) => Promise<{url: string; position: WatermarkPosition}>;
@@ -13,9 +18,9 @@ interface UseWatermarkBatchProcessorOptions {
     watermarkColorUrls: Record<string, string>;
     watermarkOpacity: number;
     watermarkBlur: boolean;
-    /** The independent watermark; one setting shared by every exported image. */
+    /** Visibility and color are shared; size, opacity and position are per image. */
     transparentWatermark: {
-        enabled: boolean; url: string; opacity: number; scale: number; position: {x: number; y: number};
+        enabled: boolean; url: string; opacities: Record<string, number>; scales: Record<string, number>; positions: Record<string, {x: number; y: number}>;
     };
     copyrightStatement: string;
     quality: number;
@@ -179,7 +184,12 @@ export function useWatermarkBatchProcessor({
                                 watermarkBlur,
                                 quality,
                                 watermarkOpacity,
-                                transparentImg ? {image: transparentImg, opacity: protection.opacity, scale: protection.scale, position: protection.position} : undefined,
+                                transparentImg ? {
+                                    image: transparentImg,
+                                    opacity: protection.opacities[img.id] ?? TRANSPARENT_WATERMARK_OPACITY,
+                                    scale: protection.scales[img.id] ?? TRANSPARENT_WATERMARK_SCALE,
+                                    position: protection.positions[img.id] ?? DEFAULT_TRANSPARENT_WATERMARK_POSITION,
+                                } : undefined,
                                 copyrightStatement,
                                 (progress) => {
                                     console.log(
