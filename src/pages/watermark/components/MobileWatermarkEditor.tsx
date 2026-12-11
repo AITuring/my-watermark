@@ -83,6 +83,10 @@ const drawGuideLines = (layer: Konva.Layer, width: number, height: number) => {
 
 interface MobileWatermarkEditorProps {
     watermarkUrl: string;
+    activeTab: 'transform' | 'watermark';
+    onTabChange: (tab: 'transform' | 'watermark') => void;
+    showGuideLines: boolean;
+    onShowGuideLinesChange: (value: boolean) => void;
     batchEditing?: boolean;
     onBatchEditingChange?: (value:boolean) => void;
     backgroundPreviewUrl: string;
@@ -150,6 +154,10 @@ interface MobileWatermarkEditorProps {
 
 const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     watermarkUrl,
+    activeTab,
+    onTabChange,
+    showGuideLines,
+    onShowGuideLinesChange,
     batchEditing, onBatchEditingChange,
     backgroundPreviewUrl,
     backgroundOriginalWidth,
@@ -224,9 +232,6 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         };
     });
 
-    // 是否显示辅助线
-    const [showGuideLines, setShowGuideLines] = useState(true);
-
     // 批量or单独
     const updateConfig = (patch:Partial<MixedWatermarkConfig>) => {
         if(onConfigPatch) onConfigPatch(patch);
@@ -252,7 +257,6 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     const [isFindingPosition, setIsFindingPosition] = useState(false);
 
     // Active Tab State
-    const [activeTab, setActiveTab] = useState<"transform" | "watermark">("transform");
 
     // 添加加载状态
     const [isLoading, setIsLoading] = useState(true);
@@ -264,6 +268,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     const stageRef = useRef<Konva.Stage>(null);
     const layerRef = useRef<Konva.Layer>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    const previewAreaRef = useRef<HTMLDivElement>(null);
 
     // 添加触摸相关状态
     const [touchStartDistance, setTouchStartDistance] = useState<number | null>(
@@ -409,44 +414,19 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         }
     }, [backgroundImage, backgroundImageStatus]);
 
-    // 当背景图片加载完成时，更新背景图片的尺寸和舞台尺寸
     useEffect(() => {
-        if (backgroundImage && backgroundImageStatus === "loaded") {
-            // 计算适合屏幕的图片尺寸
-            const containerWidth = window.innerWidth;
-            const containerHeight = window.innerHeight * 0.6;
-
-            const imageRatio =
-                backgroundImage.naturalWidth / backgroundImage.naturalHeight;
-
-            let width, height;
-
-            // 根据图片比例决定宽高
-            if (imageRatio >= 1) {
-                // 横图
-                width = containerWidth;
-                height = width / imageRatio;
-                if (height > containerHeight) {
-                    height = containerHeight;
-                    width = height * imageRatio;
-                }
-            } else {
-                // 竖图
-                height = containerHeight;
-                width = height * imageRatio;
-                if (width > containerWidth) {
-                    width = containerWidth;
-                    height = width / imageRatio;
-                }
-            }
-
-            setBackgroundImageSize({ width, height });
-            const scaleWidth = width / backgroundImage.naturalWidth;
-            const scaleHeight = height / backgroundImage.naturalHeight;
-            const scale = Math.min(scaleWidth, scaleHeight);
+        const preview = previewAreaRef.current;
+        if (!preview || !backgroundImage || backgroundImageStatus !== 'loaded') return;
+        const fitPreview = () => {
+            const scale = Math.min(preview.clientWidth / backgroundImage.naturalWidth, preview.clientHeight / backgroundImage.naturalHeight);
+            if (scale <= 0) return;
+            setBackgroundImageSize({ width: backgroundImage.naturalWidth * scale, height: backgroundImage.naturalHeight * scale });
             setBackgroundScale(scale);
-            // 修正：保持水印的 currentScale 为 1（由用户交互再改变）
-        }
+        };
+        fitPreview();
+        const observer = new ResizeObserver(fitPreview);
+        observer.observe(preview);
+        return () => observer.disconnect();
     }, [backgroundImage, backgroundImageStatus]);
 
     // 当水印图片加载完成且无外部位置时，设置归一化的居中默认位置
@@ -881,7 +861,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                     </div>
                 </div>
             )}
-            <div className="flex-1 relative flex justify-center items-center overflow-hidden bg-gray-100 dark:bg-slate-950">
+            <div ref={previewAreaRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-gray-100 dark:bg-slate-950">
                 {/* 左右切换按钮 - Increased Z-Index */}
                 {totalImages > 1 && (
                     <>
@@ -1044,7 +1024,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
             {/* 移动端控制面板 - Tabbed Layout */}
             <div className="bg-white dark:bg-slate-900 border-t dark:border-slate-800 z-20 pb-safe shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
                 {/* Contextual Controls Area */}
-                <div className="px-2 py-2 min-h-[60px] flex items-center justify-center">
+                <div className="flex max-h-[44dvh] min-h-[60px] items-start justify-center overflow-y-auto px-2 py-2">
                     {activeTab === "transform" && (
                         <div className="w-full max-w-[560px] px-2">
                             <div className="flex flex-col gap-2">
@@ -1108,7 +1088,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                         {/* <div className="w-px h-3 bg-gray-200 dark:bg-slate-700 mx-1"></div> */}
                                         <label className="flex items-center gap-1.5 cursor-pointer ml-auto">
                                             <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">辅助线</span>
-                                            <Switch aria-label="辅助线" checked={showGuideLines} onCheckedChange={setShowGuideLines} />
+                                            <Switch aria-label="辅助线" checked={showGuideLines} onCheckedChange={onShowGuideLinesChange} />
                                         </label>
                                     </div>
                                     <div className="space-y-2">
@@ -1125,7 +1105,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                             <div className="space-y-2">
                                 <Label>水印模式</Label>
                                 <Select value={watermarkMode} onValueChange={(val: "image" | "mixed" | "text") => setWatermarkMode(val)}>
-                                    <SelectTrigger>
+                                    <SelectTrigger aria-label="水印类型">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -1198,7 +1178,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                 </div>
 
                 {/* Tab Navigation */}
-                <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 px-4 py-2 border-t dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
+                <div className="grid grid-cols-2 items-center gap-x-2 gap-y-1 border-t bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                     <Button
                         variant="ghost"
                         className={`flex items-center justify-center gap-2 h-9 rounded-full transition-all ${
@@ -1206,7 +1186,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                 ? "bg-blue-600 text-white hover:bg-blue-700 hover:text-white"
                                 : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800"
                         }`}
-                        onClick={() => setActiveTab("transform")}
+                        onClick={() => onTabChange("transform")}
                     >
                         <Move className="h-3.5 w-3.5" />
                         <span className="text-xs font-medium">调整</span>
@@ -1218,12 +1198,12 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                 ? "bg-blue-600 text-white hover:bg-blue-700 hover:text-white"
                                 : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-800"
                         }`}
-                        onClick={() => setActiveTab("watermark")}
+                        onClick={() => onTabChange("watermark")}
                     >
                         <Images className="h-3.5 w-3.5" />
                         <span className="text-xs font-medium">水印</span>
                     </Button>
-                    <div className="flex items-center gap-3 pl-2 text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                    <div className="col-span-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
                         <label htmlFor="wm-mobile-blur" className="flex items-center gap-1.5">背景模糊<span className="wm-scope-all">所有图片</span><Switch id="wm-mobile-blur" checked={watermarkBlur} onCheckedChange={setWatermarkBlur}/></label>
                         <label htmlFor="wm-mobile-transparent" className="flex items-center gap-1.5">透明水印<span className="wm-scope-current">当前图片</span><Switch id="wm-mobile-transparent" checked={transparentWatermarkEnabled} onCheckedChange={setTransparentWatermarkEnabled}/></label>
                     </div>

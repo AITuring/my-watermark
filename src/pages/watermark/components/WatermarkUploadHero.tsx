@@ -160,7 +160,7 @@ const WatermarkUploadHero: React.FC<WatermarkUploadHeroProps> = ({
         : "text-xs md:text-sm text-slate-600/70 mt-1 md:mt-2 text-center group-hover:text-slate-700/80 transition-colors duration-300";
 
     return (
-        <ChineseWaveBackground>
+        <ChineseWaveBackground containerClassName="h-full w-full">
             <div className="absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 z-30">
                 <ImageUploader
                     ref={dropzoneRef}

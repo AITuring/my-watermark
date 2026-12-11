@@ -20,12 +20,13 @@ interface UseWatermarkBatchProcessorOptions {
     watermarkOpacity: number;
     watermarkBlur: boolean;
     /** The color is shared; on/off, size, opacity and position are per image (on by default). */
-    transparentWatermark: {
+    transparentWatermark?: {
         enabledById: Record<string, boolean>; url: string; opacities: Record<string, number>; scales: Record<string, number>; positions: Record<string, {x: number; y: number}>;
     };
     copyrightStatement: string;
     quality: number;
     downloadMode?: WatermarkDownloadMode;
+    singleFileAsFile?: boolean;
     oversizeThresholdBytes?: number;
     onOversizedFiles?: (files: File[]) => void | Promise<void>;
     confirmOversizedFiles?: (payload: {
@@ -47,6 +48,7 @@ export function useWatermarkBatchProcessor({
     copyrightStatement,
     quality,
     downloadMode = 'zip',
+    singleFileAsFile = true,
     oversizeThresholdBytes = DEFAULT_OVERSIZE_THRESHOLD_BYTES,
     onOversizedFiles,
     confirmOversizedFiles,
@@ -166,7 +168,7 @@ export function useWatermarkBatchProcessor({
                             }
 
                             const protection = transparentWatermark;
-                            const transparentImg = (protection.enabledById[img.id] ?? TRANSPARENT_WATERMARK_ENABLED) && protection.url
+                            const transparentImg = protection?.url && (protection.enabledById[img.id] ?? TRANSPARENT_WATERMARK_ENABLED)
                                 ? await getWatermarkImage(protection.url)
                                 : undefined;
 
@@ -185,7 +187,7 @@ export function useWatermarkBatchProcessor({
                                 watermarkBlur,
                                 quality,
                                 watermarkOpacity,
-                                transparentImg ? {
+                                transparentImg && protection ? {
                                     image: transparentImg,
                                     opacity: protection.opacities[img.id] ?? TRANSPARENT_WATERMARK_OPACITY,
                                     scale: protection.scales[img.id] ?? TRANSPARENT_WATERMARK_SCALE,
@@ -250,7 +252,7 @@ export function useWatermarkBatchProcessor({
                 if (outputFiles.length) {
                     setLoading(true);
                     await downloadWatermarkOutputs(outputFiles, requestedDownloadMode ?? downloadMode, triggerDownload,
-                        percent => updateProgressSmoothly(90 + percent * 0.1));
+                        percent => updateProgressSmoothly(90 + percent * 0.1), singleFileAsFile);
                     updateProgressSmoothly(100);
                 }
 
@@ -294,6 +296,7 @@ export function useWatermarkBatchProcessor({
         },
         [
             downloadMode,
+            singleFileAsFile,
             quality,
             resetProgress,
             confirmOversizedFiles,

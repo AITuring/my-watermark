@@ -32,6 +32,7 @@ import VerticalCarousel from "@/pages/watermark/components/VerticalCarousel";
 import MobileImageGallery from "@/pages/watermark/components/MobileImageGallery";
 import WatermarkUploadHero from "@/pages/watermark/components/WatermarkUploadHero";
 import DesktopToolbar from "@/pages/watermark/components/DesktopToolbar";
+import QuickWatermarkWorkbench from "./components/QuickWatermarkWorkbench";
 import CaptionReviewDialog, { type CaptionReviewItem } from "@/pages/watermark/components/CaptionReviewDialog";
 import {
     DEFAULT_MIXED_WATERMARK_CONFIG,
@@ -46,6 +47,9 @@ import {
     getTopStackPreviews,
 } from "@/pages/watermark/helpers";
 import { useWatermarkBatchProcessor } from "@/pages/watermark/hooks/useWatermarkBatchProcessor";
+import { useStableWatermarkImage } from "./hooks/useStableWatermarkImage";
+import { DEFAULT_QUICK_WATERMARK_SETTINGS, getQuickWatermarkPlacement } from "./quick-watermark";
+import "./quick-watermark.css";
 import "./watermark.css";
 import {
     consumePendingCropTransfer,
@@ -64,6 +68,7 @@ import type {WatermarkDownloadMode} from './export-downloads';
 import { DEFAULT_TRANSPARENT_WATERMARK_POSITION, TRANSPARENT_WATERMARK_ENABLED, TRANSPARENT_WATERMARK_OPACITY, TRANSPARENT_WATERMARK_SCALE } from '@/utils/transparent-watermark';
 
 const WATERMARK_OVERSIZE_THRESHOLD_BYTES = 30 * 1024 * 1024;
+const DEFAULT_EXPORT_QUALITY = 0.95;
 // Fields that hold the watermark's words. They always belong to the current image only
 // and are remembered per filename.
 const TEXT_CONTENT_KEYS = ['textLine1', 'textLine2', 'singleLineText', 'promoteEra'] as const;
@@ -85,13 +90,25 @@ const Watermark: React.FC = () => {
     const deviceType = useDeviceDetect();
     const isMobile = deviceType === "mobile";
     const editorHeight = isMobile ? window.innerHeight * 0.6 : Math.max(200,window.innerHeight - 350);
+    const [workbench, setWorkbench] = useState<'quick' | 'detailed'>('quick');
+    const isQuick = workbench === 'quick';
+    const [quickSettings, setQuickSettings] = useState(DEFAULT_QUICK_WATERMARK_SETTINGS);
+    const defaultQuickMaterial = useStableWatermarkImage(DEFAULT_WATERMARK_URL);
+    const [customQuickMaterial, setCustomQuickMaterial] = useState<HTMLImageElement>();
+    const quickMaterial = customQuickMaterial ?? defaultQuickMaterial;
+    const [quickMaterialLoading, setQuickMaterialLoading] = useState(false);
+    const quickMaterialRequest = useRef(0);
+
+    useEffect(() => {
+        if (!customQuickMaterial) return;
+        return () => URL.revokeObjectURL(customQuickMaterial.src);
+    }, [customQuickMaterial]);
+
+    useEffect(() => () => { quickMaterialRequest.current++; }, []);
 
     const [currentImg, setCurrentImg] = useState<ImageType | null>(null);
     const [watermarkUrl, setWatermarkUrl] =
         useState<string>(DEFAULT_WATERMARK_URL);
-    const [watermarkMode, setWatermarkMode] = useState<WatermarkMode>(
-        "image"
-    );
     // Per-image choices made while the scope is "current".
     const [watermarkModes, setWatermarkModes] = useState<Record<string, WatermarkMode>>({});
     // The one type chosen while the scope is "all"; null keeps the filename-based default.
@@ -131,6 +148,7 @@ const Watermark: React.FC = () => {
         watermarkModes[image.id]
             ?? batchWatermarkMode
             ?? (extractWatermarkCaption(image.file.name) ? "mixed" : "image");
+    const watermarkMode = currentImg ? resolveImageWatermarkMode(currentImg) : 'image';
 
     // "All" makes every image, including ones added later, use one type;
     // "current" only sets the type of the image being edited.
@@ -141,13 +159,7 @@ const Watermark: React.FC = () => {
         } else if (currentImg) {
             setWatermarkModes(previous => ({...previous, [currentImg.id]: mode}));
         }
-        setWatermarkMode(mode);
     };
-
-    useEffect(() => {
-        if (!currentImg) return;
-        setWatermarkMode(resolveImageWatermarkMode(currentImg));
-    }, [currentImg?.id, currentImg?.file.name, watermarkModes, batchWatermarkMode]);
 
     const getCaptionForImage = (image: ImageType | null) => {
         if (!image) return {};
@@ -231,11 +243,10 @@ const Watermark: React.FC = () => {
     >({});
     const [uploading, setUploading] = useState(false);
     const [imageUploaderVisible, setImageUploaderVisible] = useState(true);
-    const [quality, setQuality] = useState(0.95);
+    const [quality, setQuality] = useState(DEFAULT_EXPORT_QUALITY);
     const [watermarkBlur, setWatermarkBlur] = useState(true);
     const [watermarkOpacity, setWatermarkOpacity] = useState(1);
-    // Independent watermark: on by default for every image. Each image keeps its own switch,
-    // size, opacity and position; only the color is shared. The 当前/全部 switch never applies.
+    // Each image keeps its own switch, size, opacity and position.
     const [transparentWatermarkEnabledById, setTransparentWatermarkEnabledById] = useState<Record<string, boolean>>({});
     const [transparentWatermarkOpacities, setTransparentWatermarkOpacities] = useState<Record<string, number>>({});
     const [transparentWatermarkScales, setTransparentWatermarkScales] = useState<Record<string, number>>({});
@@ -280,6 +291,8 @@ const Watermark: React.FC = () => {
     const [mobileView, setMobileView] = useState<"editor" | "gallery">(
         "editor"
     );
+    const [mobileEditorTab, setMobileEditorTab] = useState<'transform' | 'watermark'>('transform');
+    const [mobileShowGuides, setMobileShowGuides] = useState(true);
     const [oversizePrompt, setOversizePrompt] =
         useState<OversizePromptState>(null);
     const [imagesHydrated, setImagesHydrated] = useState(false);
@@ -297,14 +310,15 @@ const Watermark: React.FC = () => {
         smoothProgress,
         downloadImagesWithWatermarkBatch,
     } = useWatermarkBatchProcessor({
-        watermarkUrl,
-        watermarkColorUrls,
-        watermarkOpacity,
-        watermarkBlur,
-        transparentWatermark,
-        copyrightStatement,
-        quality,
-        resolveWatermark: async (item) => {
+        watermarkUrl: isQuick ? quickMaterial?.src ?? '' : watermarkUrl,
+        watermarkColorUrls: isQuick ? {} : watermarkColorUrls,
+        watermarkOpacity: isQuick ? quickSettings.opacity : watermarkOpacity,
+        watermarkBlur: !isQuick && watermarkBlur,
+        transparentWatermark: isQuick ? undefined : transparentWatermark,
+        copyrightStatement: isQuick ? '' : copyrightStatement,
+        quality: isQuick ? DEFAULT_EXPORT_QUALITY : quality,
+        singleFileAsFile: !isQuick,
+        resolveWatermark: isQuick ? undefined : async (item) => {
             const image = images.find(candidate => candidate.id === item.id);
             if (!image) throw new Error("图片不存在");
             const effectiveMode = resolveImageWatermarkMode(image);
@@ -336,7 +350,7 @@ const Watermark: React.FC = () => {
                 : item.position;
             return {url:result.url,position};
         },
-        oversizeThresholdBytes: WATERMARK_OVERSIZE_THRESHOLD_BYTES,
+        oversizeThresholdBytes: isQuick ? Infinity : WATERMARK_OVERSIZE_THRESHOLD_BYTES,
         onOversizedFiles: async (files) => {
             await setPendingCropTransfer("compress", files);
             navigate("/compress");
@@ -423,6 +437,7 @@ const Watermark: React.FC = () => {
     useEffect(() => { setAutomaticStyle({}); }, [watermarkMode,currentImg?.id]);
 
     useEffect(() => {
+        if (isQuick) return;
         let cancelled = false;
         setSmartError("");
         if (watermarkMode === "image") {
@@ -496,7 +511,7 @@ const Watermark: React.FC = () => {
             }
         }, 100);
         return () => { cancelled = true; window.clearTimeout(timer); };
-    }, [watermarkMode, desiredConfig, currentImageMaterial, smartEnabled, currentImg, manualConfigs]);
+    }, [isQuick, watermarkMode, desiredConfig, currentImageMaterial, smartEnabled, currentImg, manualConfigs]);
 
     useEffect(() => {
         const lease = previewUrlLeaseRef.current;
@@ -612,7 +627,6 @@ const Watermark: React.FC = () => {
         restoreStartedRef.current = true;
 
         const restoreImages = async () => {
-            await restorePrivateFonts().catch(() => []);
             const incomingFiles = await consumePendingCropTransfer("watermark");
             const files = incomingFiles.length
                 ? incomingFiles
@@ -630,6 +644,10 @@ const Watermark: React.FC = () => {
 
         void restoreImages();
     }, []);
+
+    useEffect(() => {
+        if (!isQuick) void restorePrivateFonts().catch(() => []);
+    }, [isQuick]);
 
     useEffect(() => {
         if (!imagesHydrated) return;
@@ -708,13 +726,14 @@ const Watermark: React.FC = () => {
     };
 
     useEffect(() => {
+        if (isQuick) return;
         let cancelled = false;
         setSuggestedColors([]);
         if (currentImg?.previewUrl) void loadPositionImage(currentImg.previewUrl).then(image => {
             if (!cancelled) setSuggestedColors(extractDominantColors(image,5).map(item=>'#'+[item.r,item.g,item.b].map(channel=>Math.max(0,Math.min(255,channel)).toString(16).padStart(2,'0')).join('')));
         }).catch(()=>{});
         return () => {cancelled=true;};
-    }, [currentImg?.previewUrl]);
+    }, [isQuick, currentImg?.previewUrl]);
 
     const changeImageTint = async (color: string, batch = editScope === 'all') => {
         if (!currentImg) return;
@@ -740,6 +759,22 @@ const Watermark: React.FC = () => {
                 return next;
             });
         } catch {setSmartError('水印颜色更新失败，请重试');}
+    };
+
+    const handleQuickMaterialChange = async (file: File) => {
+        const request = ++quickMaterialRequest.current;
+        const url = URL.createObjectURL(file);
+        setQuickMaterialLoading(true);
+        try {
+            const material = await loadPositionImage(url);
+            if (request === quickMaterialRequest.current) setCustomQuickMaterial(material);
+            else URL.revokeObjectURL(url);
+        } catch {
+            URL.revokeObjectURL(url);
+            if (request === quickMaterialRequest.current) toast.error('无法打开这张水印图，请换一张图片。');
+        } finally {
+            if (request === quickMaterialRequest.current) setQuickMaterialLoading(false);
+        }
     };
 
     const handleWatermarkUpload = (files: File[]) => {
@@ -888,8 +923,12 @@ const Watermark: React.FC = () => {
         scope: "all" | "current" = "all",
         exportMode: WatermarkDownloadMode = "zip",
     ) => {
-        if (exportInFlight.current || smartPending) return;
-        if (!watermarkUrl) {
+        if (exportInFlight.current || (isQuick ? quickMaterialLoading : smartPending)) return;
+        if (isQuick && !quickMaterial) {
+            toast.warning('请先选择水印图片。');
+            return;
+        }
+        if (!isQuick && !watermarkUrl) {
             toast.warning(watermarkMode === "image" ? "请上传水印图片！" : "请输入水印文字，并等待预览生成。");
             return;
         }
@@ -907,23 +946,13 @@ const Watermark: React.FC = () => {
 
         exportInFlight.current = true;
         try {
-            console.log("水印下载开始！");
-
-            const allImageData = buildImagesWithPositions(
-                targetImages,
-                watermarkPositions
-            ).map((img) => {
-                const found = watermarkPositions.some(
-                    (pos) => pos.id === img.id
-                );
-                console.log(`图片 ${img.id} 的位置参数:`, {
-                    found,
-                    position: img.position,
-                });
-                return img;
-            });
-
-            console.log("allimageData", allImageData);
+            const allImageData = isQuick && quickMaterial
+                ? targetImages.map(photo => ({
+                    id: photo.id,
+                    file: photo.file,
+                    position: getQuickWatermarkPlacement(photo, quickMaterial, quickSettings).position,
+                }))
+                : buildImagesWithPositions(targetImages, watermarkPositions);
 
             await downloadImagesWithWatermarkBatch(
                 allImageData,
@@ -951,20 +980,8 @@ const Watermark: React.FC = () => {
         `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
     const renderMobileUI = () => {
-        if (imageUploaderVisible) {
-            return (
-                <WatermarkUploadHero
-                    mobile
-                    dropzoneRef={dropzoneRef}
-                    onUpload={async (files) => {
-                        await handleImagesUpload(files);
-                    }}
-                />
-            );
-        }
-
         return (
-            <div className="flex flex-col h-screen bg-background">
+            <div className="flex h-full min-h-0 flex-col bg-background">
                 {mobileView !== "editor" && (
                     <div className="flex justify-between items-center p-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm shadow-sm z-10">
                         <Button
@@ -984,10 +1001,14 @@ const Watermark: React.FC = () => {
 
                 <div className="flex-1 overflow-hidden relative">
                     {mobileView === "editor" && currentImg ? (
-                        <div className="flex min-h-0 flex-1 flex-col">
+                        <div className="flex h-full min-h-0 flex-col">
                         {watermarkMode !== "image" && <div className="px-2 pt-1"><CaptionReviewDialog pendingCount={captionPendingCount} items={captionReviewItems} onSave={saveCaptionReview} onClear={clearCaptionReview}/></div>}
                         <MobileWatermarkEditor
                             watermarkUrl={watermarkUrl}
+                            activeTab={mobileEditorTab}
+                            onTabChange={setMobileEditorTab}
+                            showGuideLines={mobileShowGuides}
+                            onShowGuideLinesChange={setMobileShowGuides}
                             backgroundOriginalWidth={currentImg.width}
                             backgroundPreviewUrl={currentImg.previewUrl || ""}
                             currentWatermarkPosition={currentWatermarkPosition}
@@ -1072,19 +1093,8 @@ const Watermark: React.FC = () => {
     };
 
     const renderDesktopUI = () => {
-        if (imageUploaderVisible) {
-            return (
-                <WatermarkUploadHero
-                    dropzoneRef={dropzoneRef}
-                    onUpload={async (files) => {
-                        await handleImagesUpload(files);
-                    }}
-                />
-            );
-        }
-
         return (
-            <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-stone-100 dark:bg-slate-950">
+            <div className="flex h-full min-h-0 flex-col overflow-hidden bg-stone-100 dark:bg-slate-950">
                 <div className={`wm-desktop-layout flex min-h-0 flex-1 gap-3 p-3 pb-2 ${settingsPanelOpen ? "has-settings-panel" : ""}`}>
                     {images.length > 0 && (
                         <VerticalCarousel
@@ -1222,8 +1232,25 @@ const Watermark: React.FC = () => {
         );
     };
 
+    const onAddPhotos = async (files: File[]) => { await handleImagesUpload(files); };
+    const clearPhotos = () => {
+        setImages([]);
+        setCurrentImg(null);
+        setImageUploaderVisible(true);
+        setMobileView('editor');
+    };
+    const removePhoto = (id: string) => {
+        const remaining = images.filter(photo => photo.id !== id);
+        if (!remaining.length) clearPhotos();
+        else {
+            setImages(remaining);
+            if (currentImg?.id === id) setCurrentImg(remaining[0]);
+        }
+    };
+    const busy = uploading || loading || downloadFinalizing || Boolean(oversizePrompt);
+
     return (
-        <div className="relative w-screen h-screen">
+        <div className="wm-workbench relative flex h-[100dvh] w-full min-h-0 flex-col overflow-hidden">
             {(uploading || loading || downloadFinalizing) && (
                 <div className="absolute inset-0 z-[60] bg-black/45 backdrop-blur-sm flex items-center justify-center px-4">
                     <div className="bg-white/90 dark:bg-slate-900/90 rounded-xl shadow-xl border border-white/30 px-6 py-5 min-w-[260px]">
@@ -1250,8 +1277,34 @@ const Watermark: React.FC = () => {
                 </div>
             )}
 
-            {imageUploaderVisible && <div className="watermarkBg" />}
-            <div>{isMobile ? renderMobileUI() : renderDesktopUI()}</div>
+            <header className="wm-workbench-header">
+                <div className="wm-workbench-modes" role="group" aria-label="水印工作台">
+                    <button type="button" aria-pressed={isQuick} disabled={busy} onClick={() => setWorkbench('quick')}>快速加水印</button>
+                    <button type="button" aria-pressed={!isQuick} disabled={busy} onClick={() => setWorkbench('detailed')}>精细编辑</button>
+                </div>
+            </header>
+            <div className="relative min-h-0 flex-1">
+                {imageUploaderVisible || !currentImg ? (
+                    <WatermarkUploadHero mobile={isMobile} dropzoneRef={dropzoneRef} onUpload={onAddPhotos} />
+                ) : isQuick ? (
+                    <QuickWatermarkWorkbench
+                        photos={images}
+                        photo={currentImg}
+                        material={quickMaterial}
+                        materialUrl={quickMaterial?.src ?? DEFAULT_WATERMARK_URL}
+                        materialLoading={quickMaterialLoading}
+                        settings={quickSettings}
+                        onSettingsChange={patch => setQuickSettings(previous => ({ ...previous, ...patch }))}
+                        onMaterialChange={file => void handleQuickMaterialChange(file)}
+                        onSelectPhoto={setCurrentImg}
+                        onDeletePhoto={removePhoto}
+                        onClearPhotos={clearPhotos}
+                        onAddPhotos={onAddPhotos}
+                        onExport={handleApplyZipWatermark}
+                        busy={busy}
+                    />
+                ) : isMobile ? renderMobileUI() : renderDesktopUI()}
+            </div>
             <Dialog
                 open={Boolean(oversizePrompt)}
                 onOpenChange={(open) => {
