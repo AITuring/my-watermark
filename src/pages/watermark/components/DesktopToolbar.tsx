@@ -1,4 +1,5 @@
 import * as SettingsDialog from "@radix-ui/react-dialog";
+import type { ReactNode } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SlidersHorizontal, RotateCcw, X, ChevronDown } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
@@ -10,7 +11,6 @@ import WatermarkFontPicker from "./WatermarkFontPicker";
 import WatermarkLayoutControl from "./WatermarkLayoutControl";
 import WatermarkDirectionSwitch from "./WatermarkDirectionSwitch";
 import CaptionReviewDialog, {type CaptionReviewItem} from './CaptionReviewDialog';
-import WatermarkExportMenu from "@/components/image-workbench/ImageExportMenu";
 import WatermarkScopeGuide from './WatermarkScopeGuide';
 
 interface DesktopToolbarProps {
@@ -21,7 +21,6 @@ interface DesktopToolbarProps {
     onSettingsOpenChange: (open:boolean) => void;
     editScope: "current" | "all";
     setEditScope: (scope:"current" | "all") => void;
-    imageCount: number;
     currentFilename: string;
     maxScale: number;
     scale: number;
@@ -54,11 +53,7 @@ interface DesktopToolbarProps {
     onTransparentWatermarkColorChange: (color: string) => void;
     copyrightStatement: string;
     setCopyrightStatement: (value: string) => void;
-    onGenerate: () => void;
-    onGenerateCurrent: () => void;
-    onGenerateZip: () => void;
-    loading: boolean;
-    progress: number;
+    exportControl: ReactNode;
     captionReviewItems: CaptionReviewItem[];
     captionPendingCount: number;
     onSaveCaptionReview: (edits: Record<string, Partial<MixedWatermarkConfig>>) => void;
@@ -94,16 +89,7 @@ export default function DesktopToolbar(props: DesktopToolbarProps) {
             <div className="wm-bottom-protection"><div className="wm-bottom-blur"><label className="wm-label" htmlFor="wm-bottom-blur" title="背景模糊对所有图片生效">背景模糊<span className="wm-scope-all">所有图片</span></label><div className="wm-bottom-switch-row"><Switch id="wm-bottom-blur" checked={props.watermarkBlur} onCheckedChange={props.setWatermarkBlur}/><span aria-hidden="true">{props.watermarkBlur?'开':'关'}</span></div></div><div className="wm-bottom-blur" title="默认每张图片都开启；开关、大小、透明度、位置只改当前图片，颜色对所有图片生效"><label className="wm-label" htmlFor="wm-bottom-transparent">独立透明水印<span className="wm-scope-current">当前图片</span></label><div className="wm-bottom-switch-row"><Switch id="wm-bottom-transparent" checked={props.transparentWatermarkEnabled} onCheckedChange={props.setTransparentWatermarkEnabled}/><span aria-hidden="true">{props.transparentWatermarkEnabled?'开':'关'}</span></div></div></div>
             <div className="wm-bottom-actions"><div className="wm-action-field"><span className="wm-label">调整</span><button type="button" title={status} className="wm-unified-settings" aria-label="水印设置" aria-expanded={drawerOpen} onClick={()=>setDrawerOpen(!drawerOpen)}><SlidersHorizontal size={16}/><span>设置</span></button></div>
             <div className="wm-action-field wm-export-field"><span className="wm-label">导出图片</span>
-                <WatermarkExportMenu
-                    onExportCurrent={props.onGenerateCurrent}
-                    onExportAll={props.onGenerate}
-                    onExportZip={props.onGenerateZip}
-                    loading={props.loading}
-                    progress={props.progress}
-                    imageCount={props.imageCount}
-                    currentDisabled={!props.currentFilename}
-                    disabled={props.smartPending || Boolean(props.smartError) || mode==='text' && !config.textLine1.trim() && !config.textLine2.trim() && !config.singleLineText?.trim()}
-                />
+                {props.exportControl}
             </div></div>
         </section>
         <SettingsDialog.Root modal={false} open={drawerOpen} onOpenChange={setDrawerOpen}>

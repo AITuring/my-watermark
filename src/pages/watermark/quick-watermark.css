@@ -6,7 +6,6 @@
     --quick-muted: #6c6254;
     --quick-selected: #ede1cf;
     --quick-accent: #795226;
-    --quick-button: #5f432a;
     background: var(--quick-canvas);
 }
 
@@ -18,7 +17,6 @@
     --quick-muted: #bcb09e;
     --quick-selected: #40352b;
     --quick-accent: #dfb989;
-    --quick-button: #685038;
 }
 
 .wm-workbench-header {
@@ -279,15 +277,12 @@
 }
 
 .wm-quick-export {
-    gap: 7px;
     margin-top: auto;
-    background: var(--quick-button);
-    color: #fffaf1;
-    white-space: nowrap;
 }
 
-.wm-quick-export:hover {
-    background: color-mix(in srgb, var(--quick-button), var(--quick-ink) 15%);
+.wm-quick-export .wm-export-menu,
+.wm-quick-export .wm-export-menu-trigger {
+    width: 100%;
 }
 
 @media (max-width: 767px) {

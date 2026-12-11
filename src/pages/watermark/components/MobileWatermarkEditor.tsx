@@ -1,4 +1,3 @@
-import WatermarkExportMenu from "@/components/image-workbench/ImageExportMenu";
 import WatermarkFontPicker from "./WatermarkFontPicker";
 import WatermarkLayoutControl from "./WatermarkLayoutControl";
 import WatermarkBlurPreview from "./WatermarkBlurPreview";
@@ -77,11 +76,7 @@ interface MobileWatermarkEditorProps {
 
     // Navigation and Action Props
     onBack: () => void;
-    onGenerate: () => void;
-    onGenerateCurrent: () => void;
-    onGenerateZip: () => void;
-    isGenerating: boolean;
-    generateProgress: number;
+    exportControl: React.ReactNode;
 
     // New Props for enhanced functionality
     watermarkOpacity: number;
@@ -133,11 +128,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     onNextImage,
 
     onBack,
-    onGenerate,
-    onGenerateCurrent,
-    onGenerateZip,
-    isGenerating,
-    generateProgress,
+    exportControl,
 
     watermarkOpacity,
     setWatermarkOpacity,
@@ -779,17 +770,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                 <div className="font-medium text-lg dark:text-slate-200">
                     {totalImages > 0 ? `第${currentIndex + 1} / ${totalImages}张` : "编辑水印"}
                 </div>
-                <WatermarkExportMenu
-                    placement="bottom"
-                    className="wm-export-menu--mobile"
-                    onExportCurrent={onGenerateCurrent}
-                    onExportAll={onGenerate}
-                    onExportZip={onGenerateZip}
-                    loading={isGenerating}
-                    progress={generateProgress}
-                    imageCount={totalImages}
-                    currentDisabled={totalImages <= 0}
-                />
+                {exportControl}
             </header>
 
             {isLoading && (

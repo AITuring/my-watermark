@@ -33,6 +33,7 @@ import MobileImageGallery from "@/pages/watermark/components/MobileImageGallery"
 import WatermarkUploadHero from "@/pages/watermark/components/WatermarkUploadHero";
 import DesktopToolbar from "@/pages/watermark/components/DesktopToolbar";
 import QuickWatermarkWorkbench from "./components/QuickWatermarkWorkbench";
+import WatermarkExportMenu from "./components/WatermarkExportMenu";
 import CaptionReviewDialog, { type CaptionReviewItem } from "@/pages/watermark/components/CaptionReviewDialog";
 import {
     DEFAULT_MIXED_WATERMARK_CONFIG,
@@ -67,7 +68,6 @@ import { PreviewUrlLease, recoverPreviewUrl } from "@/utils/preview-url-lease";
 import type {WatermarkDownloadMode} from './export-downloads';
 import { DEFAULT_TRANSPARENT_WATERMARK_POSITION, TRANSPARENT_WATERMARK_ENABLED, TRANSPARENT_WATERMARK_OPACITY, TRANSPARENT_WATERMARK_SCALE } from '@/utils/transparent-watermark';
 
-const WATERMARK_OVERSIZE_THRESHOLD_BYTES = 30 * 1024 * 1024;
 const DEFAULT_EXPORT_QUALITY = 0.95;
 // Fields that hold the watermark's words. They always belong to the current image only
 // and are remembered per filename.
@@ -315,9 +315,8 @@ const Watermark: React.FC = () => {
         watermarkOpacity: isQuick ? quickSettings.opacity : watermarkOpacity,
         watermarkBlur: !isQuick && watermarkBlur,
         transparentWatermark: isQuick ? undefined : transparentWatermark,
-        copyrightStatement: isQuick ? '' : copyrightStatement,
-        quality: isQuick ? DEFAULT_EXPORT_QUALITY : quality,
-        singleFileAsFile: !isQuick,
+        copyrightStatement,
+        quality,
         resolveWatermark: isQuick ? undefined : async (item) => {
             const image = images.find(candidate => candidate.id === item.id);
             if (!image) throw new Error("图片不存在");
@@ -350,7 +349,6 @@ const Watermark: React.FC = () => {
                 : item.position;
             return {url:result.url,position};
         },
-        oversizeThresholdBytes: isQuick ? Infinity : WATERMARK_OVERSIZE_THRESHOLD_BYTES,
         onOversizedFiles: async (files) => {
             await setPendingCropTransfer("compress", files);
             navigate("/compress");
@@ -966,9 +964,28 @@ const Watermark: React.FC = () => {
         } finally { exportInFlight.current = false; }
     };
 
-    const handleApplyCurrentWatermark = () => handleApplyWatermark("current", "files");
-    const handleApplyAllWatermarks = () => handleApplyWatermark("all", "files");
-    const handleApplyZipWatermark = () => handleApplyWatermark("all", "zip");
+    const busy = uploading || loading || downloadFinalizing || Boolean(oversizePrompt);
+    const missingText = watermarkMode === 'text'
+        && !mixedWatermarkConfig.textLine1.trim()
+        && !mixedWatermarkConfig.textLine2.trim()
+        && !mixedWatermarkConfig.singleLineText?.trim();
+    const exportDisabled = isQuick
+        ? !quickMaterial || quickMaterialLoading
+        : smartPending || Boolean(smartError) || missingText;
+    const exportControl = (
+        <WatermarkExportMenu
+            placement={isMobile && !isQuick ? 'bottom' : 'top'}
+            className={isMobile ? 'wm-export-menu--mobile' : undefined}
+            onExportCurrent={() => void handleApplyWatermark('current', 'files')}
+            onExportAll={() => void handleApplyWatermark('all', 'files')}
+            onExportZip={() => void handleApplyWatermark('all', 'zip')}
+            loading={loading}
+            progress={smoothProgress}
+            imageCount={images.length}
+            currentDisabled={!currentImg}
+            disabled={busy || exportDisabled}
+        />
+    );
 
     const resolveOversizeDecision = (decision: "download" | "compress") => {
         oversizeDecisionResolverRef.current?.(decision);
@@ -1063,11 +1080,7 @@ const Watermark: React.FC = () => {
                             onWatermarkUpload={handleWatermarkUpload}
                             onBack={() => setMobileView("gallery")}
                             stackPreviews={stackPreviews}
-                            onGenerate={handleApplyAllWatermarks}
-                            onGenerateCurrent={handleApplyCurrentWatermark}
-                            onGenerateZip={handleApplyZipWatermark}
-                            isGenerating={loading}
-                            generateProgress={smoothProgress}
+                            exportControl={exportControl}
                         />
                         </div>
                     ) : (
@@ -1162,7 +1175,6 @@ const Watermark: React.FC = () => {
                     onSettingsOpenChange={setSettingsPanelOpen}
                     editScope={editScope}
                     setEditScope={handleEditScopeChange}
-                    imageCount={images.length}
                     currentFilename={currentImg?.file.name || ""}
                     maxScale={watermarkMode === 'image' ? watermarkMaxScale : 3}
                     scale={watermarkMode === 'image' ? (currentWatermarkPosition?.scaleX || 1) : (mixedWatermarkConfig.textScale || 1)}
@@ -1218,11 +1230,7 @@ const Watermark: React.FC = () => {
                     onTransparentWatermarkColorChange={color => void handleTransparentWatermarkColorChange(color)}
                     copyrightStatement={copyrightStatement}
                     setCopyrightStatement={setCopyrightStatement}
-                    onGenerate={handleApplyAllWatermarks}
-                    onGenerateCurrent={handleApplyCurrentWatermark}
-                    onGenerateZip={handleApplyZipWatermark}
-                    loading={loading}
-                    progress={smoothProgress}
+                    exportControl={exportControl}
                     captionReviewItems={captionReviewItems}
                     captionPendingCount={captionPendingCount}
                     onSaveCaptionReview={saveCaptionReview}
@@ -1247,8 +1255,6 @@ const Watermark: React.FC = () => {
             if (currentImg?.id === id) setCurrentImg(remaining[0]);
         }
     };
-    const busy = uploading || loading || downloadFinalizing || Boolean(oversizePrompt);
-
     return (
         <div className="wm-workbench relative flex h-[100dvh] w-full min-h-0 flex-col overflow-hidden">
             {(uploading || loading || downloadFinalizing) && (
@@ -1292,7 +1298,6 @@ const Watermark: React.FC = () => {
                         photo={currentImg}
                         material={quickMaterial}
                         materialUrl={quickMaterial?.src ?? DEFAULT_WATERMARK_URL}
-                        materialLoading={quickMaterialLoading}
                         settings={quickSettings}
                         onSettingsChange={patch => setQuickSettings(previous => ({ ...previous, ...patch }))}
                         onMaterialChange={file => void handleQuickMaterialChange(file)}
@@ -1300,7 +1305,7 @@ const Watermark: React.FC = () => {
                         onDeletePhoto={removePhoto}
                         onClearPhotos={clearPhotos}
                         onAddPhotos={onAddPhotos}
-                        onExport={handleApplyZipWatermark}
+                        exportControl={exportControl}
                         busy={busy}
                     />
                 ) : isMobile ? renderMobileUI() : renderDesktopUI()}

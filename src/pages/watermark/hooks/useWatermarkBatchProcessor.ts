@@ -26,7 +26,6 @@ interface UseWatermarkBatchProcessorOptions {
     copyrightStatement: string;
     quality: number;
     downloadMode?: WatermarkDownloadMode;
-    singleFileAsFile?: boolean;
     oversizeThresholdBytes?: number;
     onOversizedFiles?: (files: File[]) => void | Promise<void>;
     confirmOversizedFiles?: (payload: {
@@ -48,7 +47,6 @@ export function useWatermarkBatchProcessor({
     copyrightStatement,
     quality,
     downloadMode = 'zip',
-    singleFileAsFile = true,
     oversizeThresholdBytes = DEFAULT_OVERSIZE_THRESHOLD_BYTES,
     onOversizedFiles,
     confirmOversizedFiles,
@@ -252,7 +250,7 @@ export function useWatermarkBatchProcessor({
                 if (outputFiles.length) {
                     setLoading(true);
                     await downloadWatermarkOutputs(outputFiles, requestedDownloadMode ?? downloadMode, triggerDownload,
-                        percent => updateProgressSmoothly(90 + percent * 0.1), singleFileAsFile);
+                        percent => updateProgressSmoothly(90 + percent * 0.1));
                     updateProgressSmoothly(100);
                 }
 
@@ -296,7 +294,6 @@ export function useWatermarkBatchProcessor({
         },
         [
             downloadMode,
-            singleFileAsFile,
             quality,
             resetProgress,
             confirmOversizedFiles,

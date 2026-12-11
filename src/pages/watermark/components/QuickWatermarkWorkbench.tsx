@@ -1,12 +1,11 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import { Layer, Stage } from 'react-konva';
 import {
     ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight,
-    ArrowUp, ArrowUpLeft, ArrowUpRight, CircleDot, Download, Grid3X3, ImagePlus,
+    ArrowUp, ArrowUpLeft, ArrowUpRight, CircleDot, Grid3X3, ImagePlus,
 } from 'lucide-react';
 import ImageAssetPicker from '@/components/ImageAssetPicker';
-import { Button } from '@/components/ui/button';
 import type { ImageType } from '@/types';
 import { getImageOpaqueBounds } from '@/utils/watermark-editor';
 import { getQuickWatermarkPlacement, type QuickWatermarkSettings } from '../quick-watermark';
@@ -57,7 +56,6 @@ type QuickWatermarkWorkbenchProps = {
     photo: ImageType;
     material: HTMLImageElement | undefined;
     materialUrl: string;
-    materialLoading: boolean;
     settings: QuickWatermarkSettings;
     onSettingsChange: (patch: Partial<QuickWatermarkSettings>) => void;
     onMaterialChange: (file: File) => void;
@@ -65,7 +63,7 @@ type QuickWatermarkWorkbenchProps = {
     onDeletePhoto: (id: string) => void;
     onClearPhotos: () => void;
     onAddPhotos: (files: File[]) => Promise<void>;
-    onExport: () => void;
+    exportControl: ReactNode;
     busy: boolean;
 };
 
@@ -136,7 +134,7 @@ function QuickWatermarkPreview({ photo, material, settings, onSettingsChange }: 
 }
 
 export default function QuickWatermarkWorkbench(props: QuickWatermarkWorkbenchProps) {
-    const { photos, photo, material, materialUrl, materialLoading, settings, onSettingsChange } = props;
+    const { photos, photo, material, materialUrl, settings, onSettingsChange } = props;
 
     return (
         <section className="wm-quick-workbench" aria-label="快速加水印工作台">
@@ -211,13 +209,7 @@ export default function QuickWatermarkWorkbench(props: QuickWatermarkWorkbenchPr
                         <input aria-label="水印透明度" type="range" min={0} max={1} step={0.01} value={settings.opacity} onChange={event => onSettingsChange({ opacity: event.currentTarget.valueAsNumber })} />
                     </label>
                 </div>
-                <Button
-                    className="wm-quick-export"
-                    onClick={props.onExport}
-                    disabled={props.busy || !material || materialLoading}
-                >
-                    <Download size={16} /> 打包导出 {photos.length} 张
-                </Button>
+                <div className="wm-quick-export">{props.exportControl}</div>
             </div>
         </section>
     );

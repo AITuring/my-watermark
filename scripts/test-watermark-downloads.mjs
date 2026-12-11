@@ -52,15 +52,6 @@ test('a single image stays a direct download in ZIP mode', async () => {
     assert.equal(downloads[0], file);
 });
 
-test('quick export can keep a single image in a ZIP', async () => {
-    const downloads = [];
-    await api.downloadWatermarkOutputs([makeFile('single-mark.jpg', 'image')], 'zip', output => downloads.push(output), () => {}, false);
-    assert.equal(downloads.length, 1);
-    assert.equal(downloads[0].name, 'watermarks-1.zip');
-    const archive = await JSZip.loadAsync(await downloads[0].arrayBuffer());
-    assert.equal(await archive.file('single-mark.jpg').async('string'), 'image');
-});
-
 test('empty output does not trigger a download', async () => {
     for (const mode of ['zip', 'files']) await api.downloadWatermarkOutputs([], mode, () => assert.fail('unexpected download'), () => {});
 });
