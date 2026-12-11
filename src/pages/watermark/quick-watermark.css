@@ -147,20 +147,6 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
-    color: #fffaf2db;
-    filter: drop-shadow(0 0 1px #17130fe6);
-}
-
-.wm-quick-guide-horizontal {
-    position: absolute;
-    inset-inline: 0;
-    border-top: 1px dashed currentColor;
-}
-
-.wm-quick-guide-vertical {
-    position: absolute;
-    inset-block: 0;
-    border-left: 1px dashed currentColor;
 }
 
 .wm-quick-controls {

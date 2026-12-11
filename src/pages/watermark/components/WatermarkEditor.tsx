@@ -1,4 +1,5 @@
 import WatermarkBlurPreview from "./WatermarkBlurPreview";
+import WatermarkGuideLines from "./WatermarkGuideLines";
 import PreviewMinimap from "@/components/image-workbench/PreviewMinimap";
 import {WatermarkColorControl} from "./PreviewAppearanceControls";
 import PreviewZoomControl from "@/components/image-workbench/PreviewZoomControl";
@@ -17,7 +18,7 @@ import {
 } from "@/components/ui/select";
 import { ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, ChevronDown, CircleDot, GripVertical, Lightbulb, Move, Sparkles } from "lucide-react";
 
-import Konva from "konva";
+import type Konva from "konva";
 import { Stage, Layer, Image as KonvaImage, Transformer } from "react-konva";
 import useImage from "use-image";
 import { WatermarkPosition, MixedWatermarkConfig } from "@/types";
@@ -41,44 +42,6 @@ const WATERMARK_POSITION_OPTIONS = [
     {v: "bottom-mid", i: ArrowDown, t: "下"},
     {v: "bottom-right", i: ArrowDownRight, t: "右下"},
 ] as const;
-
-const drawGuideLines = (layer: Konva.Layer, stageWidth: number, stageHeight: number) => {
-    const lineStroke = "red";
-    const lineStrokeWidth = 1;
-    const dash = [4, 6];
-
-    // 清除旧的参考线
-    const oldLines = layer.find(".guide-line");
-    oldLines.forEach((line: Konva.Node) => line.destroy());
-
-    // 生成多条水平辅助线
-    for (let i = 1; i <= 3; i++) {
-        const yPos = (stageHeight / 4) * i;
-        const horizontalLine = new Konva.Line({
-            points: [0, yPos, stageWidth, yPos],
-            stroke: lineStroke,
-            strokeWidth: lineStrokeWidth,
-            dash: dash,
-            name: "guide-line", // 给参考线添加名称
-        });
-        layer.add(horizontalLine);
-    }
-
-    // 生成多条垂直辅助线
-    for (let i = 1; i <= 3; i++) {
-        const xPos = (stageWidth / 4) * i;
-        const verticalLine = new Konva.Line({
-            points: [xPos, 0, xPos, stageHeight],
-            stroke: lineStroke,
-            strokeWidth: lineStrokeWidth,
-            dash: dash,
-            name: "guide-line", // 给参考线添加名称
-        });
-        layer.add(verticalLine);
-    }
-
-    layer.batchDraw(); // 重新绘制图层以显示所有辅助线
-};
 
 interface DominantColor {
     color: string;
@@ -371,23 +334,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
         setColoredWatermarkUrl(watermarkColor || watermarkUrl);
     }, [watermarkColor, watermarkUrl]);
 
-    // 更新参考线的函数
-    const updateGuideLines = () => {
-        const stage = stageRef.current;
-        if (!stage) return;
-
-        const layer = stage.getLayers()[0];
-        if (!layer) return;
-        const guideLines = layer.find(".guide-line");
-        guideLines.forEach((line) => line.destroy());
-
-        drawGuideLines(
-            layer,
-            backgroundImageSize.width,
-            backgroundImageSize.height
-        );
-    };
-
     useLayoutEffect(() => {
         const container = containerRef.current;
         if (!container) return;
@@ -435,7 +381,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
                 backgroundImage.naturalHeight, previewBounds.width, previewBounds.height);
             setBackgroundImageSize({ width, height });
             setBackgroundScale(scale);
-            updateGuideLines();
             // setCurrentScale(1); // 重置为1，因为我们现在使用标准化比例
 
             // 计算水印的标准化比例 - 基于原图较短边的10%
@@ -482,19 +427,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
     //         });
     //     }
     // }, [watermarkImage, backgroundImage, watermarkStandardScale]);
-
-    useEffect(() => {
-        const stage = stageRef.current;
-        if (!stage) return;
-
-        const layer = stage.getLayers()[0];
-        if (!layer) return;
-        drawGuideLines(
-            layer,
-            backgroundImageSize.width,
-            backgroundImageSize.height
-        );
-    }, [backgroundImageSize.width, backgroundImageSize.height]);
 
     useEffect(() => {
         if (currentWatermarkPosition) {
@@ -1006,6 +938,7 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
                                 </>;
                             })()
                         )}
+                        <WatermarkGuideLines {...backgroundImageSize} />
                     </Layer>
                 </Stage>
                 {previewScale > 1 && backgroundImage && backgroundImageStatus === 'loaded' && (

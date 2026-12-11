@@ -1,5 +1,6 @@
-import { useRef } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
+import { Layer, Stage } from 'react-konva';
 import {
     ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight,
     ArrowUp, ArrowUpLeft, ArrowUpRight, CircleDot, Download, Grid3X3, ImagePlus,
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import type { ImageType } from '@/types';
 import { getImageOpaqueBounds } from '@/utils/watermark-editor';
 import { getQuickWatermarkPlacement, type QuickWatermarkSettings } from '../quick-watermark';
+import WatermarkGuideLines from './WatermarkGuideLines';
 
 const POSITIONS = [
     { label: '左上', icon: ArrowUpLeft, x: 0.03, y: 0.03 },
@@ -21,7 +23,34 @@ const POSITIONS = [
     { label: '下方', icon: ArrowDown, x: 0.5, y: 0.97 },
     { label: '右下', icon: ArrowDownRight, x: 0.97, y: 0.97 },
 ];
-const GUIDE_OFFSETS = ['25%', '50%', '75%'];
+
+const QuickWatermarkGuides = memo(function QuickWatermarkGuides() {
+    const overlay = useRef<HTMLDivElement>(null);
+    const [size, setSize] = useState({ width: 0, height: 0 });
+
+    useLayoutEffect(() => {
+        const element = overlay.current;
+        if (!element) return;
+        const measure = () => {
+            const { width, height } = element.getBoundingClientRect();
+            setSize(previous => previous.width === width && previous.height === height ? previous : { width, height });
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <div ref={overlay} className="wm-quick-guides" aria-hidden="true">
+            <Stage width={size.width} height={size.height} listening={false}>
+                <Layer listening={false}>
+                    <WatermarkGuideLines {...size} />
+                </Layer>
+            </Stage>
+        </div>
+    );
+});
 
 type QuickWatermarkWorkbenchProps = {
     photos: ImageType[];
@@ -100,16 +129,7 @@ function QuickWatermarkPreview({ photo, material, settings, onSettingsChange }: 
                         />
                     </div>
                 )}
-                {settings.showGuides && (
-                    <div className="wm-quick-guides" aria-hidden="true">
-                        {GUIDE_OFFSETS.map(offset => (
-                            <span key={offset} className="wm-quick-guide-horizontal" style={{ top: offset }} />
-                        ))}
-                        {GUIDE_OFFSETS.map(offset => (
-                            <span key={offset} className="wm-quick-guide-vertical" style={{ left: offset }} />
-                        ))}
-                    </div>
-                )}
+                {settings.showGuides && <QuickWatermarkGuides />}
             </div>
         </div>
     );

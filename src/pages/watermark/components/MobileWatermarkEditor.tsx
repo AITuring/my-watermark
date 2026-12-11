@@ -2,6 +2,7 @@ import WatermarkExportMenu from "@/components/image-workbench/ImageExportMenu";
 import WatermarkFontPicker from "./WatermarkFontPicker";
 import WatermarkLayoutControl from "./WatermarkLayoutControl";
 import WatermarkBlurPreview from "./WatermarkBlurPreview";
+import WatermarkGuideLines from "./WatermarkGuideLines";
 import WatermarkColorControl from "./WatermarkColorControl";
 import WatermarkTextInput from "./WatermarkTextInput";
 import { useStableWatermarkImage } from "../hooks/useStableWatermarkImage";
@@ -34,52 +35,13 @@ import {
     Move,
     Images,
 } from "lucide-react";
-import Konva from "konva";
+import type Konva from "konva";
 import ImageWithFixedWidth from "@/pages/watermark/components/ImageWithFixedWidth";
 import {
     getAdaptiveWatermarkRenderMetrics,
 } from "@/utils/watermark-editor";
 import { TRANSPARENT_WATERMARK_CONTRAST_OPACITY } from "@/utils/transparent-watermark";
 import { applyWatermarkLines, getWatermarkLineModel } from "../watermark-lines";
-
-// 绘制辅助线函数
-const drawGuideLines = (layer: Konva.Layer, width: number, height: number) => {
-    const lineStroke = "red";
-    const lineStrokeWidth = 1;
-    const dash = [4, 6];
-
-    // 清除旧的参考线
-    const oldLines = layer.find(".guide-line");
-    oldLines.forEach((line) => line.destroy());
-
-    // 生成多条水平辅助线
-    for (let i = 1; i <= 3; i++) {
-        const yPos = (height / 4) * i;
-        const horizontalLine = new Konva.Line({
-            points: [0, yPos, width, yPos],
-            stroke: lineStroke,
-            strokeWidth: lineStrokeWidth,
-            dash: dash,
-            name: "guide-line", // 给参考线添加名称
-        });
-        layer.add(horizontalLine);
-    }
-
-    // 生成多条垂直辅助线
-    for (let i = 1; i <= 3; i++) {
-        const xPos = (width / 4) * i;
-        const verticalLine = new Konva.Line({
-            points: [xPos, 0, xPos, height],
-            stroke: lineStroke,
-            strokeWidth: lineStrokeWidth,
-            dash: dash,
-            name: "guide-line", // 给参考线添加名称
-        });
-        layer.add(verticalLine);
-    }
-
-    layer.batchDraw(); // 重新绘制图层以显示所有辅助线
-};
 
 interface MobileWatermarkEditorProps {
     watermarkUrl: string;
@@ -266,7 +228,6 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     const watermarkRef = useRef<Konva.Image>(null);
     const transformerRef = useRef<Konva.Transformer>(null);
     const stageRef = useRef<Konva.Stage>(null);
-    const layerRef = useRef<Konva.Layer>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const previewAreaRef = useRef<HTMLDivElement>(null);
 
@@ -458,26 +419,6 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     }, [watermarkImage, backgroundImage, backgroundImageSize, currentWatermarkPosition]);
 
     // 绘制辅助线
-    useEffect(() => {
-        if (
-            layerRef.current &&
-            showGuideLines &&
-            backgroundImageSize.width > 0 &&
-            backgroundImageSize.height > 0
-        ) {
-            drawGuideLines(
-                layerRef.current,
-                backgroundImageSize.width,
-                backgroundImageSize.height
-            );
-        } else if (layerRef.current && !showGuideLines) {
-            // 清除辅助线
-            const oldLines = layerRef.current.find(".guide-line");
-            oldLines.forEach((line) => line.destroy());
-            layerRef.current.batchDraw();
-        }
-    }, [showGuideLines, backgroundImageSize, backgroundPreviewUrl]);
-
     // 修复：改进位置同步逻辑，避免冲突
     useEffect(() => {
         if (currentWatermarkPosition) {
@@ -898,7 +839,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                         maxHeight: "100%",
                     }}
                 >
-                    <Layer ref={layerRef}>
+                    <Layer>
                         {backgroundImage && (
                             <KonvaImage
                                 image={backgroundImage}
@@ -1017,6 +958,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                             ]}
                             rotationSnaps={[0, 90, 180, 270]}
                         />
+                        {showGuideLines && <WatermarkGuideLines {...backgroundImageSize} />}
                     </Layer>
                 </Stage>
             </div>
