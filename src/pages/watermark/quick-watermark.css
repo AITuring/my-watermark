@@ -56,6 +56,7 @@
 
 .wm-workbench-modes button:focus-visible,
 .wm-quick-positions button:focus-visible,
+.wm-quick-guide-toggle:focus-visible,
 .wm-quick-material-picker:focus-within,
 .wm-quick-sliders input:focus-visible {
     outline: 2px solid var(--quick-accent);
@@ -142,6 +143,26 @@
     user-select: none;
 }
 
+.wm-quick-guides {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    color: #fffaf2db;
+    filter: drop-shadow(0 0 1px #17130fe6);
+}
+
+.wm-quick-guide-horizontal {
+    position: absolute;
+    inset-inline: 0;
+    border-top: 1px dashed currentColor;
+}
+
+.wm-quick-guide-vertical {
+    position: absolute;
+    inset-block: 0;
+    border-left: 1px dashed currentColor;
+}
+
 .wm-quick-controls {
     grid-area: controls;
     display: flex;
@@ -185,6 +206,37 @@
     align-items: center;
     gap: 5px;
     font-size: 13px;
+}
+
+.wm-quick-position-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    margin-bottom: 8px;
+}
+
+.wm-quick-position-heading .wm-quick-label {
+    margin: 0;
+}
+
+.wm-quick-guide-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 0 6px;
+    border: 1px solid var(--quick-line);
+    border-radius: 5px;
+    color: var(--quick-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.wm-quick-guide-toggle[aria-pressed='true'] {
+    border-color: var(--quick-accent);
+    background: var(--quick-selected);
+    color: var(--quick-ink);
 }
 
 .wm-quick-positions {
@@ -308,6 +360,7 @@
     .wm-quick-label { margin-bottom: 4px; }
     .wm-quick-material-picker { min-height: 38px; padding: 4px 6px; }
     .wm-quick-material-picker img { width: 30px; height: 28px; }
+    .wm-quick-position-heading { margin-bottom: 4px; }
     .wm-quick-positions { grid-template-columns: repeat(3, 34px); }
     .wm-quick-sliders label { gap: 2px; }
 }

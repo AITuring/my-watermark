@@ -5,12 +5,14 @@ export type QuickWatermarkSettings = {
     anchor: { x: number; y: number };
     scale: number;
     opacity: number;
+    showGuides: boolean;
 };
 
 export const DEFAULT_QUICK_WATERMARK_SETTINGS: QuickWatermarkSettings = {
     anchor: { x: 0.97, y: 0.97 },
     scale: 1,
     opacity: 1,
+    showGuides: true,
 };
 
 export function getQuickWatermarkPlacement(photo: ImageType, material: HTMLImageElement, settings: QuickWatermarkSettings) {

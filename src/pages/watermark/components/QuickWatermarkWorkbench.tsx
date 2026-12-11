@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { PointerEvent } from 'react';
 import {
     ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight,
-    ArrowUp, ArrowUpLeft, ArrowUpRight, CircleDot, Download, ImagePlus,
+    ArrowUp, ArrowUpLeft, ArrowUpRight, CircleDot, Download, Grid3X3, ImagePlus,
 } from 'lucide-react';
 import ImageAssetPicker from '@/components/ImageAssetPicker';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ const POSITIONS = [
     { label: '下方', icon: ArrowDown, x: 0.5, y: 0.97 },
     { label: '右下', icon: ArrowDownRight, x: 0.97, y: 0.97 },
 ];
+const GUIDE_OFFSETS = ['25%', '50%', '75%'];
 
 type QuickWatermarkWorkbenchProps = {
     photos: ImageType[];
@@ -99,6 +100,16 @@ function QuickWatermarkPreview({ photo, material, settings, onSettingsChange }: 
                         />
                     </div>
                 )}
+                {settings.showGuides && (
+                    <div className="wm-quick-guides" aria-hidden="true">
+                        {GUIDE_OFFSETS.map(offset => (
+                            <span key={offset} className="wm-quick-guide-horizontal" style={{ top: offset }} />
+                        ))}
+                        {GUIDE_OFFSETS.map(offset => (
+                            <span key={offset} className="wm-quick-guide-vertical" style={{ left: offset }} />
+                        ))}
+                    </div>
+                )}
             </div>
         </div>
     );
@@ -145,7 +156,18 @@ export default function QuickWatermarkWorkbench(props: QuickWatermarkWorkbenchPr
                     </label>
                 </div>
                 <div className="wm-quick-position">
-                    <span className="wm-quick-label" id="wm-quick-position-label">位置</span>
+                    <div className="wm-quick-position-heading">
+                        <span className="wm-quick-label" id="wm-quick-position-label">位置</span>
+                        <button
+                            type="button"
+                            className="wm-quick-guide-toggle"
+                            aria-pressed={settings.showGuides}
+                            onClick={() => onSettingsChange({ showGuides: !settings.showGuides })}
+                        >
+                            <Grid3X3 size={13} aria-hidden="true" />
+                            参考线
+                        </button>
+                    </div>
                     <div className="wm-quick-positions" role="group" aria-labelledby="wm-quick-position-label">
                         {POSITIONS.map(({ label, icon: Icon, x, y }) => (
                             <button
