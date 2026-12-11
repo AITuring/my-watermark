@@ -1,3 +1,4 @@
+import { smoothTexture, normalizeTexture, needsTextureRecovery, textureDifference } from './texture-recovery';
 import { perspectiveSourceCrop, rectifyCanvas, type Point } from './perspective';
 import type LibRaw from 'libraw-wasm';
 import { needsShapeRecovery, shapeRecoverySize, restoreShapeCoordinates } from './shape-recovery';
@@ -98,6 +99,23 @@ export async function recognizeBrowser(file: File, layout: Layout, enhance: bool
                 ctx.putImageData(data,0,0);
                 try {const candidate=await engine.predict(improved,{textDetLimitSideLen:detectionLimit,textDetLimitType:'max',textRecScoreThresh:.55});if(recognitionQuality(candidate.items)>recognitionQuality(result.items))result=candidate;}
                 finally {improved.width=improved.height=1;}
+            }
+        }
+        if (enhance && needsTextureRecovery(result.items,image.width,image.height,mean,layout)) {
+            if(runGeneration!==generation)throw new Error('OCR 任务已取消。');
+            const context=image.getContext('2d')!;
+            const pixels=context.getImageData(0,0,image.width,image.height);
+            const smoothed=smoothTexture(pixels.data,image.width,image.height);
+            // Avoid another inference pass on smooth/plain backgrounds.
+            if(textureDifference(pixels.data,smoothed)>=6) {
+                progress('正在复核织物纹理背景上的文字…');
+                const cleaned=canvas(image.width,image.height);
+                try {
+                    pixels.data.set(normalizeTexture(smoothed));
+                    cleaned.getContext('2d')!.putImageData(pixels,0,0);
+                    const candidate=await engine.predict(cleaned,{textDetLimitSideLen:detectionLimit,textDetLimitType:'max',textRecScoreThresh:.55});
+                    if(candidate.items.length===result.items.length && recognitionQuality(candidate.items)>recognitionQuality(result.items)*1.03)result=candidate;
+                } finally {cleaned.width=cleaned.height=1;}
             }
         }
         if (!fineDetail && enhance && needsShapeRecovery(result.items,image.width,image.height,mean,layout)) {

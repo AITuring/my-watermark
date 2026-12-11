@@ -84,3 +84,26 @@ assert.ok(recognitionQuality(compressed.after)>recognitionQuality(compressed.bef
 assert.ok(restored.some(item=>item.text==='陕西西安焦村十六国墓M34出土'));
 const bounded=shapeRecoverySize(2400,1600,3);assert.ok(bounded.width*bounded.height<=6_000_000);assert.ok(Math.max(bounded.width,bounded.height)<=4096);
 console.log('Compressed Chinese label retry gating, pixel limits and original-coordinate mapping passed');
+
+const textureSource=await readFile(new URL('../src/pages/ocr/texture-recovery.ts',import.meta.url),'utf8');
+const textureCode=ts.transpileModule(textureSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
+const {smoothTexture,normalizeTexture,needsTextureRecovery,textureDifference}=await import(`data:text/javascript;base64,${Buffer.from(textureCode).toString('base64')}`);
+const textured=JSON.parse(await readFile(new URL('./fixtures/ocr/textured-label.json',import.meta.url),'utf8'));
+assert.ok(needsTextureRecovery(textured.before,textured.width,textured.height,50,'auto'));
+assert.equal(needsTextureRecovery(textured.before,textured.width,textured.height,50,'vertical'),false);
+assert.equal(needsTextureRecovery(textured.before,textured.width,textured.height,150,'auto'),false);
+assert.equal(needsTextureRecovery(textured.before,4096,4096,50,'auto'),false);
+assert.equal(textured.after.length,textured.before.length);
+assert.ok(recognitionQuality(textured.after)>recognitionQuality(textured.before)*1.03);
+assert.ok(textured.after.some(item=>item.text==='1957年河南信阳长台关出土'));
+assert.ok(textured.after.some(item=>item.text==='Warring States period (475-221 BCE'));
+const uniform=Uint8ClampedArray.from({length:8*8*4},(_,i)=>i%4===3?255:60);
+assert.deepEqual(smoothTexture(uniform,8,8),uniform);
+assert.deepEqual(normalizeTexture(uniform.slice()),uniform);
+assert.equal(textureDifference(uniform,smoothTexture(uniform,8,8)),0);
+const stripes=uniform.slice();for(let y=0;y<8;y++)for(let x=0;x<8;x++)for(let c=0;c<3;c++)stripes[(y*8+x)*4+c]=y%2?180:20;
+const clean=smoothTexture(stripes,8,8);
+assert.ok(textureDifference(stripes,clean)>6);
+for(let i=3;i<clean.length;i+=4)assert.equal(clean[i],255);
+assert.equal(stripes[0],20,'Preprocessing must not alter source pixels');
+console.log('Textured label recovery, conservative gating, pixel smoothing and contrast checks passed');
