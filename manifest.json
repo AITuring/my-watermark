@@ -1,0 +1,1358 @@
+{
+  "_FileSaver.min-DgidzeEh.js": {
+    "file": "assets/FileSaver.min-DgidzeEh.js",
+    "name": "FileSaver.min",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ]
+  },
+  "_ImageAssetPicker-B7VLFY3U.js": {
+    "file": "assets/ImageAssetPicker-B7VLFY3U.js",
+    "name": "ImageAssetPicker",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_image-tool-common-B6-hUVAS.js",
+      "_ImageUploader-BmXrYDn3.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js"
+    ],
+    "css": [
+      "assets/ImageAssetPicker-CX1ayJbk.css"
+    ]
+  },
+  "_ImageAssetPicker-CX1ayJbk.css": {
+    "file": "assets/ImageAssetPicker-CX1ayJbk.css",
+    "src": "_ImageAssetPicker-CX1ayJbk.css"
+  },
+  "_ImageExportMenu-B9GDddiT.css": {
+    "file": "assets/ImageExportMenu-B9GDddiT.css",
+    "src": "_ImageExportMenu-B9GDddiT.css"
+  },
+  "_ImageExportMenu-Cvt3Pvpd.js": {
+    "file": "assets/ImageExportMenu-Cvt3Pvpd.js",
+    "name": "ImageExportMenu",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "css": [
+      "assets/ImageExportMenu-B9GDddiT.css"
+    ]
+  },
+  "_ImageUploader-BmXrYDn3.js": {
+    "file": "assets/ImageUploader-BmXrYDn3.js",
+    "name": "ImageUploader",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_index-CqFjp46U.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ]
+  },
+  "_ImageWorkbench-C2pavZQN.js": {
+    "file": "assets/ImageWorkbench-C2pavZQN.js",
+    "name": "ImageWorkbench",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ]
+  },
+  "_PanelCard-BtW52o5d.js": {
+    "file": "assets/PanelCard-BtW52o5d.js",
+    "name": "PanelCard",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ]
+  },
+  "_PreviewMinimap-BHgP4u1j.js": {
+    "file": "assets/PreviewMinimap-BHgP4u1j.js",
+    "name": "PreviewMinimap",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "css": [
+      "assets/PreviewMinimap-Dorwl-ig.css"
+    ]
+  },
+  "_PreviewMinimap-Dorwl-ig.css": {
+    "file": "assets/PreviewMinimap-Dorwl-ig.css",
+    "src": "_PreviewMinimap-Dorwl-ig.css"
+  },
+  "_SettingsSection-DC0kBnHK.js": {
+    "file": "assets/SettingsSection-DC0kBnHK.js",
+    "name": "SettingsSection",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ]
+  },
+  "_SliderNumberField-_ESJKgm9.js": {
+    "file": "assets/SliderNumberField-_ESJKgm9.js",
+    "name": "SliderNumberField",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js"
+    ]
+  },
+  "_ThreeLanding-BuVj_qLU.js": {
+    "file": "assets/ThreeLanding-BuVj_qLU.js",
+    "name": "ThreeLanding",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_rows-CsWkzg9i.js"
+    ],
+    "dynamicImports": [
+      "src/components/LandingScene.tsx"
+    ],
+    "css": [
+      "assets/ThreeLanding-DmSUhwP1.css"
+    ]
+  },
+  "_ThreeLanding-DmSUhwP1.css": {
+    "file": "assets/ThreeLanding-DmSUhwP1.css",
+    "src": "_ThreeLanding-DmSUhwP1.css"
+  },
+  "_UTIF-BhGNiKly.js": {
+    "file": "assets/UTIF-BhGNiKly.js",
+    "name": "UTIF",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "__commonjs-dynamic-modules-BHR_E30J.js"
+    ]
+  },
+  "_UploadEmptyState-CgYDAcBp.js": {
+    "file": "assets/UploadEmptyState-CgYDAcBp.js",
+    "name": "UploadEmptyState",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ]
+  },
+  "__commonjs-dynamic-modules-BHR_E30J.js": {
+    "file": "assets/_commonjs-dynamic-modules-BHR_E30J.js",
+    "name": "_commonjs-dynamic-modules"
+  },
+  "_app-runtime-D5Q8YX4Y.js": {
+    "file": "assets/app-runtime-D5Q8YX4Y.js",
+    "name": "app-runtime"
+  },
+  "_asset-url-B3sudRdq.js": {
+    "file": "assets/asset-url-B3sudRdq.js",
+    "name": "asset-url"
+  },
+  "_iconify-BtLELa7E.js": {
+    "file": "assets/iconify-BtLELa7E.js",
+    "name": "iconify",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ]
+  },
+  "_image-tool-common-B6-hUVAS.js": {
+    "file": "assets/image-tool-common-B6-hUVAS.js",
+    "name": "image-tool-common",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "dynamicImports": [
+      "node_modules/html2canvas/dist/html2canvas.esm.js",
+      "_jszip.min-DTKJriKx.js",
+      "_FileSaver.min-DgidzeEh.js",
+      "node_modules/browser-image-compression/dist/browser-image-compression.mjs",
+      "node_modules/exifreader/src/exif-reader.js"
+    ]
+  },
+  "_index-BM3NxDkJ.js": {
+    "file": "assets/index-BM3NxDkJ.js",
+    "name": "index",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "index.html",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_index-Bmh-z9B2.js",
+      "_PreviewMinimap-BHgP4u1j.js",
+      "_ImageAssetPicker-B7VLFY3U.js",
+      "_ImageUploader-BmXrYDn3.js",
+      "_iconify-BtLELa7E.js",
+      "_ImageExportMenu-Cvt3Pvpd.js",
+      "_image-tool-common-B6-hUVAS.js"
+    ],
+    "dynamicImports": [
+      "src/utils/watermark-processing.ts",
+      "src/utils/watermark-processing.ts",
+      "src/utils/image-loading.ts",
+      "src/utils/watermark-processing.ts"
+    ],
+    "css": [
+      "assets/index-hbETYpQJ.css"
+    ]
+  },
+  "_index-Bmh-z9B2.js": {
+    "file": "assets/index-Bmh-z9B2.js",
+    "name": "index",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ]
+  },
+  "_index-BxoZzdJ0.css": {
+    "file": "assets/index-BxoZzdJ0.css",
+    "src": "_index-BxoZzdJ0.css"
+  },
+  "_index-CTXDztL3.js": {
+    "file": "assets/index-CTXDztL3.js",
+    "name": "index",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "__commonjs-dynamic-modules-BHR_E30J.js"
+    ]
+  },
+  "_index-CjjdHrw_.css": {
+    "file": "assets/index-CjjdHrw_.css",
+    "src": "_index-CjjdHrw_.css"
+  },
+  "_index-CqFjp46U.js": {
+    "file": "assets/index-CqFjp46U.js",
+    "name": "index",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ]
+  },
+  "_index-D4QqG0Sl.js": {
+    "file": "assets/index-D4QqG0Sl.js",
+    "name": "index",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ]
+  },
+  "_index-JUz6h9sI.js": {
+    "file": "assets/index-JUz6h9sI.js",
+    "name": "index",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_asset-url-B3sudRdq.js"
+    ],
+    "dynamicImports": [
+      "src/pages/song-paintings/share.ts"
+    ],
+    "css": [
+      "assets/index-BxoZzdJ0.css"
+    ]
+  },
+  "_index-hbETYpQJ.css": {
+    "file": "assets/index-hbETYpQJ.css",
+    "src": "_index-hbETYpQJ.css"
+  },
+  "_index-wMtAJ6OT.js": {
+    "file": "assets/index-wMtAJ6OT.js",
+    "name": "index",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_three.module-Z8VM4Xgd.js",
+      "_asset-url-B3sudRdq.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "dynamicImports": [
+      "src/pages/river/openScene.ts"
+    ],
+    "css": [
+      "assets/index-CjjdHrw_.css"
+    ]
+  },
+  "_jszip.min-DTKJriKx.js": {
+    "file": "assets/jszip.min-DTKJriKx.js",
+    "name": "jszip.min",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "__commonjs-dynamic-modules-BHR_E30J.js"
+    ]
+  },
+  "_large-image-DzejydyV.js": {
+    "file": "assets/large-image-DzejydyV.js",
+    "name": "large-image",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_load-amap-DQbTg47X.js": {
+    "file": "assets/load-amap-DQbTg47X.js",
+    "name": "load-amap",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ]
+  },
+  "_proxy-DbJB-mu5.js": {
+    "file": "assets/proxy-DbJB-mu5.js",
+    "name": "proxy",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ]
+  },
+  "_rows-CsWkzg9i.js": {
+    "file": "assets/rows-CsWkzg9i.js",
+    "name": "rows",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ]
+  },
+  "_services-tBe1OvWk.js": {
+    "file": "assets/services-tBe1OvWk.js",
+    "name": "services",
+    "imports": [
+      "index.html",
+      "_image-tool-common-B6-hUVAS.js",
+      "_large-image-DzejydyV.js"
+    ]
+  },
+  "_three.module-Z8VM4Xgd.js": {
+    "file": "assets/three.module-Z8VM4Xgd.js",
+    "name": "three.module"
+  },
+  "_types-vXuzFE4l.js": {
+    "file": "assets/types-vXuzFE4l.js",
+    "name": "types"
+  },
+  "_ui-controls-CjCqyv_M.js": {
+    "file": "assets/ui-controls-CjCqyv_M.js",
+    "name": "ui-controls",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ]
+  },
+  "_ui-primitives-YVrAf7XA.js": {
+    "file": "assets/ui-primitives-YVrAf7XA.js",
+    "name": "ui-primitives",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ]
+  },
+  "_useImageExport-C6GFUESA.js": {
+    "file": "assets/useImageExport-C6GFUESA.js",
+    "name": "useImageExport",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_image-tool-common-B6-hUVAS.js"
+    ]
+  },
+  "_usePreviewImage-BI234thP.js": {
+    "file": "assets/usePreviewImage-BI234thP.js",
+    "name": "usePreviewImage",
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ]
+  },
+  "index.html": {
+    "file": "assets/index-szEuHOSf.js",
+    "name": "index",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "dynamicImports": [
+      "_index-BM3NxDkJ.js",
+      "src/pages/puzzle/index.tsx",
+      "src/pages/photo-exif/index.tsx",
+      "src/pages/ocr/index.tsx",
+      "src/pages/people-sort/index.tsx",
+      "src/pages/mosaic/index.tsx",
+      "src/pages/compress/index.tsx",
+      "src/pages/batch-workbench/index.tsx",
+      "src/pages/color-match/index.tsx",
+      "src/pages/google-photo/index.tsx",
+      "src/pages/split/index.tsx",
+      "src/pages/crop/index.tsx",
+      "_index-JUz6h9sI.js",
+      "src/pages/song-paintings/personal.tsx",
+      "src/pages/wenwu/index.tsx",
+      "src/pages/relics/index.tsx",
+      "src/pages/collage/index.tsx",
+      "src/pages/rename/index.tsx",
+      "src/pages/gallery/index.tsx",
+      "src/pages/calendar/index.tsx",
+      "src/pages/museum/index.tsx",
+      "src/pages/museum-events/index.tsx",
+      "_index-wMtAJ6OT.js",
+      "src/pages/ancient-waves/index.tsx",
+      "src/pages/usage/index.tsx",
+      "src/pages/landing/index.tsx"
+    ],
+    "css": [
+      "assets/index-CoWQ708V.css"
+    ]
+  },
+  "node_modules/@vladmandic/face-api/dist/face-api.esm.js": {
+    "file": "assets/face-api.esm-Cu1rYcX4.js",
+    "name": "face-api.esm",
+    "src": "node_modules/@vladmandic/face-api/dist/face-api.esm.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/browser-image-compression/dist/browser-image-compression.mjs": {
+    "file": "assets/browser-image-compression-Dzd0jNqw.js",
+    "name": "browser-image-compression",
+    "src": "node_modules/browser-image-compression/dist/browser-image-compression.mjs",
+    "isDynamicEntry": true
+  },
+  "node_modules/exifreader/src/exif-reader.js": {
+    "file": "assets/exif-reader-zJ4FBwtm.js",
+    "name": "exif-reader",
+    "src": "node_modules/exifreader/src/exif-reader.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/html2canvas/dist/html2canvas.esm.js": {
+    "file": "assets/html2canvas.esm-BJJ5nGCg.js",
+    "name": "html2canvas.esm",
+    "src": "node_modules/html2canvas/dist/html2canvas.esm.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/qrcode-generator/dist/qrcode.mjs": {
+    "file": "assets/qrcode-wQ3lcqIM.js",
+    "name": "qrcode",
+    "src": "node_modules/qrcode-generator/dist/qrcode.mjs",
+    "isDynamicEntry": true
+  },
+  "src/assets/era/thumbnails/三国.webp": {
+    "file": "assets/三国-CYXkVJWa.webp",
+    "src": "src/assets/era/thumbnails/三国.webp"
+  },
+  "src/assets/era/thumbnails/东晋.webp": {
+    "file": "assets/东晋-hKAobMbB.webp",
+    "src": "src/assets/era/thumbnails/东晋.webp"
+  },
+  "src/assets/era/thumbnails/东汉-铜奔马.webp": {
+    "file": "assets/东汉-铜奔马-Cdcko4RH.webp",
+    "src": "src/assets/era/thumbnails/东汉-铜奔马.webp"
+  },
+  "src/assets/era/thumbnails/东汉.webp": {
+    "file": "assets/东汉-BF5jBctx.webp",
+    "src": "src/assets/era/thumbnails/东汉.webp"
+  },
+  "src/assets/era/thumbnails/五代-耀州窑倒流壶.webp": {
+    "file": "assets/五代-耀州窑倒流壶-CCvTfGtJ.webp",
+    "src": "src/assets/era/thumbnails/五代-耀州窑倒流壶.webp"
+  },
+  "src/assets/era/thumbnails/五代.webp": {
+    "file": "assets/五代-Dy6Ex8ia.webp",
+    "src": "src/assets/era/thumbnails/五代.webp"
+  },
+  "src/assets/era/thumbnails/元.webp": {
+    "file": "assets/元-C8coZm9E.webp",
+    "src": "src/assets/era/thumbnails/元.webp"
+  },
+  "src/assets/era/thumbnails/北宋-汝窑天青釉弦纹樽.webp": {
+    "file": "assets/北宋-汝窑天青釉弦纹樽-BAD0ExYv.webp",
+    "src": "src/assets/era/thumbnails/北宋-汝窑天青釉弦纹樽.webp"
+  },
+  "src/assets/era/thumbnails/北宋.webp": {
+    "file": "assets/北宋-BZoG86YJ.webp",
+    "src": "src/assets/era/thumbnails/北宋.webp"
+  },
+  "src/assets/era/thumbnails/北燕.webp": {
+    "file": "assets/北燕-YWaNPbCD.webp",
+    "src": "src/assets/era/thumbnails/北燕.webp"
+  },
+  "src/assets/era/thumbnails/北魏.webp": {
+    "file": "assets/北魏-BrsbQq0h.webp",
+    "src": "src/assets/era/thumbnails/北魏.webp"
+  },
+  "src/assets/era/thumbnails/北齐.webp": {
+    "file": "assets/北齐-DyWFxfFH.webp",
+    "src": "src/assets/era/thumbnails/北齐.webp"
+  },
+  "src/assets/era/thumbnails/南宋.webp": {
+    "file": "assets/南宋-DPOgfv_V.webp",
+    "src": "src/assets/era/thumbnails/南宋.webp"
+  },
+  "src/assets/era/thumbnails/南朝.webp": {
+    "file": "assets/南朝-CVJ-71HM.webp",
+    "src": "src/assets/era/thumbnails/南朝.webp"
+  },
+  "src/assets/era/thumbnails/唐-三彩骆驼载乐俑.webp": {
+    "file": "assets/唐-三彩骆驼载乐俑-DnTd9h6B.webp",
+    "src": "src/assets/era/thumbnails/唐-三彩骆驼载乐俑.webp"
+  },
+  "src/assets/era/thumbnails/唐-舞马衔杯银壶.webp": {
+    "file": "assets/唐-舞马衔杯银壶-CrftvWoh.webp",
+    "src": "src/assets/era/thumbnails/唐-舞马衔杯银壶.webp"
+  },
+  "src/assets/era/thumbnails/唐-舞马银壶与兽首玛瑙杯.webp": {
+    "file": "assets/唐-舞马银壶与兽首玛瑙杯-BzfG7rxN.webp",
+    "src": "src/assets/era/thumbnails/唐-舞马银壶与兽首玛瑙杯.webp"
+  },
+  "src/assets/era/thumbnails/唐-镶金兽首玛瑙杯.webp": {
+    "file": "assets/唐-镶金兽首玛瑙杯-DQ0r1iZ1.webp",
+    "src": "src/assets/era/thumbnails/唐-镶金兽首玛瑙杯.webp"
+  },
+  "src/assets/era/thumbnails/唐-青釉凤首龙柄壶.webp": {
+    "file": "assets/唐-青釉凤首龙柄壶-Bc7_ghVW.webp",
+    "src": "src/assets/era/thumbnails/唐-青釉凤首龙柄壶.webp"
+  },
+  "src/assets/era/thumbnails/唐.webp": {
+    "file": "assets/唐-BeLf6L8O.webp",
+    "src": "src/assets/era/thumbnails/唐.webp"
+  },
+  "src/assets/era/thumbnails/商-三星堆青铜神树.webp": {
+    "file": "assets/商-三星堆青铜神树-6Rhh4mwH.webp",
+    "src": "src/assets/era/thumbnails/商-三星堆青铜神树.webp"
+  },
+  "src/assets/era/thumbnails/商-后母戊鼎与四羊方尊.webp": {
+    "file": "assets/商-后母戊鼎与四羊方尊-BHfYYSxr.webp",
+    "src": "src/assets/era/thumbnails/商-后母戊鼎与四羊方尊.webp"
+  },
+  "src/assets/era/thumbnails/商.webp": {
+    "file": "assets/商-DvatYWsy.webp",
+    "src": "src/assets/era/thumbnails/商.webp"
+  },
+  "src/assets/era/thumbnails/夏.webp": {
+    "file": "assets/夏-Brdu8uny.webp",
+    "src": "src/assets/era/thumbnails/夏.webp"
+  },
+  "src/assets/era/thumbnails/战国-曾侯乙尊盘.webp": {
+    "file": "assets/战国-曾侯乙尊盘-38QPsLJp.webp",
+    "src": "src/assets/era/thumbnails/战国-曾侯乙尊盘.webp"
+  },
+  "src/assets/era/thumbnails/战国-曾侯乙编钟.webp": {
+    "file": "assets/战国-曾侯乙编钟-CVHLVNLC.webp",
+    "src": "src/assets/era/thumbnails/战国-曾侯乙编钟.webp"
+  },
+  "src/assets/era/thumbnails/战国-水晶杯.webp": {
+    "file": "assets/战国-水晶杯-D7E1WAiu.webp",
+    "src": "src/assets/era/thumbnails/战国-水晶杯.webp"
+  },
+  "src/assets/era/thumbnails/战国.webp": {
+    "file": "assets/战国-DwyUsN9M.webp",
+    "src": "src/assets/era/thumbnails/战国.webp"
+  },
+  "src/assets/era/thumbnails/新石器时代-红山玉龙.webp": {
+    "file": "assets/新石器时代-红山玉龙-Bk2tMSw2.webp",
+    "src": "src/assets/era/thumbnails/新石器时代-红山玉龙.webp"
+  },
+  "src/assets/era/thumbnails/新石器时代.webp": {
+    "file": "assets/新石器时代-DcvUOhA2.webp",
+    "src": "src/assets/era/thumbnails/新石器时代.webp"
+  },
+  "src/assets/era/thumbnails/明.webp": {
+    "file": "assets/明-D64JJOGC.webp",
+    "src": "src/assets/era/thumbnails/明.webp"
+  },
+  "src/assets/era/thumbnails/春秋-越王勾践剑.webp": {
+    "file": "assets/春秋-越王勾践剑-BBSseYta.webp",
+    "src": "src/assets/era/thumbnails/春秋-越王勾践剑.webp"
+  },
+  "src/assets/era/thumbnails/春秋.webp": {
+    "file": "assets/春秋-DhWuzT5f.webp",
+    "src": "src/assets/era/thumbnails/春秋.webp"
+  },
+  "src/assets/era/thumbnails/清.webp": {
+    "file": "assets/清-CM_oBq6l.webp",
+    "src": "src/assets/era/thumbnails/清.webp"
+  },
+  "src/assets/era/thumbnails/秦.webp": {
+    "file": "assets/秦-DekSLXxw.webp",
+    "src": "src/assets/era/thumbnails/秦.webp"
+  },
+  "src/assets/era/thumbnails/西周-何尊.webp": {
+    "file": "assets/西周-何尊-BDCL98tB.webp",
+    "src": "src/assets/era/thumbnails/西周-何尊.webp"
+  },
+  "src/assets/era/thumbnails/西周.webp": {
+    "file": "assets/西周-CHF3prSv.webp",
+    "src": "src/assets/era/thumbnails/西周.webp"
+  },
+  "src/assets/era/thumbnails/西夏.webp": {
+    "file": "assets/西夏-Dn81GN6R.webp",
+    "src": "src/assets/era/thumbnails/西夏.webp"
+  },
+  "src/assets/era/thumbnails/西晋.webp": {
+    "file": "assets/西晋-B3gIqL9L.webp",
+    "src": "src/assets/era/thumbnails/西晋.webp"
+  },
+  "src/assets/era/thumbnails/西汉-刘胜金缕玉衣.webp": {
+    "file": "assets/西汉-刘胜金缕玉衣-lfRtyJ2v.webp",
+    "src": "src/assets/era/thumbnails/西汉-刘胜金缕玉衣.webp"
+  },
+  "src/assets/era/thumbnails/西汉-长信宫灯.webp": {
+    "file": "assets/西汉-长信宫灯-apY9nmE8.webp",
+    "src": "src/assets/era/thumbnails/西汉-长信宫灯.webp"
+  },
+  "src/assets/era/thumbnails/西汉.webp": {
+    "file": "assets/西汉-BLRs4a5h.webp",
+    "src": "src/assets/era/thumbnails/西汉.webp"
+  },
+  "src/assets/era/thumbnails/隋.webp": {
+    "file": "assets/隋-DB0rBEhL.webp",
+    "src": "src/assets/era/thumbnails/隋.webp"
+  },
+  "src/assets/history/thumbnails/split_001.webp": {
+    "file": "assets/split_001-BQ5Jtk8Y.webp",
+    "src": "src/assets/history/thumbnails/split_001.webp"
+  },
+  "src/assets/history/thumbnails/split_002.webp": {
+    "file": "assets/split_002-CFJf7fzu.webp",
+    "src": "src/assets/history/thumbnails/split_002.webp"
+  },
+  "src/assets/history/thumbnails/split_003.webp": {
+    "file": "assets/split_003-BVSh-UKy.webp",
+    "src": "src/assets/history/thumbnails/split_003.webp"
+  },
+  "src/assets/history/thumbnails/split_004.webp": {
+    "file": "assets/split_004-CouT561-.webp",
+    "src": "src/assets/history/thumbnails/split_004.webp"
+  },
+  "src/assets/history/thumbnails/split_005.webp": {
+    "file": "assets/split_005-VBSEDlzs.webp",
+    "src": "src/assets/history/thumbnails/split_005.webp"
+  },
+  "src/assets/history/thumbnails/split_006.webp": {
+    "file": "assets/split_006-CEPbtJ1n.webp",
+    "src": "src/assets/history/thumbnails/split_006.webp"
+  },
+  "src/assets/history/thumbnails/split_007.webp": {
+    "file": "assets/split_007-BO_no7Kx.webp",
+    "src": "src/assets/history/thumbnails/split_007.webp"
+  },
+  "src/assets/history/thumbnails/split_008.webp": {
+    "file": "assets/split_008-Dp4am91V.webp",
+    "src": "src/assets/history/thumbnails/split_008.webp"
+  },
+  "src/assets/history/thumbnails/split_009.webp": {
+    "file": "assets/split_009-DxHIw7Vf.webp",
+    "src": "src/assets/history/thumbnails/split_009.webp"
+  },
+  "src/assets/history/thumbnails/split_010.webp": {
+    "file": "assets/split_010-D3c87REv.webp",
+    "src": "src/assets/history/thumbnails/split_010.webp"
+  },
+  "src/assets/history/thumbnails/split_011.webp": {
+    "file": "assets/split_011-D_qjZHTu.webp",
+    "src": "src/assets/history/thumbnails/split_011.webp"
+  },
+  "src/assets/history/thumbnails/split_012.webp": {
+    "file": "assets/split_012-nN7M1rJf.webp",
+    "src": "src/assets/history/thumbnails/split_012.webp"
+  },
+  "src/assets/history/thumbnails/split_013.webp": {
+    "file": "assets/split_013-CNEe85Vc.webp",
+    "src": "src/assets/history/thumbnails/split_013.webp"
+  },
+  "src/assets/history/thumbnails/split_014.webp": {
+    "file": "assets/split_014-HmkDxa1W.webp",
+    "src": "src/assets/history/thumbnails/split_014.webp"
+  },
+  "src/assets/history/thumbnails/split_015.webp": {
+    "file": "assets/split_015-CmkVWDif.webp",
+    "src": "src/assets/history/thumbnails/split_015.webp"
+  },
+  "src/assets/history/thumbnails/split_016.webp": {
+    "file": "assets/split_016-B8J1u3PC.webp",
+    "src": "src/assets/history/thumbnails/split_016.webp"
+  },
+  "src/assets/history/thumbnails/split_017.webp": {
+    "file": "assets/split_017-DyBHCZSv.webp",
+    "src": "src/assets/history/thumbnails/split_017.webp"
+  },
+  "src/assets/history/thumbnails/split_018.webp": {
+    "file": "assets/split_018-BH0-udtP.webp",
+    "src": "src/assets/history/thumbnails/split_018.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/书法.webp": {
+    "file": "assets/书法-DXIA3suG.webp",
+    "src": "src/assets/wenwu-type/thumbnails/书法.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/书籍.webp": {
+    "file": "assets/书籍-DGvuCP8X.webp",
+    "src": "src/assets/wenwu-type/thumbnails/书籍.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/壁画.webp": {
+    "file": "assets/壁画-CDKlPH6V.webp",
+    "src": "src/assets/wenwu-type/thumbnails/壁画.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/服饰.webp": {
+    "file": "assets/服饰-DRFhg3z1.webp",
+    "src": "src/assets/wenwu-type/thumbnails/服饰.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/木雕.webp": {
+    "file": "assets/木雕-9PRbjfh3.webp",
+    "src": "src/assets/wenwu-type/thumbnails/木雕.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/漆器.webp": {
+    "file": "assets/漆器-Cug6NBLu.webp",
+    "src": "src/assets/wenwu-type/thumbnails/漆器.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/玉器.webp": {
+    "file": "assets/玉器-qegfcBH_.webp",
+    "src": "src/assets/wenwu-type/thumbnails/玉器.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/玻璃.webp": {
+    "file": "assets/玻璃-bWQMrngZ.webp",
+    "src": "src/assets/wenwu-type/thumbnails/玻璃.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/石刻.webp": {
+    "file": "assets/石刻-BZVoBz-s.webp",
+    "src": "src/assets/wenwu-type/thumbnails/石刻.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/绘画.webp": {
+    "file": "assets/绘画-_NIwt696.webp",
+    "src": "src/assets/wenwu-type/thumbnails/绘画.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/象牙.webp": {
+    "file": "assets/象牙-4eiHyQg3.webp",
+    "src": "src/assets/wenwu-type/thumbnails/象牙.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/金银.webp": {
+    "file": "assets/金银-Bv4v08mr.webp",
+    "src": "src/assets/wenwu-type/thumbnails/金银.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/陶瓷.webp": {
+    "file": "assets/陶瓷-Bj8Ct0Fc.webp",
+    "src": "src/assets/wenwu-type/thumbnails/陶瓷.webp"
+  },
+  "src/assets/wenwu-type/thumbnails/青铜.webp": {
+    "file": "assets/青铜-b5ukR0g2.webp",
+    "src": "src/assets/wenwu-type/thumbnails/青铜.webp"
+  },
+  "src/components/LandingScene.tsx": {
+    "file": "assets/LandingScene-_y4u3nZX.js",
+    "name": "LandingScene",
+    "src": "src/components/LandingScene.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_three.module-Z8VM4Xgd.js",
+      "_index-Bmh-z9B2.js"
+    ]
+  },
+  "src/pages/ancient-waves/index.tsx": {
+    "file": "assets/ancient-waves-BiUq_rGK.js",
+    "name": "ancient-waves",
+    "src": "src/pages/ancient-waves/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_three.module-Z8VM4Xgd.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "css": [
+      "assets/ancient-waves-BGWoS-8Q.css"
+    ]
+  },
+  "src/pages/batch-workbench/index.tsx": {
+    "file": "assets/batch-workbench-DbyJOQAC.js",
+    "name": "batch-workbench",
+    "src": "src/pages/batch-workbench/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ImageWorkbench-C2pavZQN.js",
+      "_image-tool-common-B6-hUVAS.js",
+      "_index-CqFjp46U.js",
+      "index.html",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_types-vXuzFE4l.js",
+      "_services-tBe1OvWk.js",
+      "_large-image-DzejydyV.js"
+    ]
+  },
+  "src/pages/calendar/index.tsx": {
+    "file": "assets/calendar-CpPLiTZa.js",
+    "name": "calendar",
+    "src": "src/pages/calendar/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_proxy-DbJB-mu5.js"
+    ]
+  },
+  "src/pages/collage/index.tsx": {
+    "file": "assets/collage-CeaWoNfe.js",
+    "name": "collage",
+    "src": "src/pages/collage/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_image-tool-common-B6-hUVAS.js",
+      "_asset-url-B3sudRdq.js",
+      "index.html",
+      "_ImageUploader-BmXrYDn3.js",
+      "_large-image-DzejydyV.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_index-CqFjp46U.js"
+    ],
+    "css": [
+      "assets/collage-DB-g7GlH.css"
+    ]
+  },
+  "src/pages/color-match/index.tsx": {
+    "file": "assets/color-match-B2_WfNue.js",
+    "name": "color-match",
+    "src": "src/pages/color-match/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_index-CqFjp46U.js",
+      "index.html",
+      "_image-tool-common-B6-hUVAS.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js"
+    ],
+    "css": [
+      "assets/color-match-DK1mASJP.css"
+    ]
+  },
+  "src/pages/compress/index.tsx": {
+    "file": "assets/compress-T7m_PS4M.js",
+    "name": "compress",
+    "src": "src/pages/compress/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ImageWorkbench-C2pavZQN.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_services-tBe1OvWk.js",
+      "_SliderNumberField-_ESJKgm9.js",
+      "_UploadEmptyState-CgYDAcBp.js",
+      "_index-CqFjp46U.js",
+      "index.html",
+      "_image-tool-common-B6-hUVAS.js",
+      "_large-image-DzejydyV.js"
+    ]
+  },
+  "src/pages/crop/index.tsx": {
+    "file": "assets/crop-DHZ7OA0T.js",
+    "name": "crop",
+    "src": "src/pages/crop/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ImageWorkbench-C2pavZQN.js",
+      "index.html",
+      "_PreviewMinimap-BHgP4u1j.js",
+      "_usePreviewImage-BI234thP.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_types-vXuzFE4l.js",
+      "_PanelCard-BtW52o5d.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_large-image-DzejydyV.js",
+      "_image-tool-common-B6-hUVAS.js"
+    ]
+  },
+  "src/pages/gallery/index.tsx": {
+    "file": "assets/gallery-B20vPmt4.js",
+    "name": "gallery",
+    "src": "src/pages/gallery/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_index-CqFjp46U.js",
+      "index.html",
+      "_iconify-BtLELa7E.js",
+      "_ThreeLanding-BuVj_qLU.js",
+      "_image-tool-common-B6-hUVAS.js",
+      "_large-image-DzejydyV.js",
+      "_PanelCard-BtW52o5d.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_SettingsSection-DC0kBnHK.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_SliderNumberField-_ESJKgm9.js",
+      "_rows-CsWkzg9i.js"
+    ]
+  },
+  "src/pages/google-photo/index.tsx": {
+    "file": "assets/google-photo-D5CdmTNE.js",
+    "name": "google-photo",
+    "src": "src/pages/google-photo/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_iconify-BtLELa7E.js",
+      "_rows-CsWkzg9i.js",
+      "_image-tool-common-B6-hUVAS.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "css": [
+      "assets/google-photo-Ct4PxX70.css"
+    ]
+  },
+  "src/pages/landing/index.tsx": {
+    "file": "assets/landing-CCApCJ6N.js",
+    "name": "landing",
+    "src": "src/pages/landing/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_index-D4QqG0Sl.js",
+      "index.html",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "css": [
+      "assets/landing-Bb9IOxgj.css"
+    ],
+    "assets": [
+      "assets/唐-三彩骆驼载乐俑-DnTd9h6B.webp",
+      "assets/战国-曾侯乙编钟-CVHLVNLC.webp",
+      "assets/唐-青釉凤首龙柄壶-Bc7_ghVW.webp",
+      "assets/新石器时代-红山玉龙-Bk2tMSw2.webp",
+      "assets/北宋-汝窑天青釉弦纹樽-BAD0ExYv.webp",
+      "assets/西周-何尊-BDCL98tB.webp",
+      "assets/东汉-铜奔马-Cdcko4RH.webp",
+      "assets/春秋-越王勾践剑-BBSseYta.webp",
+      "assets/战国-曾侯乙尊盘-38QPsLJp.webp",
+      "assets/西汉-长信宫灯-apY9nmE8.webp",
+      "assets/五代-耀州窑倒流壶-CCvTfGtJ.webp",
+      "assets/唐-镶金兽首玛瑙杯-DQ0r1iZ1.webp",
+      "assets/西汉-刘胜金缕玉衣-lfRtyJ2v.webp",
+      "assets/战国-水晶杯-D7E1WAiu.webp",
+      "assets/唐-舞马衔杯银壶-CrftvWoh.webp",
+      "assets/商-三星堆青铜神树-6Rhh4mwH.webp",
+      "assets/商-后母戊鼎与四羊方尊-BHfYYSxr.webp",
+      "assets/唐-舞马银壶与兽首玛瑙杯-BzfG7rxN.webp",
+      "assets/split_001-BQ5Jtk8Y.webp",
+      "assets/split_002-CFJf7fzu.webp",
+      "assets/split_003-BVSh-UKy.webp",
+      "assets/split_004-CouT561-.webp",
+      "assets/split_005-VBSEDlzs.webp",
+      "assets/split_006-CEPbtJ1n.webp",
+      "assets/split_007-BO_no7Kx.webp",
+      "assets/split_008-Dp4am91V.webp",
+      "assets/split_009-DxHIw7Vf.webp",
+      "assets/split_010-D3c87REv.webp",
+      "assets/split_011-D_qjZHTu.webp",
+      "assets/split_012-nN7M1rJf.webp",
+      "assets/split_013-CNEe85Vc.webp",
+      "assets/split_014-HmkDxa1W.webp",
+      "assets/split_015-CmkVWDif.webp",
+      "assets/split_016-B8J1u3PC.webp",
+      "assets/split_017-DyBHCZSv.webp",
+      "assets/split_018-BH0-udtP.webp"
+    ]
+  },
+  "src/pages/mosaic/index.tsx": {
+    "file": "assets/mosaic-DA62yOIw.js",
+    "name": "mosaic",
+    "src": "src/pages/mosaic/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_useImageExport-C6GFUESA.js",
+      "_ImageWorkbench-C2pavZQN.js",
+      "_ImageAssetPicker-B7VLFY3U.js",
+      "_SliderNumberField-_ESJKgm9.js",
+      "_SettingsSection-DC0kBnHK.js",
+      "_index-CqFjp46U.js",
+      "index.html",
+      "_ui-primitives-YVrAf7XA.js",
+      "_large-image-DzejydyV.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_ImageExportMenu-Cvt3Pvpd.js",
+      "_usePreviewImage-BI234thP.js",
+      "_PreviewMinimap-BHgP4u1j.js",
+      "_UploadEmptyState-CgYDAcBp.js",
+      "_image-tool-common-B6-hUVAS.js",
+      "_ImageUploader-BmXrYDn3.js"
+    ],
+    "css": [
+      "assets/mosaic-CozWzX4D.css"
+    ]
+  },
+  "src/pages/museum-events/index.tsx": {
+    "file": "assets/museum-events-Dpq7m82u.js",
+    "name": "museum-events",
+    "src": "src/pages/museum-events/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "css": [
+      "assets/museum-events-DJKvRfdP.css"
+    ]
+  },
+  "src/pages/museum/index.tsx": {
+    "file": "assets/museum-CjG_6MvU.js",
+    "name": "museum",
+    "src": "src/pages/museum/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js",
+      "index.html"
+    ]
+  },
+  "src/pages/ocr/browser-engine.ts": {
+    "file": "assets/browser-engine-BhJRcI1_.js",
+    "name": "browser-engine",
+    "src": "src/pages/ocr/browser-engine.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js"
+    ],
+    "dynamicImports": [
+      "_UTIF-BhGNiKly.js",
+      "_index-CTXDztL3.js"
+    ]
+  },
+  "src/pages/ocr/index.tsx": {
+    "file": "assets/ocr-CH1ydNDZ.js",
+    "name": "ocr",
+    "src": "src/pages/ocr/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "index.html",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "dynamicImports": [
+      "src/pages/ocr/perspective-dialog.tsx",
+      "src/pages/ocr/review-dialog.tsx",
+      "src/pages/ocr/offline.ts",
+      "src/pages/ocr/browser-engine.ts",
+      "_jszip.min-DTKJriKx.js"
+    ],
+    "css": [
+      "assets/ocr-BsFupTDO.css"
+    ]
+  },
+  "src/pages/ocr/offline.ts": {
+    "file": "assets/offline-B1hSypNa.js",
+    "name": "offline",
+    "src": "src/pages/ocr/offline.ts",
+    "isDynamicEntry": true
+  },
+  "src/pages/ocr/perspective-dialog.tsx": {
+    "file": "assets/perspective-dialog-BsVKI4VN.js",
+    "name": "perspective-dialog",
+    "src": "src/pages/ocr/perspective-dialog.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "dynamicImports": [
+      "src/pages/ocr/browser-engine.ts"
+    ]
+  },
+  "src/pages/ocr/review-dialog.tsx": {
+    "file": "assets/review-dialog-O62GV_pf.js",
+    "name": "review-dialog",
+    "src": "src/pages/ocr/review-dialog.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "dynamicImports": [
+      "src/pages/ocr/browser-engine.ts"
+    ]
+  },
+  "src/pages/people-sort/index.tsx": {
+    "file": "assets/people-sort-BJLZ9cf3.js",
+    "name": "people-sort",
+    "src": "src/pages/people-sort/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "dynamicImports": [
+      "src/pages/people-sort/onnx-recognition.ts",
+      "src/pages/people-sort/recognition.ts",
+      "_jszip.min-DTKJriKx.js"
+    ],
+    "css": [
+      "assets/people-sort-C0zX0mlj.css"
+    ]
+  },
+  "src/pages/people-sort/onnx-recognition.ts": {
+    "file": "assets/onnx-recognition-DHgHgHeO.js",
+    "name": "onnx-recognition",
+    "src": "src/pages/people-sort/onnx-recognition.ts",
+    "isDynamicEntry": true
+  },
+  "src/pages/people-sort/recognition.ts": {
+    "file": "assets/recognition-DxVgH7L7.js",
+    "name": "recognition",
+    "src": "src/pages/people-sort/recognition.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_asset-url-B3sudRdq.js"
+    ],
+    "dynamicImports": [
+      "node_modules/@vladmandic/face-api/dist/face-api.esm.js"
+    ]
+  },
+  "src/pages/photo-exif/index.tsx": {
+    "file": "assets/photo-exif-CCfTyKY6.js",
+    "name": "photo-exif",
+    "src": "src/pages/photo-exif/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ImageWorkbench-C2pavZQN.js",
+      "src/utils/image-loading.ts",
+      "_image-tool-common-B6-hUVAS.js",
+      "_large-image-DzejydyV.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_UploadEmptyState-CgYDAcBp.js",
+      "_index-D4QqG0Sl.js",
+      "index.html",
+      "_load-amap-DQbTg47X.js",
+      "_index-CqFjp46U.js"
+    ]
+  },
+  "src/pages/puzzle/index.tsx": {
+    "file": "assets/puzzle-DNgtGwqJ.js",
+    "name": "puzzle",
+    "src": "src/pages/puzzle/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ThreeLanding-BuVj_qLU.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_index-CqFjp46U.js",
+      "index.html",
+      "_iconify-BtLELa7E.js",
+      "_image-tool-common-B6-hUVAS.js",
+      "_SliderNumberField-_ESJKgm9.js",
+      "_large-image-DzejydyV.js",
+      "_rows-CsWkzg9i.js"
+    ]
+  },
+  "src/pages/relics/index.tsx": {
+    "file": "assets/relics-D6AbGPHB.js",
+    "name": "relics",
+    "src": "src/pages/relics/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "index.html",
+      "_asset-url-B3sudRdq.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "css": [
+      "assets/relics-BP-sa5z1.css"
+    ]
+  },
+  "src/pages/rename/index.tsx": {
+    "file": "assets/rename-B37qmM0V.js",
+    "name": "rename",
+    "src": "src/pages/rename/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js",
+      "index.html",
+      "_index-D4QqG0Sl.js",
+      "_proxy-DbJB-mu5.js"
+    ]
+  },
+  "src/pages/river/openScene.ts": {
+    "file": "assets/openScene-HKeD6sIF.js",
+    "name": "openScene",
+    "src": "src/pages/river/openScene.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_three.module-Z8VM4Xgd.js",
+      "_index-wMtAJ6OT.js",
+      "_asset-url-B3sudRdq.js",
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js"
+    ]
+  },
+  "src/pages/song-paintings/personal.tsx": {
+    "file": "assets/personal-DcLEQX6f.js",
+    "name": "personal",
+    "src": "src/pages/song-paintings/personal.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_index-JUz6h9sI.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_asset-url-B3sudRdq.js"
+    ]
+  },
+  "src/pages/song-paintings/share.ts": {
+    "file": "assets/share-BLK6RNQ3.js",
+    "name": "share",
+    "src": "src/pages/song-paintings/share.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_index-JUz6h9sI.js",
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_asset-url-B3sudRdq.js"
+    ],
+    "dynamicImports": [
+      "node_modules/qrcode-generator/dist/qrcode.mjs"
+    ]
+  },
+  "src/pages/split/index.tsx": {
+    "file": "assets/split-h5CYJAxX.js",
+    "name": "split",
+    "src": "src/pages/split/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_image-tool-common-B6-hUVAS.js",
+      "_useImageExport-C6GFUESA.js",
+      "_ImageExportMenu-Cvt3Pvpd.js",
+      "index.html",
+      "_ui-controls-CjCqyv_M.js"
+    ],
+    "css": [
+      "assets/split-CjpzambN.css"
+    ]
+  },
+  "src/pages/usage/index.tsx": {
+    "file": "assets/usage-BHn7Fjjw.js",
+    "name": "usage",
+    "src": "src/pages/usage/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "index.html",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "css": [
+      "assets/usage-C_HYA1rF.css"
+    ]
+  },
+  "src/pages/wenwu/index.tsx": {
+    "file": "assets/wenwu-DdIjsSZi.js",
+    "name": "wenwu",
+    "src": "src/pages/wenwu/index.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "index.html",
+      "_asset-url-B3sudRdq.js",
+      "_ui-primitives-YVrAf7XA.js",
+      "_load-amap-DQbTg47X.js"
+    ],
+    "css": [
+      "assets/wenwu-fKyLnp-t.css"
+    ],
+    "assets": [
+      "assets/书法-DXIA3suG.webp",
+      "assets/书籍-DGvuCP8X.webp",
+      "assets/壁画-CDKlPH6V.webp",
+      "assets/服饰-DRFhg3z1.webp",
+      "assets/木雕-9PRbjfh3.webp",
+      "assets/漆器-Cug6NBLu.webp",
+      "assets/玉器-qegfcBH_.webp",
+      "assets/玻璃-bWQMrngZ.webp",
+      "assets/石刻-BZVoBz-s.webp",
+      "assets/绘画-_NIwt696.webp",
+      "assets/象牙-4eiHyQg3.webp",
+      "assets/金银-Bv4v08mr.webp",
+      "assets/陶瓷-Bj8Ct0Fc.webp",
+      "assets/青铜-b5ukR0g2.webp",
+      "assets/三国-CYXkVJWa.webp",
+      "assets/东晋-hKAobMbB.webp",
+      "assets/东汉-铜奔马-Cdcko4RH.webp",
+      "assets/东汉-BF5jBctx.webp",
+      "assets/五代-耀州窑倒流壶-CCvTfGtJ.webp",
+      "assets/五代-Dy6Ex8ia.webp",
+      "assets/元-C8coZm9E.webp",
+      "assets/北宋-汝窑天青釉弦纹樽-BAD0ExYv.webp",
+      "assets/北宋-BZoG86YJ.webp",
+      "assets/北燕-YWaNPbCD.webp",
+      "assets/北魏-BrsbQq0h.webp",
+      "assets/北齐-DyWFxfFH.webp",
+      "assets/南宋-DPOgfv_V.webp",
+      "assets/南朝-CVJ-71HM.webp",
+      "assets/唐-三彩骆驼载乐俑-DnTd9h6B.webp",
+      "assets/唐-舞马衔杯银壶-CrftvWoh.webp",
+      "assets/唐-舞马银壶与兽首玛瑙杯-BzfG7rxN.webp",
+      "assets/唐-镶金兽首玛瑙杯-DQ0r1iZ1.webp",
+      "assets/唐-青釉凤首龙柄壶-Bc7_ghVW.webp",
+      "assets/唐-BeLf6L8O.webp",
+      "assets/商-三星堆青铜神树-6Rhh4mwH.webp",
+      "assets/商-后母戊鼎与四羊方尊-BHfYYSxr.webp",
+      "assets/商-DvatYWsy.webp",
+      "assets/夏-Brdu8uny.webp",
+      "assets/战国-曾侯乙尊盘-38QPsLJp.webp",
+      "assets/战国-曾侯乙编钟-CVHLVNLC.webp",
+      "assets/战国-水晶杯-D7E1WAiu.webp",
+      "assets/战国-DwyUsN9M.webp",
+      "assets/新石器时代-红山玉龙-Bk2tMSw2.webp",
+      "assets/新石器时代-DcvUOhA2.webp",
+      "assets/明-D64JJOGC.webp",
+      "assets/春秋-越王勾践剑-BBSseYta.webp",
+      "assets/春秋-DhWuzT5f.webp",
+      "assets/清-CM_oBq6l.webp",
+      "assets/秦-DekSLXxw.webp",
+      "assets/西周-何尊-BDCL98tB.webp",
+      "assets/西周-CHF3prSv.webp",
+      "assets/西夏-Dn81GN6R.webp",
+      "assets/西晋-B3gIqL9L.webp",
+      "assets/西汉-刘胜金缕玉衣-lfRtyJ2v.webp",
+      "assets/西汉-长信宫灯-apY9nmE8.webp",
+      "assets/西汉-BLRs4a5h.webp",
+      "assets/隋-DB0rBEhL.webp"
+    ]
+  },
+  "src/utils/image-loading.ts": {
+    "file": "assets/image-loading-CSeSZnJg.js",
+    "name": "image-loading",
+    "src": "src/utils/image-loading.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_app-runtime-D5Q8YX4Y.js",
+      "_large-image-DzejydyV.js",
+      "index.html",
+      "_ui-primitives-YVrAf7XA.js"
+    ],
+    "dynamicImports": [
+      "_UTIF-BhGNiKly.js"
+    ]
+  },
+  "src/utils/watermark-processing.ts": {
+    "file": "assets/watermark-processing-BIkh2q-p.js",
+    "name": "watermark-processing",
+    "src": "src/utils/watermark-processing.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "_index-BM3NxDkJ.js",
+      "src/utils/image-loading.ts",
+      "_large-image-DzejydyV.js",
+      "_app-runtime-D5Q8YX4Y.js",
+      "index.html",
+      "_ui-primitives-YVrAf7XA.js",
+      "_ui-controls-CjCqyv_M.js",
+      "_index-Bmh-z9B2.js",
+      "_PreviewMinimap-BHgP4u1j.js",
+      "_ImageAssetPicker-B7VLFY3U.js",
+      "_image-tool-common-B6-hUVAS.js",
+      "_ImageUploader-BmXrYDn3.js",
+      "_index-CqFjp46U.js",
+      "_iconify-BtLELa7E.js",
+      "_ImageExportMenu-Cvt3Pvpd.js"
+    ]
+  }
+}
