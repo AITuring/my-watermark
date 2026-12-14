@@ -173,7 +173,7 @@
 .wm-compact-toolbar{height:88px;min-height:88px;max-height:88px;gap:20px;padding:14px 24px;align-items:center}
 .wm-bottom-mode,.wm-material-field,.wm-action-field,.wm-bottom-inputs>label,.wm-bottom-review{display:flex;flex-direction:column;gap:7px;min-width:0}
 .wm-compact-toolbar .wm-label{font-size:11px;line-height:14px;font-weight:500;white-space:nowrap;letter-spacing:0;color:var(--wm-muted)}
-.wm-bottom-mode{width:116px;flex-shrink:0}
+.wm-bottom-mode{width:132px;flex-shrink:0}
 .wm-compact-toolbar .wm-mode-dropdown,.wm-bottom-inputs .wm-text-input{height:36px!important;min-height:36px;border:1px solid var(--wm-border)!important;background:var(--wm-panel)!important;color:var(--wm-text)!important;border-radius:7px!important;font-size:13px!important;line-height:20px;box-shadow:none!important}
 .wm-compact-toolbar .wm-mode-dropdown{padding:0 12px}
 .wm-material-field{width:128px;flex-shrink:0}
@@ -198,14 +198,14 @@
 .wm-export-menu--mobile .wm-export-menu-list{min-width:142px}
 .wm-inspector.wm-compact-toolbar{position:relative;overflow:visible}
 .wm-inspector.wm-compact-toolbar:has(.wm-export-menu.is-open){z-index:60}
-@media(max-width:1150px){.wm-compact-toolbar{padding:14px 18px;gap:14px}.wm-bottom-actions{gap:12px;padding-left:14px}.wm-bottom-inputs{gap:12px}.wm-material-field{width:112px}.wm-material-field.is-image-mode{width:156px}.wm-bottom-mode{width:108px}}
-@media(max-width:950px){.wm-compact-toolbar{padding:14px;gap:10px}.wm-bottom-actions{gap:8px;padding-left:10px}.wm-bottom-mode{width:100px}.wm-material-field{width:100px}.wm-bottom-logo{gap:5px;font-size:11px}.wm-unified-settings{width:64px}.wm-export-menu-trigger{min-width:104px;padding:0 10px}.wm-bottom-inputs{gap:10px;min-width:160px}.wm-bottom-inputs .wm-text-input{font-size:12px!important}}
+@media(max-width:1150px){.wm-compact-toolbar{padding:14px 18px;gap:14px}.wm-bottom-actions{gap:12px;padding-left:14px}.wm-bottom-inputs{gap:12px}.wm-material-field{width:112px}.wm-material-field.is-image-mode{width:156px}.wm-bottom-mode{width:124px}}
+@media(max-width:950px){.wm-compact-toolbar{padding:14px;gap:10px}.wm-bottom-actions{gap:8px;padding-left:10px}.wm-bottom-mode{width:118px}.wm-material-field{width:100px}.wm-bottom-logo{gap:5px;font-size:11px}.wm-unified-settings{width:64px}.wm-export-menu-trigger{min-width:104px;padding:0 10px}.wm-bottom-inputs{gap:10px;min-width:160px}.wm-bottom-inputs .wm-text-input{font-size:12px!important}}
 .wm-font-image-sample{display:flex;align-items:center;height:55px!important;min-height:55px!important;line-height:1;letter-spacing:0}.wm-font-image-sample img{display:block;width:180px;height:55px;max-width:100%;object-fit:contain;object-position:left center}.dark .wm-font-image-sample img{filter:invert(.9)}
 
 .wm-migration-note{font-size:10px;line-height:1.7;color:var(--wm-muted);padding:0 22px 14px}.wm-position-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.wm-preview-settings{margin-top:24px;padding-top:20px;border-top:1px solid var(--wm-border);display:flex;flex-direction:column;gap:12px}.wm-preview-settings .wm-help{margin-top:6px}.wm-preview-zoom{display:flex;border:1px solid var(--wm-border);background:var(--wm-panel);border-radius:7px;width:fit-content;overflow:hidden}.wm-preview-zoom button{height:34px;min-width:36px;font-size:14px;color:var(--wm-text)}.wm-preview-zoom button:nth-child(2){min-width:70px;font-size:12px;font-variant-numeric:tabular-nums}.wm-preview-zoom button:hover{background:var(--wm-selected)}.wm-preview-zoom button:disabled{opacity:.35;cursor:default}
 
 /* Dense desktop controls: preserve the preview area and keep settings in view. */
-.wm-compact-toolbar{height:72px;min-height:72px;max-height:72px;padding:8px 20px;gap:16px}
+.wm-compact-toolbar{height:76px;min-height:76px;max-height:76px;padding:8px 20px;gap:16px}
 .wm-bottom-mode,.wm-material-field,.wm-action-field,.wm-bottom-inputs>label{gap:4px}
 .wm-compact-toolbar .wm-label{font-size:10px;line-height:12px}
 .wm-bottom-actions{gap:10px;padding-left:16px;align-self:center}
@@ -302,7 +302,9 @@
 }
 
 /* Every toolbar field reserves the same label and control rows. */
-.wm-bottom-mode,.wm-material-field,.wm-action-field,.wm-bottom-inputs>label,.wm-bottom-layout,.wm-bottom-blur,.wm-bottom-review{display:grid;grid-template-rows:12px 36px;row-gap:4px;align-items:stretch}
+.wm-bottom-mode,.wm-material-field,.wm-action-field,.wm-bottom-inputs>label,.wm-bottom-layout,.wm-bottom-blur,.wm-bottom-review{display:grid;grid-template-rows:18px 36px;row-gap:4px;align-items:stretch}
+.wm-label-row{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;white-space:nowrap}
+.wm-heading-with-scope{display:flex;align-items:center;gap:8px;min-width:0}
 .wm-bottom-review{flex-shrink:0}
 .wm-bottom-review>.wm-caption-review-trigger{align-self:stretch;width:132px;max-width:132px}
 .wm-bottom-actions{align-self:center;align-items:stretch;border-left:0;position:relative}
@@ -458,32 +460,41 @@
 }
 
 .wm-content-editor .wm-content-line .wm-content-line-input{min-width:0;width:100%;flex:1}
-.wm-settings-subheading{display:flex;align-items:center;margin-top:4px;color:var(--wm-text);font-size:12px;font-weight:600}
-/* 「当前 / 全部」说明：入口在设置面板标题栏，内容是一个居中的说明窗。 */
+.wm-settings-subheading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;color:var(--wm-text);font-size:12px;font-weight:600}
 .wm-drawer-heading>.wm-drawer-title-row{min-width:0;gap:8px}
-.wm-drawer-title-row>p{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.wm-drawer-help{flex-shrink:0;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;border:1px solid var(--wm-border);border-radius:6px;color:var(--wm-muted);font-size:11px;white-space:nowrap}
-.wm-drawer-help:hover,.wm-drawer-help[data-state=open]{border-color:var(--wm-accent);color:var(--wm-accent)}
-.wm-scope-guide-overlay{position:fixed;inset:0;z-index:70;background:rgba(30,27,23,.28);backdrop-filter:blur(3px)}
-.wm-scope-guide{--wm-bg:#fffefa;--wm-panel:#f7f6f2;--wm-border:#e7e5df;--wm-text:#282c31;--wm-muted:#7b7d81;--wm-accent:#8d632c;position:fixed;z-index:71;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;width:min(560px,calc(100vw - 32px));max-height:min(720px,calc(100vh - 40px));overflow:hidden;border:1px solid var(--wm-border);border-radius:14px;background:var(--wm-bg);color:var(--wm-text);box-shadow:0 24px 70px #0000002e;outline:none}
-.dark .wm-scope-guide{--wm-bg:#151922;--wm-panel:#1d222d;--wm-border:#2e3441;--wm-text:#e8e8e5;--wm-muted:#939ba9;--wm-accent:#dfbd88}
-.wm-scope-guide-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 18px 12px;border-bottom:1px solid var(--wm-border)}
-.wm-scope-guide-heading h2{font-size:15px;font-weight:600}
-.wm-scope-guide-heading p{margin-top:5px;color:var(--wm-muted);font-size:12px;line-height:1.6}
-.wm-scope-guide-now{margin:0;padding:8px 18px;background:var(--wm-panel);color:var(--wm-muted);font-size:12px}
-.wm-scope-guide-now strong{margin:0 2px;color:var(--wm-accent);font-weight:600}
-.wm-scope-guide-body{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto;padding:14px 18px 16px}
-.wm-scope-guide-group h3{display:flex;align-items:center;font-size:13px;font-weight:600}
-.wm-scope-guide-note{margin-top:2px;color:var(--wm-muted);font-size:11px;line-height:1.5}
-.wm-scope-guide-group dl{display:flex;flex-direction:column;margin-top:6px;border:1px solid var(--wm-border);border-radius:8px;overflow:hidden}
-.wm-scope-guide-group dl>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;padding:6px 10px;font-size:12px;line-height:1.55}
-.wm-scope-guide-group dl>div+div{border-top:1px solid var(--wm-border)}
-.wm-scope-guide-group dt{font-weight:600}
-.wm-scope-guide-group dd{color:var(--wm-muted)}
-.wm-scope-guide-footnote{padding-top:10px;border-top:1px solid var(--wm-border);color:var(--wm-muted);font-size:11px;line-height:1.5}
-@media(max-width:520px){.wm-scope-guide-group dl>div{grid-template-columns:1fr;gap:1px}}
-
 .wm-font-heading-actions{display:flex;align-items:center;gap:8px}
 .wm-font-private-badge{flex-shrink:0;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:500;background:var(--wm-selected);color:var(--wm-accent)}
-/* Marks settings that always belong to the current image, whatever the 当前/全部 switch says. */
-.wm-scope-current{display:inline-block;margin-left:5px;padding:0 4px;border:1px solid color-mix(in srgb,var(--wm-accent,#8d632c) 35%,transparent);border-radius:3px;color:var(--wm-accent,#8d632c);font-size:10px;font-weight:400;line-height:10px;letter-spacing:0;vertical-align:1px;white-space:nowrap}
+
+/* Inline per-section 全部 / 当前 toggle: calm default on 全部, warm accent highlight on 当前 override. */
+.wm-scope-toggle{display:inline-flex;align-items:center;flex-shrink:0;height:18px;padding:1px;border:1px solid var(--wm-border,#e2ded5);border-radius:5px;background:var(--wm-panel,#f5f2ec);gap:1px}
+.wm-scope-toggle>button{border:0;border-radius:4px;padding:0 5px;height:14px;background:transparent;color:var(--wm-muted,#777066);font-size:10px;line-height:14px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .12s,color .12s}
+.wm-scope-toggle>button:hover{color:var(--wm-text,#282c31)}
+.wm-scope-toggle>button[aria-pressed=true]{background:var(--wm-bg,#fffefa);color:var(--wm-text,#282c31);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.wm-scope-toggle[data-scope=current]{border-color:color-mix(in srgb,var(--wm-accent,#8d632c) 45%,transparent);background:color-mix(in srgb,var(--wm-accent,#8d632c) 10%,transparent)}
+.wm-scope-toggle[data-scope=current]>button[aria-pressed=true]{background:var(--wm-accent,#8d632c);color:#fffefa;box-shadow:none}
+.dark .wm-scope-toggle{border-color:#2e3441;background:#1d222d}
+.dark .wm-scope-toggle>button{color:#939ba9}
+.dark .wm-scope-toggle>button:hover{color:#e8e8e5}
+.dark .wm-scope-toggle>button[aria-pressed=true]{background:#343a47;color:#fff}
+.dark .wm-scope-toggle[data-scope=current]{border-color:color-mix(in srgb,#dfbd88 45%,transparent);background:color-mix(in srgb,#dfbd88 14%,transparent)}
+.dark .wm-scope-toggle[data-scope=current]>button[aria-pressed=true]{background:#dfbd88;color:#151922}
+
+/* Fixed bottom-right preview zoom pill; keeps the minimap cleanly stacked above it when zoomed. */
+.wm-preview-zoom-bar{position:absolute;right:14px;bottom:14px;z-index:20;display:flex;align-items:center;height:34px;padding:0 10px;border:1px solid var(--wm-border,#dedad3);border-radius:10px;background:rgba(255,254,250,.94);color:var(--wm-text,#39352e);box-shadow:0 4px 16px rgba(34,27,18,.12);backdrop-filter:blur(8px)}
+.wm-preview-zoom-bar .wm-canvas-zoom-inline{display:flex;align-items:center;gap:6px;height:30px;font-size:12px;white-space:nowrap}
+.wm-preview-zoom-bar .wm-canvas-zoom-inline input[type=range]{width:84px;accent-color:var(--wm-accent,#8d632c)}
+.wm-preview-zoom-bar .wm-canvas-fit{height:24px;padding:0 6px;border-radius:5px;font-size:11px;color:var(--wm-muted,#6f675b);cursor:pointer}
+.wm-preview-zoom-bar .wm-canvas-fit:hover{background:#f2eee6;color:var(--wm-text,#282c31)}
+.dark .wm-preview-zoom-bar{background:rgba(26,29,36,.92);border-color:#41444b;color:#e5e1d8;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+.dark .wm-preview-zoom-bar .wm-canvas-fit{color:#b6ada0}
+.dark .wm-preview-zoom-bar .wm-canvas-fit:hover{background:#393329;color:#fff}
+.wm-preview-viewport .wm-preview-minimap{bottom:56px}
+
+/* Compact position picker inside the settings drawer. */
+.wm-drawer-position-row{display:flex;align-items:stretch;gap:10px}
+.wm-smart-pos-btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:76px;padding:8px 10px;border:1px solid var(--wm-border);border-radius:7px;background:var(--wm-panel);color:var(--wm-text);font-size:11px;white-space:nowrap;cursor:pointer;transition:border-color .12s,color .12s,background-color .12s}
+.wm-smart-pos-btn:hover:not(:disabled){border-color:var(--wm-accent);color:var(--wm-accent)}
+.wm-smart-pos-btn:disabled{opacity:.55;cursor:default}
+.wm-drawer-position-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;flex:1;min-width:0}
+.wm-drawer-position-grid>button{display:flex;align-items:center;justify-content:center;height:24px;border:1px solid var(--wm-border);border-radius:5px;background:var(--wm-bg);color:var(--wm-muted);cursor:pointer;transition:border-color .12s,color .12s,background-color .12s}
+.wm-drawer-position-grid>button:hover{border-color:var(--wm-accent);color:var(--wm-accent);background:var(--wm-selected)}

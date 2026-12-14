@@ -1,7 +1,7 @@
 import * as SettingsDialog from "@radix-ui/react-dialog";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SlidersHorizontal, RotateCcw, X, ChevronDown } from "lucide-react";
+import { SlidersHorizontal, RotateCcw, X, ChevronDown, Sparkles, ArrowUpLeft, ArrowUp, ArrowUpRight, ArrowLeft, CircleDot, ArrowRight, ArrowDownLeft, ArrowDown, ArrowDownRight } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import ImageUploader from "@/components/ImageUploader";
 import type { MixedWatermarkConfig } from "@/types";
@@ -11,7 +11,7 @@ import WatermarkFontPicker from "./WatermarkFontPicker";
 import WatermarkLayoutControl from "./WatermarkLayoutControl";
 import WatermarkDirectionSwitch from "./WatermarkDirectionSwitch";
 import CaptionReviewDialog, {type CaptionReviewItem} from './CaptionReviewDialog';
-import WatermarkScopeGuide from './WatermarkScopeGuide';
+import ScopeToggle, {type WatermarkEditScope, type WatermarkEditScopes} from './ScopeToggle';
 
 interface DesktopToolbarProps {
     imageTint: string;
@@ -19,8 +19,10 @@ interface DesktopToolbarProps {
     onImageTintChange: (color:string) => void;
     settingsOpen: boolean;
     onSettingsOpenChange: (open:boolean) => void;
-    editScope: "current" | "all";
-    setEditScope: (scope:"current" | "all") => void;
+    scopes: WatermarkEditScopes;
+    onScopeChange: (key: keyof WatermarkEditScopes, scope: WatermarkEditScope) => void;
+    onPlacementChange: (placement: string) => void;
+    onSmartPosition: () => Promise<void>;
     currentFilename: string;
     maxScale: number;
     scale: number;
@@ -67,7 +69,20 @@ export function WatermarkRange({label,value,min,max,step=0.01,onChange,display}:
         <input aria-label={label} type="range" value={value} min={min} max={max} step={step} onChange={event=>onChange(Number(event.target.value))}/>
     </label>;
 }
+const POSITION_GRID = [
+    { v: "top-left", icon: ArrowUpLeft, label: "左上" },
+    { v: "top-mid", icon: ArrowUp, label: "上中" },
+    { v: "top-right", icon: ArrowUpRight, label: "右上" },
+    { v: "mid-left", icon: ArrowLeft, label: "左中" },
+    { v: "center", icon: CircleDot, label: "居中" },
+    { v: "mid-right", icon: ArrowRight, label: "右中" },
+    { v: "bottom-left", icon: ArrowDownLeft, label: "左下" },
+    { v: "bottom-mid", icon: ArrowDown, label: "下中" },
+    { v: "bottom-right", icon: ArrowDownRight, label: "右下" },
+] as const;
+
 export default function DesktopToolbar(props: DesktopToolbarProps) {
+    const [findingPosition, setFindingPosition] = useState(false);
     const drawerOpen=props.settingsOpen;
     const setDrawerOpen=props.onSettingsOpenChange;
     const {watermarkMode:mode,mixedWatermarkConfig:config}=props;
@@ -76,7 +91,8 @@ export default function DesktopToolbar(props: DesktopToolbarProps) {
     const status=props.smartError || props.fontNotice || (props.smartPending?'正在更新预览…':'预览已就绪');
     return <>
         <section className="wm-inspector wm-compact-toolbar" aria-label="水印编辑工具" data-mode={mode}>
-            <div className="wm-bottom-mode" title={props.editScope==='all'?'预览工具条为“全部”：所有图片使用同一种水印类型':'预览工具条为“当前”：仅设置当前图片的水印类型'}><span className="wm-label">水印类型</span>
+            <div className="wm-bottom-mode">
+                <div className="wm-label-row"><span className="wm-label">水印类型</span><ScopeToggle label="水印类型与素材" value={props.scopes.mode} onChange={scope=>props.onScopeChange('mode',scope)}/></div>
                 <Select value={mode} onValueChange={value=>{if(value==='image'||value==='text'||value==='mixed')props.setWatermarkMode(value);}}>
                     <SelectTrigger aria-label="水印类型" className="wm-mode-dropdown"><SelectValue/></SelectTrigger>
                     <SelectContent><SelectItem value="image">图片水印</SelectItem><SelectItem value="text">文字水印</SelectItem><SelectItem value="mixed">图文水印</SelectItem></SelectContent>
@@ -85,8 +101,11 @@ export default function DesktopToolbar(props: DesktopToolbarProps) {
             {mode!=='text'&&<div className={`wm-material-field ${mode==='image'?'is-image-mode':''}`}><span className="wm-label">{mode==='image'?'水印素材':'水印图标'}</span><ImageUploader onUpload={props.onWatermarkUpload} fileType={mode==='image'?'水印图片':'图标'} className="wm-bottom-logo"><span className="wm-logo-checker"><img src={mode==='image'?props.storedImageWatermarkUrl:config.icon} alt="水印素材缩略图"/></span><span>更换{mode==='image'?'图片':'图标'}</span><ChevronDown size={13}/></ImageUploader></div>}
             {textMode?<div className="wm-bottom-content-field"><span className="wm-label" aria-hidden="true">&nbsp;</span><WatermarkContentEditor key={props.currentFilename} collapsible config={config} onChange={update}/></div>:<div className="wm-bottom-image-note">拖动水印可调整位置</div>}
             {textMode && <div className="wm-bottom-review"><span className="wm-label" aria-hidden="true">&nbsp;</span><CaptionReviewDialog pendingCount={props.captionPendingCount} items={props.captionReviewItems} onSave={props.onSaveCaptionReview} onClear={props.onClearCaptionReview}/></div>}
-            {textMode && <div className="wm-bottom-layout"><span className="wm-label">排版</span><WatermarkDirectionSwitch value={config.layout} onChange={layout=>update({layout})}/></div>}
-            <div className="wm-bottom-protection"><div className="wm-bottom-blur"><label className="wm-label" htmlFor="wm-bottom-blur" title="背景模糊对所有图片生效">背景模糊<span className="wm-scope-all">所有图片</span></label><div className="wm-bottom-switch-row"><Switch id="wm-bottom-blur" checked={props.watermarkBlur} onCheckedChange={props.setWatermarkBlur}/><span aria-hidden="true">{props.watermarkBlur?'开':'关'}</span></div></div><div className="wm-bottom-blur" title="默认每张图片都开启；开关、大小、透明度、位置只改当前图片，颜色对所有图片生效"><label className="wm-label" htmlFor="wm-bottom-transparent">独立透明水印<span className="wm-scope-current">当前图片</span></label><div className="wm-bottom-switch-row"><Switch id="wm-bottom-transparent" checked={props.transparentWatermarkEnabled} onCheckedChange={props.setTransparentWatermarkEnabled}/><span aria-hidden="true">{props.transparentWatermarkEnabled?'开':'关'}</span></div></div></div>
+            {textMode && <div className="wm-bottom-layout" title="横排 / 竖排仅作用于当前图片"><span className="wm-label">排版</span><WatermarkDirectionSwitch value={config.layout} onChange={layout=>update({layout})}/></div>}
+            <div className="wm-bottom-protection">
+                <div className="wm-bottom-blur"><div className="wm-label-row"><label className="wm-label" htmlFor="wm-bottom-blur" title="背景模糊对所有图片生效">背景模糊<span className="wm-scope-all">全部</span></label></div><div className="wm-bottom-switch-row"><Switch id="wm-bottom-blur" checked={props.watermarkBlur} onCheckedChange={props.setWatermarkBlur}/><span aria-hidden="true">{props.watermarkBlur?'开':'关'}</span></div></div>
+                <div className="wm-bottom-blur"><div className="wm-label-row"><label className="wm-label" htmlFor="wm-bottom-transparent">独立透明水印</label><ScopeToggle label="独立透明水印" value={props.scopes.transparent} onChange={scope=>props.onScopeChange('transparent',scope)}/></div><div className="wm-bottom-switch-row"><Switch id="wm-bottom-transparent" checked={props.transparentWatermarkEnabled} onCheckedChange={props.setTransparentWatermarkEnabled}/><span aria-hidden="true">{props.transparentWatermarkEnabled?'开':'关'}</span></div></div>
+            </div>
             <div className="wm-bottom-actions"><div className="wm-action-field"><span className="wm-label">调整</span><button type="button" title={status} className="wm-unified-settings" aria-label="水印设置" aria-expanded={drawerOpen} onClick={()=>setDrawerOpen(!drawerOpen)}><SlidersHorizontal size={16}/><span>设置</span></button></div>
             <div className="wm-action-field wm-export-field"><span className="wm-label">导出图片</span>
                 {props.exportControl}
@@ -95,10 +114,10 @@ export default function DesktopToolbar(props: DesktopToolbarProps) {
         <SettingsDialog.Root modal={false} open={drawerOpen} onOpenChange={setDrawerOpen}>
             <SettingsDialog.Portal>
                 <SettingsDialog.Content className="wm-inspector wm-settings-drawer" onPointerDownOutside={event=>event.preventDefault()} onFocusOutside={event=>event.preventDefault()}>
-                    <header className="wm-drawer-heading"><div className="wm-drawer-title-row"><SettingsDialog.Title>水印设置</SettingsDialog.Title><WatermarkScopeGuide scope={props.editScope}/><SettingsDialog.Description title={props.editScope==='all'?'修改作用于全部图片，文字内容除外':'修改只作用于当前图片，标「所有图片」的除外'}>{props.editScope==='all'?'范围：全部图片':'范围：当前图片'}</SettingsDialog.Description></div><SettingsDialog.Close className="wm-drawer-close" aria-label="关闭设置"><X size={18}/></SettingsDialog.Close></header>
+                    <header className="wm-drawer-heading"><div className="wm-drawer-title-row"><SettingsDialog.Title>水印设置</SettingsDialog.Title><SettingsDialog.Description className="sr-only">按区块分别选择作用范围：全部图片或仅当前图片</SettingsDialog.Description></div><SettingsDialog.Close className="wm-drawer-close" aria-label="关闭设置"><X size={18}/></SettingsDialog.Close></header>
                     <div className="wm-drawer-body">
             {textMode && <section className="wm-settings-section wm-typography-grid" aria-label="排版">
-                <div className="wm-settings-section-heading"><h3>排版</h3><div className="wm-auto-fit-row"><label title="显示图案、时代、名称和作者署名"><span>精简模式</span><Switch aria-label="精简模式" checked={Boolean(config.compactMode)} onCheckedChange={compactMode=>update({compactMode})}/></label><button type="button" className="wm-settings-reset" aria-label="恢复自动设置" title="恢复自动大小、排版、位置与颜色" onClick={props.onResetSmart}><RotateCcw size={14}/></button></div></div>
+                <div className="wm-settings-section-heading"><div className="wm-heading-with-scope"><h3>排版</h3><ScopeToggle label="排版与外观" value={props.scopes.style} onChange={scope=>props.onScopeChange('style',scope)}/></div><div className="wm-auto-fit-row"><label title="显示图案、时代、名称和作者署名"><span>精简模式</span><Switch aria-label="精简模式" checked={Boolean(config.compactMode)} onCheckedChange={compactMode=>update({compactMode})}/></label><button type="button" className="wm-settings-reset" aria-label="恢复自动设置" title="恢复自动大小、排版、位置与颜色" onClick={props.onResetSmart}><RotateCcw size={14}/></button></div></div>
                 {config.compactMode && <label className="wm-copyright-field"><span className="wm-label">作者名称</span><input aria-label="作者名称" className="wm-text-input" value={config.compactAuthor??'笑谈间气吐霓虹'} maxLength={120} onChange={event=>update({compactAuthor:event.target.value})} placeholder="笑谈间气吐霓虹" /></label>}
                 <WatermarkLayoutControl config={{...config,textOnly:mode==='text'}} onChange={update}/>
                 <WatermarkFontPicker scopeNote="所有图片" label={config.compactMode?'名称字体':'统一字体'} value={config.fontId} text={[config.textLine1,config.textLine2,config.singleLineText,config.compactMode&&!config.authorFontId?(config.compactAuthor??'笑谈间气吐霓虹'):''].filter(Boolean).join(' · ')} onChange={fontId=>update({fontId,captionFontId:fontId})}/>
@@ -106,13 +125,28 @@ export default function DesktopToolbar(props: DesktopToolbarProps) {
 
                 <div className="wm-control-stack"><WatermarkRange label="字距" value={config.letterSpacing??0.1} min={0} max={0.6} step={0.05} display={`${Math.round((config.letterSpacing??0.1)*100)}%`} onChange={letterSpacing=>update({letterSpacing})}/><WatermarkRange label="行列间距" value={config.lineGap??0.55} min={0.1} max={1.2} step={0.05} display={`${Math.round((config.lineGap??0.55)*100)}%`} onChange={lineGap=>update({lineGap})}/></div>
             </section>}
-            <section className="wm-settings-section" aria-label="外观与位置"><h3 className="wm-settings-section-title">外观与位置</h3><div className="wm-style-grid">
+            <section className="wm-settings-section" aria-label={textMode ? "外观" : "外观与位置"}><div className="wm-settings-section-heading"><h3>{textMode ? "外观" : "外观与位置"}</h3><ScopeToggle label="排版与外观" value={props.scopes.style} onChange={scope=>props.onScopeChange('style',scope)}/></div><div className="wm-style-grid">
                 {textMode ? <>
                     <WatermarkColorControl label="文字颜色" suggestions={props.suggestedColors} value={config.color} onAuto={props.onAutoColor} onChange={color=>update({color})}/>
                     {mode==='mixed' && <WatermarkColorControl label="Logo颜色" autoLabel="智能" suggestions={props.suggestedColors} value={config.iconColor || config.color} onAuto={props.onAutoLogoColor} onChange={iconColor=>update({iconColor})}/>}
                 </> : <WatermarkColorControl label="图片水印颜色" autoLabel="原色" suggestions={props.suggestedColors} value={props.imageTint} onChange={props.onImageTintChange} onAuto={()=>props.onImageTintChange("transparent")}/>}
-                <div className="wm-settings-subheading"><span>独立透明水印</span><span className="wm-scope-current">当前图片</span></div>
-                <WatermarkColorControl label={<>独立水印颜色<span className="wm-scope-all">所有图片</span></>} autoLabel="原色" value={props.transparentWatermarkColor || '#ffffff'} onAuto={() => props.onTransparentWatermarkColorChange('transparent')} onChange={props.onTransparentWatermarkColorChange}/>
+                <WatermarkRange label="水印透明度" value={props.watermarkOpacity} min={0.05} max={1} step={0.01} display={`${Math.round(props.watermarkOpacity*100)}%`} onChange={props.setWatermarkOpacity}/>
+                {!textMode && <>
+                    <div className="wm-settings-subheading"><span>水印位置</span><ScopeToggle label="水印位置与大小" value={props.scopes.position} onChange={scope=>props.onScopeChange('position',scope)}/></div>
+                    <div className="wm-drawer-position-row">
+                        <button type="button" className="wm-smart-pos-btn" disabled={findingPosition} onClick={() => {
+                            setFindingPosition(true);
+                            void props.onSmartPosition().catch(() => {}).finally(() => setFindingPosition(false));
+                        }}><Sparkles size={13}/><span>{findingPosition ? "分析中…" : "智能位置"}</span></button>
+                        <div className="wm-drawer-position-grid" role="group" aria-label="九宫格定位">
+                            {POSITION_GRID.map(({ v, icon: Icon, label }) => (
+                                <button key={v} type="button" title={label} aria-label={label} onClick={() => props.onPlacementChange(v)}><Icon size={13}/></button>
+                            ))}
+                        </div>
+                    </div>
+                </>}
+                <div className="wm-settings-subheading"><span>独立透明水印</span><ScopeToggle label="独立透明水印" value={props.scopes.transparent} onChange={scope=>props.onScopeChange('transparent',scope)}/></div>
+                <WatermarkColorControl label="独立水印颜色" autoLabel="原色" value={props.transparentWatermarkColor || '#ffffff'} onAuto={() => props.onTransparentWatermarkColorChange('transparent')} onChange={props.onTransparentWatermarkColorChange}/>
                 <div className="wm-control-stack"><WatermarkRange label="独立水印大小" value={props.transparentWatermarkScale} min={2} max={8} step={0.01} display={`${Math.round(props.transparentWatermarkScale*100)}%`} onChange={props.setTransparentWatermarkScale}/><WatermarkRange label="独立水印透明度" value={props.transparentWatermarkOpacity} min={0} max={1} step={0.01} display={`${Math.round(props.transparentWatermarkOpacity*100)}%`} onChange={props.setTransparentWatermarkOpacity}/></div>
             </div></section>
             <section className="wm-settings-section wm-export-grid" aria-label="导出参数">

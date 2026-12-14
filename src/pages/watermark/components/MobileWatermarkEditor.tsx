@@ -3,6 +3,7 @@ import WatermarkLayoutControl from "./WatermarkLayoutControl";
 import WatermarkBlurPreview from "./WatermarkBlurPreview";
 import WatermarkGuideLines from "./WatermarkGuideLines";
 import WatermarkColorControl from "./WatermarkColorControl";
+import ScopeToggle, { type WatermarkEditScope, type WatermarkEditScopes } from "./ScopeToggle";
 import WatermarkTextInput from "./WatermarkTextInput";
 import { useStableWatermarkImage } from "../hooks/useStableWatermarkImage";
 import React, { useState, useEffect, useRef } from "react";
@@ -48,6 +49,8 @@ interface MobileWatermarkEditorProps {
     onTabChange: (tab: 'transform' | 'watermark') => void;
     showGuideLines: boolean;
     onShowGuideLinesChange: (value: boolean) => void;
+    scopes: WatermarkEditScopes;
+    onScopeChange: (key: keyof WatermarkEditScopes, scope: WatermarkEditScope) => void;
     batchEditing?: boolean;
     onBatchEditingChange?: (value:boolean) => void;
     backgroundPreviewUrl: string;
@@ -115,6 +118,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     onTabChange,
     showGuideLines,
     onShowGuideLinesChange,
+    scopes, onScopeChange,
     batchEditing, onBatchEditingChange,
     backgroundPreviewUrl,
     backgroundOriginalWidth,
@@ -976,7 +980,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                         </Select>
                                     </div>
                                     <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                                        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">应用范围</span>
+                                        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">位置范围</span>
                                         <Select value={isBatch ? 'batch' : 'single'} onValueChange={handleModeChange}>
                                             <SelectTrigger className="h-6 w-[80px] bg-transparent border-0 shadow-none p-0 text-xs justify-end focus:ring-0">
                                                 <SelectValue placeholder="范围" />
@@ -992,20 +996,20 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                 {/* 滑块控制组 - 极简布局 */}
                                 <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl p-3 space-y-3">
                                     <div className="flex items-center gap-2">
-                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">水印透明度<span className="wm-scope-all">所有图片</span></span>
+                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">水印透明度<span className="wm-scope-all">全部</span></span>
                                         <Slider value={[watermarkOpacity]} max={1} step={0.01} onValueChange={(v) => setWatermarkOpacity(v[0])} className="w-24 flex-shrink-0" />
                                         <span className="text-xs font-mono text-gray-500 w-7 text-right">{Math.round(watermarkOpacity * 100)}%</span>
                                         {/* <div className="w-px h-3 bg-gray-200 dark:bg-slate-700 mx-1"></div> */}
 
                                     </div>
                                     {transparentWatermarkEnabled && <div className="flex items-center gap-2">
-                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">透明水印<span className="wm-scope-current">当前图片</span></span>
+                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">透明水印</span>
                                         <Slider aria-label="透明水印透明度" value={[transparentWatermarkOpacity]} max={1} step={0.01} onValueChange={(v) => setTransparentWatermarkOpacity(v[0])} className="w-24 flex-shrink-0" />
                                         <span className="text-xs font-mono text-gray-500 w-7 text-right">{Math.round(transparentWatermarkOpacity * 100)}%</span>
                                     </div>}
 
                                     <div className="flex items-center gap-2">
-                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">导出质量<span className="wm-scope-all">所有图片</span></span>
+                                        <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">导出质量<span className="wm-scope-all">全部</span></span>
                                         <Slider value={[quality]} max={1} step={0.01} onValueChange={(v) => setQuality(v[0])} className="w-24 flex-shrink-0" />
                                         <span className="text-xs font-mono text-gray-500 w-7 text-right">{Math.round(quality * 100)}%</span>
                                         {/* <div className="w-px h-3 bg-gray-200 dark:bg-slate-700 mx-1"></div> */}
@@ -1026,7 +1030,10 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                     {activeTab === "watermark" && (
                         <div className="w-full flex flex-col gap-4">
                             <div className="space-y-2">
-                                <Label>水印模式</Label>
+                                <div className="flex items-center justify-between gap-2">
+                                    <Label>水印模式</Label>
+                                    <ScopeToggle label="水印类型与素材" value={scopes.mode} onChange={scope => onScopeChange('mode', scope)} />
+                                </div>
                                 <Select value={watermarkMode} onValueChange={(val: "image" | "mixed" | "text") => setWatermarkMode(val)}>
                                     <SelectTrigger aria-label="水印类型">
                                         <SelectValue />
@@ -1073,6 +1080,10 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                         <Label>{field.label}</Label>
                                         <WatermarkTextInput type="text" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" title={field.placeholder} aria-label={field.label} maxLength={240} placeholder={field.placeholder} value={field.value} onValueChange={(value) => editLine(index, value)} />
                                     </div>)}
+                                    <div className="flex items-center justify-between gap-2 pt-1">
+                                        <Label>排版与颜色</Label>
+                                        <ScopeToggle label="排版与外观" value={scopes.style} onChange={scope => onScopeChange('style', scope)} />
+                                    </div>
                                     <WatermarkColorControl label="文字颜色" value={mixedWatermarkConfig.color} onAuto={onAutoColor}
                                         onChange={color => updateConfig({color})} />
                                     {watermarkMode === "mixed" && <WatermarkColorControl label="Logo颜色" autoLabel="智能" value={mixedWatermarkConfig.iconColor || mixedWatermarkConfig.color} onAuto={onAutoLogoColor}
@@ -1086,8 +1097,11 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                 </div>
                             )}
                             {transparentWatermarkEnabled && <div className="space-y-3 rounded-xl bg-gray-50 p-3 dark:bg-slate-800/50">
-                                <Label>独立透明水印<span className="wm-scope-current">当前图片</span></Label>
-                                <WatermarkColorControl label={<>独立水印颜色<span className="wm-scope-all">所有图片</span></>} autoLabel="原色" value={transparentWatermarkColor || '#ffffff'} onAuto={() => onTransparentWatermarkColorChange('transparent')} onChange={onTransparentWatermarkColorChange} />
+                                <div className="flex items-center justify-between gap-2">
+                                    <Label>独立透明水印</Label>
+                                    <ScopeToggle label="独立透明水印" value={scopes.transparent} onChange={scope => onScopeChange('transparent', scope)} />
+                                </div>
+                                <WatermarkColorControl label="独立水印颜色" autoLabel="原色" value={transparentWatermarkColor || '#ffffff'} onAuto={() => onTransparentWatermarkColorChange('transparent')} onChange={onTransparentWatermarkColorChange} />
                                 <div className="flex items-center gap-2">
                                     <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">独立水印大小</span>
                                     <Slider aria-label="独立水印大小" value={[transparentWatermarkScale]} min={2} max={8} step={0.01} onValueChange={(v) => setTransparentWatermarkScale(v[0])} className="w-24 flex-shrink-0" />
@@ -1127,8 +1141,8 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                         <span className="text-xs font-medium">水印</span>
                     </Button>
                     <div className="col-span-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
-                        <label htmlFor="wm-mobile-blur" className="flex items-center gap-1.5">背景模糊<span className="wm-scope-all">所有图片</span><Switch id="wm-mobile-blur" checked={watermarkBlur} onCheckedChange={setWatermarkBlur}/></label>
-                        <label htmlFor="wm-mobile-transparent" className="flex items-center gap-1.5">透明水印<span className="wm-scope-current">当前图片</span><Switch id="wm-mobile-transparent" checked={transparentWatermarkEnabled} onCheckedChange={setTransparentWatermarkEnabled}/></label>
+                        <label htmlFor="wm-mobile-blur" className="flex items-center gap-1.5">背景模糊<span className="wm-scope-all">全部</span><Switch id="wm-mobile-blur" checked={watermarkBlur} onCheckedChange={setWatermarkBlur}/></label>
+                        <div className="flex items-center gap-1.5"><label htmlFor="wm-mobile-transparent">透明水印</label><ScopeToggle label="独立透明水印" value={scopes.transparent} onChange={scope => onScopeChange('transparent', scope)}/><Switch id="wm-mobile-transparent" checked={transparentWatermarkEnabled} onCheckedChange={setTransparentWatermarkEnabled}/></div>
                     </div>
                 </div>
             </div>

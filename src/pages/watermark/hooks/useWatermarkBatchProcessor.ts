@@ -19,9 +19,18 @@ interface UseWatermarkBatchProcessorOptions {
     watermarkColorUrls: Record<string, string>;
     watermarkOpacity: number;
     watermarkBlur: boolean;
-    /** The color is shared; on/off, size, opacity and position are per image (on by default). */
+    /** Batch defaults plus per-image overrides for the independent transparent watermark. */
     transparentWatermark?: {
-        enabledById: Record<string, boolean>; url: string; opacities: Record<string, number>; scales: Record<string, number>; positions: Record<string, {x: number; y: number}>;
+        defaultEnabled?: boolean;
+        defaultOpacity?: number;
+        defaultScale?: number;
+        defaultPosition?: {x: number; y: number};
+        enabledById: Record<string, boolean>;
+        url: string;
+        urlsById?: Record<string, string>;
+        opacities: Record<string, number>;
+        scales: Record<string, number>;
+        positions: Record<string, {x: number; y: number}>;
     };
     copyrightStatement: string;
     quality: number;
@@ -166,8 +175,14 @@ export function useWatermarkBatchProcessor({
                             }
 
                             const protection = transparentWatermark;
-                            const transparentImg = protection?.url && (protection.enabledById[img.id] ?? TRANSPARENT_WATERMARK_ENABLED)
-                                ? await getWatermarkImage(protection.url)
+                            const transparentEnabled = protection
+                                ? (protection.enabledById[img.id] ?? protection.defaultEnabled ?? TRANSPARENT_WATERMARK_ENABLED)
+                                : false;
+                            const transparentUrl = protection
+                                ? (protection.urlsById?.[img.id] ?? protection.url)
+                                : '';
+                            const transparentImg = transparentEnabled && transparentUrl
+                                ? await getWatermarkImage(transparentUrl)
                                 : undefined;
 
                             console.log("调用 processImage，参数：", {
@@ -187,9 +202,9 @@ export function useWatermarkBatchProcessor({
                                 watermarkOpacity,
                                 transparentImg && protection ? {
                                     image: transparentImg,
-                                    opacity: protection.opacities[img.id] ?? TRANSPARENT_WATERMARK_OPACITY,
-                                    scale: protection.scales[img.id] ?? TRANSPARENT_WATERMARK_SCALE,
-                                    position: protection.positions[img.id] ?? DEFAULT_TRANSPARENT_WATERMARK_POSITION,
+                                    opacity: protection.opacities[img.id] ?? protection.defaultOpacity ?? TRANSPARENT_WATERMARK_OPACITY,
+                                    scale: protection.scales[img.id] ?? protection.defaultScale ?? TRANSPARENT_WATERMARK_SCALE,
+                                    position: protection.positions[img.id] ?? protection.defaultPosition ?? DEFAULT_TRANSPARENT_WATERMARK_POSITION,
                                 } : undefined,
                                 copyrightStatement,
                                 (progress) => {

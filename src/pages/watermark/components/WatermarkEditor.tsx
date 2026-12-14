@@ -1,82 +1,35 @@
 import WatermarkBlurPreview from "./WatermarkBlurPreview";
 import WatermarkGuideLines from "./WatermarkGuideLines";
 import PreviewMinimap from "@/components/image-workbench/PreviewMinimap";
-import {WatermarkColorControl} from "./PreviewAppearanceControls";
 import PreviewZoomControl from "@/components/image-workbench/PreviewZoomControl";
 import {fitPreviewImage, previewPositionForCenter, previewCenterForPosition} from "@/components/image-workbench/preview-zoom";
 import { useStableWatermarkImage } from "../hooks/useStableWatermarkImage";
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { toast } from "sonner";
-import {
-    Select,
-    SelectContent,
-    SelectGroup,
-    SelectItem,
-    SelectLabel,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
-import { ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, ChevronDown, CircleDot, GripVertical, Lightbulb, Move, Sparkles } from "lucide-react";
 
 import type Konva from "konva";
 import { Stage, Layer, Image as KonvaImage, Transformer } from "react-konva";
 import useImage from "use-image";
 import { WatermarkPosition, MixedWatermarkConfig } from "@/types";
-import {
-    extractDominantColors,
-    applyColorToWatermark,
-    getAdaptiveWatermarkRenderMetrics,
-} from "@/utils/watermark-editor";
+import { getAdaptiveWatermarkRenderMetrics } from "@/utils/watermark-editor";
 import { TRANSPARENT_WATERMARK_CONTRAST_OPACITY, TRANSPARENT_WATERMARK_OPACITY, TRANSPARENT_WATERMARK_SCALE } from "@/utils/transparent-watermark";
 import ImageWithFixedWidth from "@/pages/watermark/components/ImageWithFixedWidth";
 import "../watermark.css";
 
-const WATERMARK_POSITION_OPTIONS = [
-    {v: "top-left", i: ArrowUpLeft, t: "左上"},
-    {v: "top-mid", i: ArrowUp, t: "上"},
-    {v: "top-right", i: ArrowUpRight, t: "右上"},
-    {v: "mid-left", i: ArrowLeft, t: "左"},
-    {v: "center", i: CircleDot, t: "居中"},
-    {v: "mid-right", i: ArrowRight, t: "右"},
-    {v: "bottom-left", i: ArrowDownLeft, t: "左下"},
-    {v: "bottom-mid", i: ArrowDown, t: "下"},
-    {v: "bottom-right", i: ArrowDownRight, t: "右下"},
-] as const;
-
-interface DominantColor {
-    color: string;
-    count: number;
-    r: number;
-    g: number;
-    b: number;
-    brightness: number;
-}
-
 interface WatermarkEditorProps {
     watermarkUrl: string;
-    settingsOpen?: boolean;
-    onColorPanelOpenChange?: (open: boolean) => void;
     textConfig?: MixedWatermarkConfig;
     onTextChange?: (patch: Partial<MixedWatermarkConfig>) => void;
     previewZoom?: number;
     onPreviewZoomChange?: (value: number) => void;
     batchEditing?: boolean;
-    onBatchEditingChange?: (value:boolean) => void;
     backgroundPreviewUrl: string;
     backgroundOriginalWidth?: number;
     currentWatermarkPosition?: WatermarkPosition;
     onTransform: (position: WatermarkPosition) => void;
     onAllTransform: (position: WatermarkPosition) => void;
-    onSmartPosition: (batch: boolean, scale: number) => Promise<void>;
     watermarkColor?: string;
-    selectedColor?: string;
-    automaticColor?: boolean;
-    onTintChange?: (color: string, batch: boolean) => void | Promise<void>;
-    onColorChange?: (watermarkUrl: string, batch: boolean) => void;
-    onTextColorChange?: (color: string, batch: boolean) => void;
     watermarkBlur?: boolean;
-    watermarkOpacity?: number; // 新增透明度属性
-    onWatermarkOpacityChange?: (value: number) => void;
+    watermarkOpacity?: number;
     transparentWatermarkEnabled?: boolean;
     transparentWatermarkUrl?: string;
     transparentWatermarkBaseUrl?: string;
@@ -87,21 +40,16 @@ interface WatermarkEditorProps {
 }
 
 const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
-    watermarkUrl, settingsOpen = false, onColorPanelOpenChange,
-    textConfig,
-    batchEditing, onBatchEditingChange, previewZoom, onPreviewZoomChange,
+    watermarkUrl,
+    batchEditing = true, previewZoom, onPreviewZoomChange,
     backgroundPreviewUrl,
     backgroundOriginalWidth,
     currentWatermarkPosition,
     onTransform,
     onAllTransform,
-    onSmartPosition,
-    watermarkColor, selectedColor, automaticColor, onTintChange,
-    onColorChange,
-    onTextColorChange,
+    watermarkColor,
     watermarkBlur = false,
-    watermarkOpacity = 1, // 默认不透明
-    onWatermarkOpacityChange,
+    watermarkOpacity = 1,
     transparentWatermarkEnabled = false,
     transparentWatermarkUrl = "",
     transparentWatermarkBaseUrl = transparentWatermarkUrl,
@@ -122,30 +70,15 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
     });
     // 背景图片的缩放比例（预览/原图）
     const [backgroundScale, setBackgroundScale] = useState(0.2);
-    // 当前设置的比例，为了方便按钮操作（这是水印的比例，不是背景的比例）
-
-    // 当前设置的比例，为了方便按钮操作（这是水印的比例，不是背景的比例）
+    // 当前设置的比例（这是水印的比例，不是背景的比例）
     const [currentScale, setCurrentScale] = useState(1);
-
-    // 批量or单独
-    const [localBatch, setLocalBatch] = useState<boolean>(false);
-    const isBatch = batchEditing ?? localBatch;
-    const setIsBatch = (value:boolean) => {setLocalBatch(value);onBatchEditingChange?.(value);};
-
-    // 添加选择位置的状态
-    const [selectedPosition, setSelectedPosition] = useState("center");
-    const selectedPlacements = useRef(new Map<string, {value: string; position: WatermarkPosition}>());
-    const [isFindingPosition, setIsFindingPosition] = useState(false);
+    const isBatch = batchEditing;
 
     // 水印相关设置
-    // logo颜色状态
-    const [dominantColors, setDominantColors] = useState<DominantColor[]>([]);
     const [coloredWatermarkUrl, setColoredWatermarkUrl] =
         useState(watermarkUrl);
-    const colorRequest = useRef(0);
     const watermarkImage = useStableWatermarkImage(coloredWatermarkUrl);
     const transparentWatermarkImage = useStableWatermarkImage(transparentWatermarkUrl);
-    const [watermarkSize, setWatermarkSize] = useState({ width: 0, height: 0 });
     const [position, setPosition] = useState<WatermarkPosition>(
         currentWatermarkPosition || {
             id: "default",
@@ -161,8 +94,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
     const transformerRef = useRef<Konva.Transformer>(null);
     const stageRef = useRef<Konva.Stage>(null);
 
-    const [localColor, setLocalColor] = useState("");
-
     // 预览缩放状态
     const [localPreviewScale, setLocalPreviewScale] = useState(1);
     const previewScale = previewZoom ?? localPreviewScale;
@@ -174,155 +105,11 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
     const [previewCenter, setPreviewCenter] = useState({ x: .5, y: .5 });
     const previewPos = previewPositionForCenter(previewCenter, previewScale,
         previewBounds.width, previewBounds.height, backgroundImageSize.width, backgroundImageSize.height);
-    const verticalToolbar = previewBounds.height > previewBounds.width * 1.25 && previewBounds.width < 900;
     useEffect(() => {
         if (previewScale === 1) setPreviewCenter({x: .5, y: .5});
     }, [previewScale]);
 
-    // Toolbar state
-    const [isToolbarExpanded, setIsToolbarExpanded] = useState(true);
-    const [toolbarPos, setToolbarPos] = useState<{
-        x: number;
-        y: number;
-    } | null>(null);
-    const suppressCollapsedExpandClick = useRef(false);
-    const toolbarRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
-    const [colorPanelOpen, setColorPanelOpen] = useState(false);
-    const colorPanelVisible = colorPanelOpen && !settingsOpen;
-    useEffect(() => {if (settingsOpen) setColorPanelOpen(false);}, [settingsOpen]);
-    const changeColorPanelOpen = (open: boolean) => {setColorPanelOpen(open); onColorPanelOpenChange?.(open);};
-
-    // Keep a moved toolbar inside the preview when it resizes or changes shape.
-    useLayoutEffect(() => {
-        const toolbar = toolbarRef.current, container = containerRef.current;
-        if (!toolbar || !container) return;
-        const clampPosition = () => setToolbarPos(previous => {
-            if (!previous) return previous;
-            const x = Math.max(12, Math.min(previous.x, container.clientWidth - toolbar.offsetWidth - 12));
-            const y = Math.max(12, Math.min(previous.y, container.clientHeight - toolbar.offsetHeight - 12));
-            return x === previous.x && y === previous.y ? previous : {x, y};
-        });
-        const observer = new ResizeObserver(clampPosition);
-        observer.observe(toolbar);
-        observer.observe(container);
-        return () => observer.disconnect();
-    }, [isToolbarExpanded]);
-
-    const handleToolbarMouseDown = (e: React.MouseEvent, allowCollapsedButton = false) => {
-        // Portaled menu clicks must not begin a toolbar drag.
-        if (!toolbarRef.current?.contains(e.target as Node)) return;
-        if (
-            (e.target as HTMLElement).closest(
-                'button, input, [role="combobox"], .no-drag'
-            ) && !allowCollapsedButton
-        ) {
-            return;
-        }
-        if (allowCollapsedButton && !(e.target as HTMLElement).closest('.wm-floating-expand')) return;
-
-        if (!allowCollapsedButton) e.preventDefault();
-
-        const toolbarEl = toolbarRef.current;
-        const containerEl = containerRef.current;
-        if (!toolbarEl || !containerEl) return;
-
-        const containerRect = containerEl.getBoundingClientRect();
-        const toolbarRect = toolbarEl.getBoundingClientRect();
-
-        // Calculate start position relative to container
-        const startLeft =
-            toolbarRect.left - containerRect.left - (containerEl.clientLeft || 0);
-        const startTop =
-            toolbarRect.top - containerRect.top - (containerEl.clientTop || 0);
-
-        const initialMouseX = e.clientX;
-        const initialMouseY = e.clientY;
-        let moved = false;
-
-        // Temporarily disable transition for smooth dragging
-        toolbarEl.style.transition = "none";
-
-        // Switch to absolute positioning with calculated coordinates
-        toolbarEl.style.left = `${startLeft}px`;
-        toolbarEl.style.top = `${startTop}px`;
-        toolbarEl.style.bottom = "auto";
-        toolbarEl.style.right = "auto";
-        toolbarEl.style.transform = "none";
-
-        const handleMouseMove = (moveEvent: MouseEvent) => {
-            const dx = moveEvent.clientX - initialMouseX;
-            const dy = moveEvent.clientY - initialMouseY;
-            if (allowCollapsedButton && !moved && Math.hypot(dx, dy) < 3) return;
-            if (allowCollapsedButton && !moved) {
-                moved = true;
-                moveEvent.preventDefault();
-            }
-
-            let newLeft = startLeft + dx;
-            let newTop = startTop + dy;
-
-            // Constrain within container
-            const padding = 16;
-            const containerWidth = containerEl.clientWidth;
-            const containerHeight = containerEl.clientHeight;
-            const maxLeft = containerWidth - toolbarRect.width - padding;
-            const maxTop = containerHeight - toolbarRect.height - padding;
-
-            newLeft = Math.max(padding, Math.min(newLeft, maxLeft));
-            newTop = Math.max(padding, Math.min(newTop, maxTop));
-
-            toolbarEl.style.left = `${newLeft}px`;
-            toolbarEl.style.top = `${newTop}px`;
-        };
-
-        const handleMouseUp = (upEvent: MouseEvent) => {
-            window.removeEventListener("mousemove", handleMouseMove);
-            window.removeEventListener("mouseup", handleMouseUp);
-
-            const dx = upEvent.clientX - initialMouseX;
-            const dy = upEvent.clientY - initialMouseY;
-
-            // Clear manual transition override
-            toolbarEl.style.transition = "";
-
-            let finalX = startLeft + dx;
-            let finalY = startTop + dy;
-
-            // Constrain within container
-            const padding = 16;
-            const containerWidth = containerEl.clientWidth;
-            const containerHeight = containerEl.clientHeight;
-            const maxLeft = containerWidth - toolbarRect.width - padding;
-            const maxTop = containerHeight - toolbarRect.height - padding;
-
-            finalX = Math.max(padding, Math.min(finalX, maxLeft));
-            finalY = Math.max(padding, Math.min(finalY, maxTop));
-
-            if (allowCollapsedButton) suppressCollapsedExpandClick.current = moved;
-
-            setToolbarPos({
-                x: finalX,
-                y: finalY,
-            });
-        };
-
-        window.addEventListener("mousemove", handleMouseMove);
-        window.addEventListener("mouseup", handleMouseUp);
-    };
-
-    const applyWatermarkColor = async (color: string) => {
-        if (onTextColorChange) {onTextColorChange(color, isBatch); return;}
-        if (onTintChange) {await onTintChange(color, isBatch); return;}
-        const request = ++colorRequest.current;
-        try {
-            const url = color === "transparent" ? watermarkUrl : await applyColorToWatermark(watermarkUrl, color);
-            if (request !== colorRequest.current) return;
-            setLocalColor(color === "transparent" ? "" : color);
-            setColoredWatermarkUrl(url);
-            onColorChange?.(url, isBatch);
-        } catch (error) {console.error("应用水印颜色失败:", error);}
-    };
 
     // 当水印URL改变时，重置彩色水印URL
     useEffect(() => {
@@ -344,35 +131,12 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
         return () => observer.disconnect();
     }, []);
 
-    // 更新水印尺寸
-    const updateWatermarkSize = (scale: number) => {
-        if (watermarkImage && backgroundImage) {
-            const renderMetrics = getAdaptiveWatermarkRenderMetrics(
-                backgroundImage.naturalWidth,
-                backgroundImage.naturalHeight,
-                watermarkImage,
-                scale
-            );
-            const width = renderMetrics.width * backgroundScale;
-            const height = renderMetrics.height * backgroundScale;
-
-            if (width > 0 && height > 0) {
-                setWatermarkSize({ width, height });
-            }
-        }
-    };
-
     // 当背景图片预览地址改变时，更新背景图片的 URL
     useEffect(() => {
         setBackgroundImageUrl(backgroundPreviewUrl);
         setPreviewCenter({x: .5, y: .5});
         if (previewScale !== 1) setPreviewScale(1);
     }, [backgroundPreviewUrl]);
-
-    // 当缩放或图片变化时，刷新用于边界判断的尺寸
-    useEffect(() => {
-        updateWatermarkSize(currentScale);
-    }, [currentScale, watermarkImage, backgroundImage]);
 
     // 当背景图片加载完成时，更新背景图片的尺寸
     useEffect(() => {
@@ -395,10 +159,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
             //     setWatermarkStandardScale(standardScale);
             // }
 
-            // 提取图片颜色
-            const colors = extractDominantColors(backgroundImage, 5);
-            console.log("colors", colors);
-            setDominantColors(colors);
         }
     }, [
         backgroundImage,
@@ -407,36 +167,10 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
         watermarkImage,
     ]);
 
-    // 初始化水印尺寸 - 只在水印图片首次加载时设置
-    // useEffect(() => {
-    //     if (watermarkImage && backgroundImage && watermarkStandardScale === 0.1) {
-    //         // 只有当watermarkStandardScale还是初始值时才重新计算
-    //         const minDimension = Math.min(
-    //             backgroundImage.naturalWidth,
-    //             backgroundImage.naturalHeight
-    //         );
-    //         const standardWatermarkSize = minDimension * 0.1;
-    //         const standardScale =
-    //             standardWatermarkSize / watermarkImage.naturalWidth;
-    //         setWatermarkStandardScale(standardScale);
-
-    //         // 设置预览中的水印大小
-    //         setWatermarkSize({
-    //             width: watermarkImage.naturalWidth * standardScale,
-    //             height: watermarkImage.naturalHeight * standardScale,
-    //         });
-    //     }
-    // }, [watermarkImage, backgroundImage, watermarkStandardScale]);
-
     useEffect(() => {
         if (currentWatermarkPosition) {
             setPosition(currentWatermarkPosition);
             setCurrentScale(currentWatermarkPosition.scaleX);
-            const selection = selectedPlacements.current.get(currentWatermarkPosition.id);
-            const matches = selection && (["x", "y", "scaleX", "scaleY", "rotation"] as const)
-                .every(key => selection.position[key] === currentWatermarkPosition[key]);
-            setSelectedPosition(matches ? selection.value : "");
-            if (!matches) selectedPlacements.current.delete(currentWatermarkPosition.id);
         }
     }, [currentWatermarkPosition]);
 
@@ -446,25 +180,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
             transformerRef.current.getLayer()?.batchDraw();
         }
     };
-
-    useEffect(() => {
-        // 同步用于边界判断的水印尺寸（预览前的“原图尺寸”）
-        if (!backgroundImage || !watermarkImage) return;
-
-        // 与渲染时 fixedWidth 完全一致的计算逻辑：基于背景图较短边的 10%
-        const renderMetrics = getAdaptiveWatermarkRenderMetrics(
-            backgroundImage.naturalWidth,
-            backgroundImage.naturalHeight,
-            watermarkImage,
-            currentScale
-        );
-        // watermarkSize 存储的是未乘以 backgroundScale 的“原图尺寸”，
-        // 后续在边界判断里会乘以 backgroundScale 转为预览尺寸
-        setWatermarkSize({
-            width: renderMetrics.width,
-            height: renderMetrics.height,
-        });
-    }, [backgroundImage, watermarkImage, currentScale]);
 
     const handleDragEnd = (e: Konva.KonvaEventObject<DragEvent>) => {
         const node = e.target;
@@ -520,7 +235,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
         };
 
         setPosition(newPosition);
-        setSelectedPosition("");
 
         if (isBatch) {
             onAllTransform(newPosition);
@@ -612,172 +326,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
             onTransform(newPosition);
         }
     };
-
-    // 更新水印位置的辅助函数
-    const updateWatermarkPosition = (percentX: number, percentY: number, placement: string) => {
-        // 计算水印图片中心的坐标（百分比）
-        const centerX = Math.max(0, Math.min(1, percentX));
-        const centerY = Math.max(0, Math.min(1, percentY));
-
-        if (!watermarkImage || !backgroundImage) return;
-
-        const renderMetrics = getAdaptiveWatermarkRenderMetrics(
-            backgroundImage.naturalWidth,
-            backgroundImage.naturalHeight,
-            watermarkImage,
-            currentScale
-        );
-        const renderWidth = renderMetrics.width * backgroundScale;
-        const renderHeight = renderMetrics.height * backgroundScale;
-
-        const pixelOffset = 4;
-        const previewOffsetX = backgroundImage
-            ? (pixelOffset / backgroundImage.naturalWidth) *
-              backgroundImageSize.width
-            : 0;
-        const previewOffsetY = backgroundImage
-            ? (pixelOffset / backgroundImage.naturalHeight) *
-              backgroundImageSize.height
-            : 0;
-
-        // 将中心点转换为左上角坐标
-        let leftTopX = centerX * backgroundImageSize.width - renderWidth / 2;
-        let leftTopY = centerY * backgroundImageSize.height - renderHeight / 2;
-
-        // 边界约束
-        if (leftTopX < previewOffsetX) leftTopX = previewOffsetX;
-        if (leftTopY < previewOffsetY) leftTopY = previewOffsetY;
-        const maxX = backgroundImageSize.width - renderWidth - previewOffsetX;
-        const maxY = backgroundImageSize.height - renderHeight - previewOffsetY;
-        if (leftTopX > maxX) leftTopX = maxX;
-        if (leftTopY > maxY) leftTopY = maxY;
-
-        // 保存为百分比（左上角）
-        const actualX = leftTopX / backgroundImageSize.width;
-        const actualY = leftTopY / backgroundImageSize.height;
-
-        const newPosition = {
-            id: position.id || "default",
-            x: actualX,
-            y: actualY,
-            scaleX: currentScale,
-            scaleY: currentScale,
-            rotation: position.rotation || 0,
-        };
-
-        selectedPlacements.current.set(newPosition.id, {value: placement, position: newPosition});
-        setPosition(newPosition);
-        if (isBatch) {
-            onAllTransform(newPosition);
-        } else {
-            onTransform(newPosition);
-        }
-    };
-
-    // 添加位置选择处理函数
-    const handlePositionChange = (value: string) => {
-        setSelectedPosition(value);
-        if (value === "smart") {
-            setIsFindingPosition(true);
-            void onSmartPosition(isBatch, currentScale)
-                .catch((error) => {
-                    console.error("智能定位失败:", error);
-                    toast.error(error instanceof Error ? error.message : "智能定位失败，请重试");
-                })
-                .finally(() => {
-                    setIsFindingPosition(false);
-                    setSelectedPosition("");
-                });
-            return;
-        }
-        applySelectedPosition(value, true); // 强制应用新选择的位置
-    };
-
-    // 按钮回调函数，设置水印位置
-    const onTopLeft = () => updateWatermarkPosition(0, 0, "top-left");
-    const onTopMid = () => updateWatermarkPosition(0.5, 0, "top-mid");
-    const onTopRight = () => updateWatermarkPosition(1, 0, "top-right");
-    const onMidLeft = () => updateWatermarkPosition(0, 0.5, "mid-left");
-    const onCenterMid = () => updateWatermarkPosition(0.5, 0.5, "center");
-    const onMidRight = () => updateWatermarkPosition(1, 0.5, "mid-right");
-    const onBottomLeft = () => updateWatermarkPosition(0, 1, "bottom-left");
-    const onBottomMid = () => updateWatermarkPosition(0.5, 1, "bottom-mid");
-    const onBottomRight = () => updateWatermarkPosition(1, 1, "bottom-right");
-
-    // 统一应用当前位置的辅助函数
-    const applySelectedPosition = React.useCallback(
-        (value?: string, forceApply = false) => {
-            // 只有在强制应用或者没有外部位置时才应用
-            if (!forceApply && currentWatermarkPosition) {
-                return;
-            }
-
-            const pos = value ?? selectedPosition;
-            switch (pos) {
-                case "top-left":
-                    onTopLeft();
-                    break;
-                case "top-mid":
-                    onTopMid();
-                    break;
-                case "top-right":
-                    onTopRight();
-                    break;
-                case "mid-left":
-                    onMidLeft();
-                    break;
-                case "center":
-                    onCenterMid();
-                    break;
-                case "mid-right":
-                    onMidRight();
-                    break;
-                case "bottom-left":
-                    onBottomLeft();
-                    break;
-                case "bottom-mid":
-                    onBottomMid();
-                    break;
-                case "bottom-right":
-                    onBottomRight();
-                    break;
-                default:
-                    break;
-            }
-        },
-        [
-            selectedPosition,
-            currentWatermarkPosition,
-            onTopLeft,
-            onTopMid,
-            onTopRight,
-            onMidLeft,
-            onCenterMid,
-            onMidRight,
-            onBottomLeft,
-            onBottomMid,
-            onBottomRight,
-        ]
-    );
-
-    // 背景或尺寸变化后，自动重放一次当前位置，确保切换背景后位置生效
-    useEffect(() => {
-        if (!selectedPosition || selectedPosition === "smart") return;
-        if (!backgroundImage || !watermarkImage) return;
-        if (!backgroundImageSize?.width || !backgroundImageSize?.height) return;
-        applySelectedPosition();
-    }, [
-        backgroundImage,
-        watermarkImage,
-        backgroundImageSize?.width,
-        backgroundImageSize?.height,
-        backgroundScale,
-        currentScale,
-        watermarkSize?.width,
-        watermarkSize?.height,
-        selectedPosition,
-        applySelectedPosition,
-    ]);
 
     return (
         <div className="wm-preview-workspace flex min-h-0 min-w-0 flex-1 flex-col relative group">
@@ -947,78 +495,8 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
                         center={previewCenter} onCenterChange={setPreviewCenter}/>
                 )}
 
-                {/* Floating Toolbar */}
-                <div
-                    ref={toolbarRef}
-                    className="wm-floating-toolbar"
-                    style={
-                        toolbarPos
-                            ? {
-                                  left: toolbarPos.x,
-                                  top: toolbarPos.y,
-                                  transform: "none",
-                                  bottom: "auto",
-                              }
-                            : {}
-                    }
-                    onMouseDown={handleToolbarMouseDown}
-                >
-                    {isToolbarExpanded ? (
-                        <div className={`wm-floating-controls ${verticalToolbar ? 'is-vertical' : ''}`} role="toolbar" aria-label="水印快捷工具">
-                            <button type="button" className="wm-floating-collapse" aria-label="收起水印工具条" title="收起工具条"
-                                onClick={() => setIsToolbarExpanded(false)}><ChevronDown size={16}/></button>
-                            <span className="wm-floating-grip" title="拖动工具条" aria-hidden="true"><GripVertical size={14}/></span>
-                            <div className="wm-floating-edit no-drag">
-                                <Select
-                                    value={selectedPosition}
-                                    onValueChange={handlePositionChange}
-                                >
-                                    <SelectTrigger aria-label="水印位置" className="wm-floating-position">
-                                        <Move size={14} aria-hidden="true"/>
-                                        <SelectValue placeholder="位置">{WATERMARK_POSITION_OPTIONS.find(item => item.v === selectedPosition)?.t}</SelectValue>
-                                    </SelectTrigger>
-                                    <SelectContent className="wm-position-menu" sideOffset={4}>
-                                        <SelectGroup>
-                                            <SelectItem value="smart" disabled={isFindingPosition} className="wm-position-smart" title="智能位置 · 避开复杂区域"><Sparkles size={12}/>{isFindingPosition ? "正在分析…" : "智能位置"}</SelectItem>
-                                            <SelectLabel className="sr-only">快速定位</SelectLabel>
-                                            <div className="wm-position-menu-grid">
-                                                {WATERMARK_POSITION_OPTIONS.map(({v, i: PositionIcon, t}) => (
-                                                    <SelectItem key={v} value={v} textValue={t} className="wm-position-option" title={t}>
-                                                        <PositionIcon size={12} aria-hidden="true"/>{t}
-                                                    </SelectItem>
-                                                ))}
-                                            </div>
-                                        </SelectGroup>
-                                    </SelectContent>
-                                </Select>
-
-                                <div className="wm-floating-scope" role="group" aria-label="编辑范围">
-                                    <button type="button" aria-pressed={!isBatch} title="修改仅应用于当前图片" onClick={()=>setIsBatch(false)}>当前</button>
-                                    <button type="button" aria-pressed={isBatch} title="修改应用于全部图片" onClick={()=>setIsBatch(true)}>全部</button>
-                                </div>
-                            </div>
-
-                            <span className="wm-canvas-divider" aria-hidden="true"/>
-                            <div className="wm-canvas-appearance no-drag">
-                                <WatermarkColorControl open={colorPanelVisible} onOpenChange={changeColorPanelOpen} color={selectedColor ?? textConfig?.color ?? localColor}
-                                    opacity={watermarkOpacity} onOpacityChange={onWatermarkOpacityChange}
-                                    automatic={automaticColor ?? !(selectedColor || localColor)} textMode={Boolean(textConfig)}
-                                    suggestions={dominantColors.map(item => '#' + [item.r, item.g, item.b].map(channel => Math.max(0, Math.min(255, channel)).toString(16).padStart(2, '0')).join(''))} onChange={color => void applyWatermarkColor(color)}/>
-                                <span className="wm-canvas-divider" aria-hidden="true"/>
-                                <PreviewZoomControl value={previewScale} onChange={setPreviewScale}/>
-                            </div>
-                        </div>
-                    ) : (
-                        <button type="button" className="wm-floating-expand" aria-label="展开水印工具条" title="拖动或点击展开工具条"
-                            onMouseDown={event => handleToolbarMouseDown(event, true)}
-                            onClick={() => {
-                                if (suppressCollapsedExpandClick.current) {
-                                    suppressCollapsedExpandClick.current = false;
-                                    return;
-                                }
-                                setIsToolbarExpanded(true);
-                            }}><Lightbulb size={20}/></button>
-                    )}
+                <div className="wm-preview-zoom-bar" role="region" aria-label="预览缩放">
+                    <PreviewZoomControl value={previewScale} onChange={setPreviewScale}/>
                 </div>
             </div>
         </div>
