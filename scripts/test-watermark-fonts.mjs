@@ -180,10 +180,23 @@ test('a failed extended catalog can be retried while bundled fonts remain usable
     state.catalogStatus=503;
     assert.equal((await api.restorePrivateFonts()).length,0);
     assert.equal(api.isPrivateFontsLoaded(),false);
+    await assert.rejects(api.ensureWatermarkFont('custom-song','江山'),/扩展字库服务返回 503/);
     await api.ensureWatermarkFont('kesong','江山');
     state.catalogStatus=200;
     assert.equal((await api.restorePrivateFonts()).length,1);
-    assert.equal(calls.filter(call=>call.url.endsWith('/catalog.json')).length,2);
+    assert.equal(calls.filter(call=>call.url.endsWith('/catalog.json')).length,3);
+});
+
+test('default Song falls back to local extended metadata when catalog.json fails',async()=>{
+    const base='https://fonts-private.aituring.xyz';
+    const {api,state,calls,resourceCalls}=environment({privateBase:base,privateCatalog:[]});
+    state.catalogStatus=503;
+    state.css='@font-face {src:url("https://fonts-private.aituring.xyz/founder/glyphs.woff2");unicode-range:U+4E00-9FFF;}';
+    const family=await api.ensureWatermarkFont(api.DEFAULT_FONT_ID,'江山');
+    assert.ok(family.includes('WM_fzxijinljw'));
+    assert.equal(calls[0].url,`${base}/catalog.json`);
+    assert.equal(calls[1].url,extendedMetadata[`${base}/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css`]);
+    assert.equal(resourceCalls.length,1);
 });
 
 test('an unconfigured extended service does not request a catalog',async()=>{

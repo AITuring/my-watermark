@@ -39,11 +39,19 @@ test('cached font HEAD and conditional requests avoid R2 while returning no body
     assert.equal(unchanged.status,304);assert.equal(await unchanged.text(),'');assert.equal(f.reads(),1);
 });
 
-test('the changing font catalog is not pinned in the immutable edge cache',async()=>{
-    const f=fixture(),target={key:'catalog.json',cacheControl:'public, max-age=300'};
-    await f.serve(f.request('https://mark.aituring.xyz'),target);await f.flush();
-    await f.serve(f.request('https://mark.aituring.xyz'),target);
-    assert.equal(f.saved.size,0);assert.equal(f.reads(),2);
+test('catalog responses with max-age reuse edge cache across origins while no-store bypasses cache',async()=>{
+    const f=fixture(),catalogTarget={key:'catalog.json',cacheControl:'public, max-age=300'};
+    const first=await f.serve(f.request('https://mark.aituring.xyz'),catalogTarget);await f.flush();
+    const second=await f.serve(f.request('http://localhost:8123'),catalogTarget);
+    assert.equal(first.headers.get('X-Font-Cache'),'MISS');
+    assert.equal(second.headers.get('X-Font-Cache'),'HIT');
+    assert.equal(second.headers.get('Access-Control-Allow-Origin'),'http://localhost:8123');
+    assert.equal(f.reads(),1);
+
+    const f2=fixture(),noStoreTarget={key:'catalog.json',cacheControl:'no-store'};
+    await f2.serve(f2.request('https://mark.aituring.xyz'),noStoreTarget);await f2.flush();
+    await f2.serve(f2.request('https://mark.aituring.xyz'),noStoreTarget);
+    assert.equal(f2.saved.size,0);assert.equal(f2.reads(),2);
 });
 
 test('a cache failure falls back to R2 without blocking font use',async()=>{

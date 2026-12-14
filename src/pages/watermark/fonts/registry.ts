@@ -2,6 +2,7 @@ import { loadFontResource } from "./resources";
 import {
     clearLegacyPrivateFontPassphrase,
     fetchPrivateFontCatalog,
+    getPrivateFontApiBase,
     isPrivateFontServiceConfigured,
     isPrivateFontUrl,
 } from "./private-fonts";
@@ -44,6 +45,7 @@ let importedFonts: WatermarkFont[] = [];
 let privateFonts: WatermarkFont[] = [];
 let allFontsSnapshot: WatermarkFont[] = [...WATERMARK_FONTS];
 let privateRestorePromise: Promise<WatermarkFont[]> | null = null;
+let lastPrivateCatalogError: string | null = null;
 const registered = new Map<string, Promise<FontFace[]>>();
 const ranges = new Map<string, string[]>();
 const definitions = new WeakMap<FontFace,{urls:string[];unicodeRange?:string}>();
@@ -154,6 +156,27 @@ async function registerFont(font: WatermarkFont): Promise<FontFace[]> {
     throw new Error(`在线字体加载失败，请重试或选择其他字体。${lastError instanceof Error ? lastError.message : ''}`);
 }
 
+function getDefaultPrivateFontFallback(): WatermarkFont | undefined {
+    const base = getPrivateFontApiBase();
+    if (!base) return undefined;
+    const prefix = `${base}/`;
+    const remoteUrl = Object.keys(mirroredMetadata).find(
+        (url) => url.startsWith(prefix) && url.includes(`/${DEFAULT_FONT_ID}-`)
+    );
+    if (!remoteUrl) return undefined;
+    return {
+        id: DEFAULT_FONT_ID,
+        name: '方正细金陵简体',
+        category: '宋体',
+        cssUrl: remoteUrl,
+        metadataUrl: remoteUrl,
+        previewUrl: `${base}/previews/preview-${DEFAULT_FONT_ID}.png`,
+        private: true,
+        source: '',
+        tags: '宋体 方正 方正细金陵简体',
+    };
+}
+
 /**
  * Load the extended (R2-hosted) font catalog for every visitor. Concurrent
  * callers share one request; a failure is not cached so a later call retries.
@@ -165,12 +188,14 @@ export async function restorePrivateFonts(): Promise<WatermarkFont[]> {
         clearLegacyPrivateFontPassphrase();
         privateRestorePromise = fetchPrivateFontCatalog()
             .then((fonts) => {
+                lastPrivateCatalogError = null;
                 const publicIds = new Set(WATERMARK_FONTS.map(font => font.id));
                 privateFonts = fonts.filter(font => !publicIds.has(font.id));
                 refreshSnapshot();
                 return privateFonts;
             })
-            .catch(() => {
+            .catch((error) => {
+                lastPrivateCatalogError = error instanceof Error ? error.message : '扩展字库加载失败，请稍后重试';
                 privateRestorePromise = null;
                 return [];
             });
@@ -183,8 +208,14 @@ async function getFontFaces(id: string, metadataOnly=false): Promise<FontFace[]>
     if (!hasWatermarkFont(id)) {
         await restorePrivateFonts();
     }
-    const font=allFontsSnapshot.find(item=>item.id===id);
-    if (!font) throw new Error('所选字体不存在，请重新选择');
+    let font=allFontsSnapshot.find(item=>item.id===id);
+    if (!font && id === DEFAULT_FONT_ID) {
+        font = getDefaultPrivateFontFallback();
+    }
+    if (!font) {
+        if (lastPrivateCatalogError) throw new Error(lastPrivateCatalogError);
+        throw new Error('所选字体不存在，请重新选择');
+    }
     if (metadataOnly&&(font.fontUrl||font.localSource)) return [];
     let pending=registered.get(id);
     if (!pending) {

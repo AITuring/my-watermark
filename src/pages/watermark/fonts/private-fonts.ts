@@ -52,11 +52,11 @@ export async function fetchPrivateFontCatalog(baseOverride?: string): Promise<Wa
     if (!base) throw new Error("未配置扩展字库服务地址");
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 25000);
     try {
         const response = await fetch(`${base}/catalog.json`, {
             signal: controller.signal,
-            cache: "no-cache",
+            cache: "default",
         });
         if (!response.ok) {
             throw new Error(`扩展字库服务返回 ${response.status}`);

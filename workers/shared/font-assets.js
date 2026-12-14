@@ -1,9 +1,12 @@
 const MAX_CACHE_BYTES = 10 * 1024 * 1024;
 
-/** Cache immutable font bytes independently of each caller's CORS origin. */
+/** Cache font bytes and short-lived manifests independently of each caller's CORS origin. */
 export async function serveFontAsset(request, bucket, target, ctx, corsHeaders, cache = globalThis.caches?.default) {
     const origin = request.headers.get('Origin');
-    const cacheable = target.cacheControl.includes('immutable') && cache && ctx;
+    const cacheable = (target.cacheControl.includes('immutable') || /\bmax-age=[1-9]\d*/.test(target.cacheControl))
+        && !target.cacheControl.includes('no-store')
+        && !target.cacheControl.includes('no-cache')
+        && cache && ctx;
     const cacheKey = new Request(new URL(`/${target.key}`, request.url), {method:'GET'});
     const reply = (body, status, sourceHeaders, cacheStatus) => {
         const headers = new Headers(sourceHeaders);
