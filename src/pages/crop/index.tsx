@@ -28,6 +28,8 @@ import type {
 import { ratioOptions } from "./types";
 import { consumePendingCropTransfer } from "@/utils/crop-transfer";
 import { estimateFileStorage, loadFileSession, saveFileSession, type FileStorageEstimate } from "@/utils/file-storage";
+import { useExportSizeEstimate } from "@/utils/use-export-size-estimate";
+import { getOutputSize } from "./helpers";
 
 const DEFAULT_VIEWPORT_RECT: ViewportRect = { left: 0, top: 0, width: 1, height: 1 };
 const DEFAULT_VIEWPORT_SIZE: ViewportSize = { width: 0, height: 0 };
@@ -83,6 +85,7 @@ export default function ImageCropper() {
     const [mode, setMode] = useState<CropMode>("ratio");
     const [targetWidth, setTargetWidth] = useState(1080);
     const [targetHeight, setTargetHeight] = useState(1350);
+    const [exportQuality, setExportQuality] = useState(0.95);
     const [ratioPreset, setRatioPreset] = useState("1:1");
     const [customRatioW, setCustomRatioW] = useState(1);
     const [customRatioH, setCustomRatioH] = useState(1);
@@ -122,6 +125,15 @@ export default function ImageCropper() {
     const activeImage = useMemo(
         () => images.find((item) => item.id === activeId) ?? null,
         [images, activeId]
+    );
+    const currentOutput = activeImage
+        ? getOutputSize(activeImage.crop, mode, targetWidth, targetHeight)
+        : null;
+    const estimatedBytes = useExportSizeEstimate(
+        activeImage?.previewUrl, activeImage?.width ?? 0, activeImage?.height ?? 0,
+        activeImage ? { x: activeImage.crop.x, y: activeImage.crop.y,
+            width: activeImage.crop.w, height: activeImage.crop.h } : null,
+        currentOutput?.outputW ?? 0, currentOutput?.outputH ?? 0, exportQuality,
     );
 
     const {
@@ -495,6 +507,7 @@ export default function ImageCropper() {
         mode,
         targetWidth,
         targetHeight,
+        quality: exportQuality,
         navigate,
     });
 
@@ -831,6 +844,10 @@ export default function ImageCropper() {
                             mode={mode}
                             targetWidth={targetWidth}
                             targetHeight={targetHeight}
+                            exportQuality={exportQuality}
+                            onExportQualityChange={setExportQuality}
+                            outputSize={currentOutput}
+                            estimatedBytes={estimatedBytes}
                             ratioPreset={ratioPreset}
                             customRatioW={customRatioW}
                             customRatioH={customRatioH}
@@ -861,6 +878,10 @@ export default function ImageCropper() {
                     editor={<div className="flex h-full min-h-0 flex-col gap-3">
                         <CropEditor
                             activeImage={activeImage}
+                            exportQuality={exportQuality}
+                            onExportQualityChange={setExportQuality}
+                            outputSize={currentOutput}
+                            estimatedBytes={estimatedBytes}
                             cropPercent={cropPercent}
                             currentDisplayUrl={currentDisplayUrl}
                             currentDisplayLabel={currentDisplayLabel}

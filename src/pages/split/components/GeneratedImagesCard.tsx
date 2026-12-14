@@ -6,6 +6,7 @@ import { downloadExportFiles } from "@/utils/image-export";
 import { useImageExport } from "@/hooks/useImageExport";
 import ImageExportMenu from "@/components/image-workbench/ImageExportMenu";
 import { toast } from "sonner";
+import { formatExportBytes } from '@/utils/use-export-size-estimate';
 
 interface GeneratedImagesCardProps {
   images: SplitImage[];
@@ -76,7 +77,10 @@ export function GeneratedImagesCard(props: GeneratedImagesCardProps) {
                     {index + 1}
                   </div>
                 </div>
-                <div className="px-3 py-2 text-center text-xs text-muted-foreground">{image.fileName}</div>
+                <div className="px-3 py-2 text-center text-xs text-muted-foreground">
+                  <div className="truncate" title={image.fileName}>{image.fileName}</div>
+                  <div>实际 {formatExportBytes(image.blob.size)}</div>
+                </div>
               </div>
             ))}
           </div>

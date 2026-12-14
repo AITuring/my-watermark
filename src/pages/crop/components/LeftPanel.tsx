@@ -7,6 +7,7 @@ import { ArrowUpDown, Check, Crop, ImagePlus, Images, RotateCcw, Search, Trash2 
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { ratioOptions, type CropImage, type CropMode } from "../types";
 import type { CropBatchFailure } from "../hooks/useCropExports";
+import { formatExportBytes } from "@/utils/use-export-size-estimate";
 
 type LeftPanelProps = {
     className?: string;
@@ -15,6 +16,10 @@ type LeftPanelProps = {
     mode: CropMode;
     targetWidth: number;
     targetHeight: number;
+    exportQuality: number;
+    onExportQualityChange: (value: number) => void;
+    outputSize: { outputW: number; outputH: number } | null;
+    estimatedBytes: number | null;
     ratioPreset: string;
     customRatioW: number;
     customRatioH: number;
@@ -49,6 +54,10 @@ export default function LeftPanel({
     mode,
     targetWidth,
     targetHeight,
+    exportQuality,
+    onExportQualityChange,
+    outputSize,
+    estimatedBytes,
     ratioPreset,
     customRatioW,
     customRatioH,
@@ -115,6 +124,17 @@ export default function LeftPanel({
                 </div>
             </div>
 
+            <div className="space-y-2 rounded-md border border-border/60 bg-muted/20 px-3 py-2.5">
+                <label htmlFor="crop-export-quality" className="flex justify-between text-xs font-medium">
+                    <span>导出质量 · JPEG</span><output>{Math.round(exportQuality * 100)}%</output>
+                </label>
+                <input id="crop-export-quality" className="w-full accent-primary" type="range" min="0.1" max="1" step="0.01"
+                    value={exportQuality} onChange={event => onExportQualityChange(Number(event.target.value))} />
+                {outputSize && <p className="text-xs text-muted-foreground" role="status">
+                    导出 {outputSize.outputW} × {outputSize.outputH} px · 约 {formatExportBytes(estimatedBytes)}
+                </p>}
+                <p className="text-[11px] text-muted-foreground">大小为当前图片估算；画质仅作用于此后导出或暂存的图片。</p>
+            </div>
             <details className="group rounded-md border border-border/60 bg-muted/20" open={mode !== "ratio"}>
                 <summary className="cursor-pointer list-none px-3 py-2.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
                     <span className="flex items-center justify-between gap-2">

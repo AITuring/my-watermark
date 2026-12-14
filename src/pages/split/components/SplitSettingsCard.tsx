@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { Orientation, SlicePlan, SplitSourceItemSummary } from '@/pages/split/types';
+import { formatExportBytes } from '@/utils/use-export-size-estimate';
 
 interface SplitSettingsCardProps {
   hasSourceImage: boolean;
@@ -35,6 +36,11 @@ interface SplitSettingsCardProps {
   sourceNaturalWidth?: number;
   sourceNaturalHeight?: number;
   sourceFileName?: string;
+  quality: number;
+  onQualityChange: (value: number) => void;
+  outputWidth: number;
+  outputHeight: number;
+  estimatedBytes: number | null;
   verticalPlan: SlicePlan | null;
   horizontalPlan: SlicePlan | null;
   onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
@@ -78,6 +84,11 @@ export function SplitSettingsCard(props: SplitSettingsCardProps) {
     sourceNaturalWidth,
     sourceNaturalHeight,
     sourceFileName,
+    quality,
+    onQualityChange,
+    outputWidth,
+    outputHeight,
+    estimatedBytes,
     verticalPlan,
     horizontalPlan,
     onFileChange,
@@ -410,6 +421,17 @@ export function SplitSettingsCard(props: SplitSettingsCardProps) {
             </button>
             </div>
           </div>
+        </section>
+        <section className="space-y-2 border-t border-border/70 py-4">
+          <label htmlFor="split-export-quality" className="flex justify-between text-sm font-medium">
+            <span>导出质量 · JPEG</span><output>{Math.round(quality * 100)}%</output>
+          </label>
+          <input id="split-export-quality" className="w-full accent-primary" type="range" min="0.1" max="1" step="0.01"
+            value={quality} onChange={event => onQualityChange(Number(event.target.value))} disabled={isProcessing} />
+          {hasSourceImage && outputWidth > 0 && outputHeight > 0 && <p className="text-xs text-muted-foreground" role="status">
+            首张切片 {outputWidth} × {outputHeight} px · 约 {formatExportBytes(estimatedBytes)}
+          </p>}
+          <p className="text-[11px] text-muted-foreground">大小按首张切片内容估算；其他切片各不相同。调整画质后请重新生成。</p>
         </section>
 
         <section className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 pt-4">

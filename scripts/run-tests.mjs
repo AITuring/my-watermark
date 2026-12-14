@@ -11,6 +11,7 @@ const nodeTestSuites = [
     'scripts/test-crop-image-source.mjs',
     'scripts/test-font-assets.mjs',
     'scripts/test-hydration-state.mjs',
+    'scripts/test-integrated-workbench.mjs',
     'scripts/test-image-export.mjs',
     'scripts/test-museum-events.mjs',
     'scripts/test-photo-exif-batch.mjs',

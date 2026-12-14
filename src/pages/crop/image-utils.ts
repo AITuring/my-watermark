@@ -135,14 +135,15 @@ export const drawCropToBlob = async (
     image: CropImage,
     crop: CropBox,
     outputW: number,
-    outputH: number
+    outputH: number,
+    quality = 0.95
 ) => {
     const largeAsset = await getLargeImageAsset(image.file);
     if (largeAsset) {
         return processLargeImage(image.file, {
             crop: { x: Math.round(crop.x), y: Math.round(crop.y),
                 width: Math.round(crop.w), height: Math.round(crop.h) },
-            width: Math.round(outputW), height: Math.round(outputH), quality: 95,
+            width: Math.round(outputW), height: Math.round(outputH), quality: Math.round(quality * 100),
         });
     }
     return withImageFile(image.file, async (img) => {
@@ -157,7 +158,7 @@ export const drawCropToBlob = async (
     ctx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, outputW, outputH);
 
     const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", 0.95)
+        canvas.toBlob(resolve, "image/jpeg", quality)
     );
     return blob;
     });

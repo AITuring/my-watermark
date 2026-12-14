@@ -100,7 +100,7 @@ export function localSplitPlugin(): Plugin {
             return;
           }
 
-          const match = url.pathname.match(/^\/__local_split\/(preview|crop|item|process|composite)\/([a-f0-9-]+)$/);
+          const match = url.pathname.match(/^\/__local_split\/(preview|crop|item|process|composite|workbench)\/([a-f0-9-]+)$/);
           if (!match) return sendError(404, '未找到本地大图接口');
           const [, action, id] = match;
           const source = sources.get(id);
@@ -192,6 +192,57 @@ export function localSplitPlugin(): Plugin {
             await pipeline(processor, res);
             return;
           }
+          if (action === 'workbench' && req.method === 'POST') {
+            const number = (name: string) => Number(url.searchParams.get(name));
+            const angle = number('rotate');
+            const left = number('x');
+            const top = number('y');
+            const cropWidth = number('w');
+            const cropHeight = number('h');
+            const width = number('width');
+            const height = number('height');
+            const quality = number('quality');
+            const format = url.searchParams.get('format');
+            const rotatedWidth = Math.abs(angle) % 180 === 90 ? source.height : source.width;
+            const rotatedHeight = Math.abs(angle) % 180 === 90 ? source.width : source.height;
+            if (![0, 90, -90, 180, -180, 270, -270].includes(angle) ||
+              ![left, top, cropWidth, cropHeight, width, height, quality].every(Number.isInteger) ||
+              left < 0 || top < 0 || cropWidth <= 0 || cropHeight <= 0 ||
+              left + cropWidth > rotatedWidth || top + cropHeight > rotatedHeight ||
+              width <= 0 || height <= 0 || width > 65535 || height > 65535 ||
+              width * height > 600_000_000 || quality < 1 || quality > 100 ||
+              !['jpeg', 'webp', 'png'].includes(format || '')) {
+              return sendError(400, '工作台导出参数无效');
+            }
+            const chunks: Buffer[] = [];
+            let length = 0;
+            for await (const chunk of req) {
+              length += chunk.length;
+              if (length > 32 * 1024 * 1024) return sendError(413, '水印图层过大');
+              chunks.push(chunk);
+            }
+            const overlay = Buffer.concat(chunks);
+            const overlayX = number('overlayX');
+            const overlayY = number('overlayY');
+            if (overlay.length && (!Number.isInteger(overlayX) || !Number.isInteger(overlayY) ||
+              overlayX < 0 || overlayY < 0)) return sendError(400, '水印位置无效');
+            let processor = sharp(source.path, { limitInputPixels: false });
+            if (angle) processor = processor.rotate(angle);
+            processor = processor.extract({ left, top, width: cropWidth, height: cropHeight })
+              .resize({ width, height, fit: 'fill' });
+            if (overlay.length) {
+              const metadata = await sharp(overlay).metadata();
+              if (!metadata.width || !metadata.height || overlayX + metadata.width > width ||
+                overlayY + metadata.height > height) return sendError(400, '水印超出输出范围');
+              processor = processor.composite([{ input: overlay, left: overlayX, top: overlayY }]);
+            }
+            if (format === 'png') processor = processor.png();
+            else if (format === 'webp') processor = processor.webp({ quality });
+            else processor = processor.jpeg({ quality, chromaSubsampling: '4:4:4' });
+            res.writeHead(200, { 'Content-Type': `image/${format}`, 'Cache-Control': 'no-store' });
+            await pipeline(processor, res);
+            return;
+          }
           if (action === 'composite' && req.method === 'POST') {
             const left = Number(url.searchParams.get('x'));
             const top = Number(url.searchParams.get('y'));
@@ -232,14 +283,15 @@ export function localSplitPlugin(): Plugin {
             const top = Number(url.searchParams.get('y'));
             const width = Number(url.searchParams.get('w'));
             const height = Number(url.searchParams.get('h'));
+            const quality = Number(url.searchParams.get('quality') ?? 95);
             if (![left, top, width, height].every(Number.isInteger) ||
                 left < 0 || top < 0 || width <= 0 || height <= 0 ||
                 left + width > source.width || top + height > source.height ||
-                width * height > MAX_CROP_PIXELS) {
+                width * height > MAX_CROP_PIXELS || !Number.isInteger(quality) || quality < 1 || quality > 100) {
               return sendError(400, '切片范围超出原图或单张切片过大');
             }
             const preview = url.searchParams.get('preview') === '1';
-            const cropKey = `${left}:${top}:${width}:${height}`;
+            const cropKey = `${left}:${top}:${width}:${height}:${quality}`;
             const cached = preview && source.lastCrop?.key === cropKey ? source.lastCrop.data : null;
             const pipeline = cached
               ? sharp(cached)
@@ -247,7 +299,7 @@ export function localSplitPlugin(): Plugin {
             if (preview) pipeline.resize({ width: 800, height: 800, fit: 'inside', withoutEnlargement: true });
             const result = await pipeline.jpeg(preview
               ? { quality: 82 }
-              : { quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
+              : { quality, chromaSubsampling: '4:4:4' }).toBuffer();
             if (preview) source.lastCrop = undefined;
             else source.lastCrop = { key: cropKey, data: result };
             res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });

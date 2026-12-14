@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Download, Maximize, Minimize, Redo2, RotateCcw, ScanSearch, Scissors, Undo2 } from "lucide-react";
 import React from "react";
+import { formatExportBytes } from "@/utils/use-export-size-estimate";
 import { clamp } from "../helpers";
 import type {
     CropImage,
@@ -16,6 +17,10 @@ import type {
 
 type CropEditorProps = {
     activeImage: CropImage | null;
+    exportQuality: number;
+    onExportQualityChange: (value: number) => void;
+    outputSize: { outputW: number; outputH: number } | null;
+    estimatedBytes: number | null;
     cropPercent: CropPercent | null;
     currentDisplayUrl: string;
     currentDisplayLabel: string;
@@ -51,6 +56,10 @@ const handleClassMap: Record<Exclude<DragMode, "new" | "move">, string> = {
 
 export default function CropEditor({
     activeImage,
+    exportQuality,
+    onExportQualityChange,
+    outputSize,
+    estimatedBytes,
     cropPercent,
     currentDisplayUrl,
     currentDisplayLabel,
@@ -113,6 +122,12 @@ export default function CropEditor({
                     </div>
                 </div>
             </CardHeader>
+            {activeImage && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/50 px-4 py-2 text-xs text-muted-foreground">
+                <label htmlFor="crop-editor-quality">导出质量 {Math.round(exportQuality * 100)}%</label>
+                <input id="crop-editor-quality" type="range" min="0.1" max="1" step="0.01" value={exportQuality}
+                    onChange={event => onExportQualityChange(Number(event.target.value))} className="w-28 accent-primary" />
+                {outputSize && <span role="status">{outputSize.outputW} × {outputSize.outputH} px · 约 {formatExportBytes(estimatedBytes)}</span>}
+            </div>}
             <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
                 {!activeImage ? (
                     <div className="flex h-full min-h-0 items-center justify-center rounded-lg border border-dashed bg-muted/20 text-sm text-muted-foreground">

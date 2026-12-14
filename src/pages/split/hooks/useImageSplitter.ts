@@ -291,14 +291,15 @@ const loadSourceImageItem = async (file: File, index: number, onStatus: (status:
 const buildLocalSplitImages = async (
   sourceId: string,
   regions: Array<{ x: number; y: number; width: number; height: number; fileName: string }>,
-  onProgress?: (completed: number, total: number) => void
+  onProgress?: (completed: number, total: number) => void,
+  quality = 0.95
 ): Promise<SplitImage[]> => {
   const images: SplitImage[] = [];
   try {
     for (const [index, region] of regions.entries()) {
       const query = new URLSearchParams({
         x: String(region.x), y: String(region.y),
-        w: String(region.width), h: String(region.height),
+        w: String(region.width), h: String(region.height), quality: String(Math.round(quality * 100)),
       });
       const response = await fetch(`/__local_split/crop/${sourceId}?${query}`);
       if (!response.ok) {
@@ -323,7 +324,8 @@ const buildLocalSplitImages = async (
 const buildWasmSplitImages = async (
   file: File,
   regions: Array<{ x: number; y: number; width: number; height: number; fileName: string }>,
-  onProgress?: (completed: number, total: number) => void
+  onProgress?: (completed: number, total: number) => void,
+  quality = 0.95
 ): Promise<SplitImage[]> => {
   const images: SplitImage[] = [];
   try {
@@ -333,7 +335,7 @@ const buildWasmSplitImages = async (
         y: region.y,
         width: region.width,
         height: region.height,
-      });
+      }, Math.round(quality * 100));
       const url = URL.createObjectURL(result.blob);
       images.push({
         id: index,
@@ -354,12 +356,13 @@ const buildWasmSplitImages = async (
 const buildNativeSplitImages = async (
   file: File,
   regions: WasmRegion[],
-  onProgress?: (completed: number, total: number) => void
+  onProgress?: (completed: number, total: number) => void,
+  quality = 0.95
 ): Promise<SplitImage[]> => {
   const images: SplitImage[] = [];
   try {
     for (const [index, region] of regions.entries()) {
-      const blob = await cropJpegNatively(file, region);
+      const blob = await cropJpegNatively(file, region, quality);
       const url = URL.createObjectURL(blob);
       images.push({ id: index, url, previewUrl: url, blob, fileName: region.fileName });
       onProgress?.(index + 1, regions.length);
@@ -434,6 +437,7 @@ export function useImageSplitter() {
   const [hvCount, setHvCount] = useState<number>(1);
   const [hvCountReduction, setHvCountReduction] = useState<number>(0);
   const [overlapPercent, setOverlapPercent] = useState<number>(10);
+  const [quality, setQuality] = useState(0.95);
   const [generatedImages, setGeneratedImages] = useState<SplitImage[]>([]);
   const [generatedMode, setGeneratedMode] = useState<GeneratedResultMode>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -551,6 +555,11 @@ export function useImageSplitter() {
       return images;
     });
   }, []);
+  const changeQuality = useCallback((value: number) => {
+    setQuality(value);
+    setGeneratedMode(null);
+    setGeneratedImagesWithCleanup([]);
+  }, [setGeneratedImagesWithCleanup]);
 
   useEffect(() => {
     if (lastPlanSignatureRef.current !== planSignature) {
@@ -615,7 +624,9 @@ export function useImageSplitter() {
         sourceImage,
         canvasRef.current,
         generatedMode,
-        targetPlan
+        targetPlan,
+        undefined,
+        quality
       );
       setGeneratedImagesWithCleanup(syncedImages);
     };
@@ -631,6 +642,7 @@ export function useImageSplitter() {
     sourceImage,
     sourceItems.length,
     verticalPlan,
+    quality,
   ]);
 
   const commitManualRegionStarts = useCallback((orientation: Orientation, starts: number[]) => {
@@ -753,12 +765,12 @@ export function useImageSplitter() {
         });
         onProgress(0, regions.length);
         const itemImages = item.localSourceId
-          ? await buildLocalSplitImages(item.localSourceId, regions, onProgress)
+          ? await buildLocalSplitImages(item.localSourceId, regions, onProgress, quality)
           : item.nativeSource && item.file
-            ? await buildNativeSplitImages(item.file, regions, onProgress)
+            ? await buildNativeSplitImages(item.file, regions, onProgress, quality)
           : isBrowserLarge && item.file
-            ? await buildWasmSplitImages(item.file, regions, onProgress)
-            : await buildAxisSplitImages(item.image, canvasRef.current, orientation, plan, onProgress);
+            ? await buildWasmSplitImages(item.file, regions, onProgress, quality)
+            : await buildAxisSplitImages(item.image, canvasRef.current, orientation, plan, onProgress, quality);
         nextImages.push(...itemImages.map((image) => ({ ...image, id: nextId++ })));
       }
 
@@ -780,6 +792,7 @@ export function useImageSplitter() {
     manualSliceStarts.horizontal,
     manualSliceStarts.vertical,
     overlapPercent,
+    quality,
     setGeneratedImagesWithCleanup,
     sourceItems,
   ]);
@@ -825,11 +838,11 @@ export function useImageSplitter() {
         });
         onProgress(0, browserRegions.length);
         const itemImages = item.localSourceId
-          ? await buildLocalSplitImages(item.localSourceId, regions, onProgress)
+          ? await buildLocalSplitImages(item.localSourceId, regions, onProgress, quality)
             : item.nativeSource && item.file
-            ? await buildNativeSplitImages(item.file, browserRegions, onProgress)
+            ? await buildNativeSplitImages(item.file, browserRegions, onProgress, quality)
             : isBrowserLarge && item.file
-            ? await buildWasmSplitImages(item.file, browserRegions, onProgress)
+            ? await buildWasmSplitImages(item.file, browserRegions, onProgress, quality)
             : await buildGridSplitImages(
               item.image,
               canvasRef.current,
@@ -839,7 +852,8 @@ export function useImageSplitter() {
               gridRatioH,
               overlapPercent,
               item.fileName,
-              onProgress
+              onProgress,
+              quality
             );
         nextImages.push(...itemImages.map((image) => ({ ...image, id: nextId++ })));
       }
@@ -852,7 +866,7 @@ export function useImageSplitter() {
       setIsProcessing(false);
       setLoadingStatus(null);
     }
-  }, [aspectH, aspectW, gridRatioH, gridRatioW, overlapPercent, setGeneratedImagesWithCleanup, sourceItems]);
+  }, [aspectH, aspectW, gridRatioH, gridRatioW, overlapPercent, quality, setGeneratedImagesWithCleanup, sourceItems]);
 
   const handleExportZip = useCallback(async () => {
     if (generatedImages.length === 0) return;
@@ -903,6 +917,7 @@ export function useImageSplitter() {
     isImporting,
     loadingStatus,
     overlapPercent,
+    quality,
     previewIndex,
     previewUrl,
     resetManualRegionStart,
@@ -917,6 +932,7 @@ export function useImageSplitter() {
     setHvRatioW,
     setIsPreviewOpen,
     setOverlapPercent,
+    setQuality: changeQuality,
     setPreviewIndex,
     sourceImageSummaries,
     sourceFileName,

@@ -330,7 +330,8 @@ export const buildAxisSplitImages = async (
   canvas: HTMLCanvasElement,
   orientation: Orientation,
   plan: SlicePlan,
-  onProgress?: (completed: number, total: number) => void
+  onProgress?: (completed: number, total: number) => void,
+  quality = 0.95
 ) => {
   const newImages: SplitImage[] = [];
 
@@ -373,7 +374,7 @@ export const buildAxisSplitImages = async (
     }
 
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', 0.95)
+      canvas.toBlob(resolve, 'image/jpeg', quality)
     );
 
     if (blob) {
@@ -562,7 +563,8 @@ export const buildGridSplitImages = async (
   ratioH?: number | null,
   overlapPercent = 0,
   sourceFileName?: string,
-  onProgress?: (completed: number, total: number) => void
+  onProgress?: (completed: number, total: number) => void,
+  quality = 0.95
 ) => {
   const { naturalWidth, naturalHeight } = sourceImage;
   const plan = buildGridSplitPlan(
@@ -598,7 +600,7 @@ export const buildGridSplitImages = async (
         region.height
       );
       const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/jpeg', 0.95)
+        canvas.toBlob(resolve, 'image/jpeg', quality)
       );
 
       if (blob) {

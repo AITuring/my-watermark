@@ -30,6 +30,7 @@ type WorkerRequest = {
   x?: number;
   y?: number;
   maxDimension?: number;
+  quality?: number;
 };
 
 let worker: Worker | null = null;
@@ -149,9 +150,10 @@ export const createJpegWasmPreview = (file: File, maxDimension = 2400) => reques
   maxDimension,
 });
 
-export const cropJpegWithWasm = (file: File, region: JpegWasmRegion) => request({
+export const cropJpegWithWasm = (file: File, region: JpegWasmRegion, quality = 95) => request({
   type: 'tile',
   file,
   ...region,
+  quality,
 });
 

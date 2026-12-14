@@ -7,6 +7,7 @@ import { GridSplitPreview } from '@/pages/split/components/GridSplitPreview';
 import { SplitSettingsCard } from '@/pages/split/components/SplitSettingsCard';
 import { SplitLoadingStatus } from '@/pages/split/components/SplitLoadingStatus';
 import { useImageSplitter } from '@/pages/split/hooks/useImageSplitter';
+import { useExportSizeEstimate } from '@/utils/use-export-size-estimate';
 
 const ImageSplitter: React.FC = () => {
   const {
@@ -39,6 +40,7 @@ const ImageSplitter: React.FC = () => {
     isImporting,
     loadingStatus,
     overlapPercent,
+    quality,
     previewIndex,
     previewUrl,
     resetManualRegionStart,
@@ -53,6 +55,7 @@ const ImageSplitter: React.FC = () => {
     setHvRatioW,
     setIsPreviewOpen,
     setOverlapPercent,
+    setQuality,
     setPreviewIndex,
     sourceImageSummaries,
     sourceFileName,
@@ -65,6 +68,21 @@ const ImageSplitter: React.FC = () => {
   } = useImageSplitter();
   const [splitMethod, setSplitMethod] = React.useState<'axis' | 'grid'>('axis');
   const hasPreview = Boolean(previewUrl && sourceImage && (splitMethod === 'grid' ? gridPlan : activePlan));
+  const sampleRegion = splitMethod === 'grid' ? gridPlan?.regions[0] : activePlan?.regions[0];
+  const outputWidth = splitMethod === 'grid'
+    ? gridPlan?.regions[0]?.width ?? 0
+    : activePreviewOrientation === 'vertical' ? activePlan?.regions[0]?.size ?? 0 : activePlan?.fixedOtherSize ?? 0;
+  const outputHeight = splitMethod === 'grid'
+    ? gridPlan?.regions[0]?.height ?? 0
+    : activePreviewOrientation === 'horizontal' ? activePlan?.regions[0]?.size ?? 0 : activePlan?.fixedOtherSize ?? 0;
+  const estimatedBytes = useExportSizeEstimate(previewUrl, sourceNaturalWidth ?? 0, sourceNaturalHeight ?? 0,
+    sampleRegion ? splitMethod === 'grid'
+      ? { x: 'startX' in sampleRegion ? sampleRegion.startX : 0,
+          y: 'startY' in sampleRegion ? sampleRegion.startY : 0, width: outputWidth, height: outputHeight }
+      : { x: activePreviewOrientation === 'vertical' && 'start' in sampleRegion ? sampleRegion.start : 0,
+          y: activePreviewOrientation === 'horizontal' && 'start' in sampleRegion ? sampleRegion.start : 0,
+          width: outputWidth, height: outputHeight }
+      : null, outputWidth, outputHeight, quality);
 
   return (
     <div className="mx-auto max-w-[1760px] px-3 py-3 lg:px-4">
@@ -101,6 +119,11 @@ const ImageSplitter: React.FC = () => {
             sourceNaturalWidth={sourceNaturalWidth}
             sourceNaturalHeight={sourceNaturalHeight}
             sourceFileName={sourceFileName}
+            quality={quality}
+            onQualityChange={setQuality}
+            outputWidth={outputWidth}
+            outputHeight={outputHeight}
+            estimatedBytes={estimatedBytes}
             verticalPlan={verticalPlan}
             horizontalPlan={horizontalPlan}
             onFileChange={handleFileChange}

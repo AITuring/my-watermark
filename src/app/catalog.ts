@@ -71,7 +71,7 @@ export const appCatalog: AppCatalogItem[] = [
         label: "批量工作台",
         url: "/batch-workbench",
         icon: "material-symbols:workspaces-outline-rounded",
-        description: "一站式批量旋转、裁切、压缩并导出图片，适合素材整理和统一出图",
+        description: "批量旋转、裁切与添加水印，也能逐张调整取景和文字后统一导出",
         component: () => import("../pages/batch-workbench"),
     },
     {

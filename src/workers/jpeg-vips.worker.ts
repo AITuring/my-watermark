@@ -30,6 +30,7 @@ type VipsApi = {
 
 type RequestMessage = {
   id: number;
+  quality?: number;
   type: 'preview' | 'tile';
   file: File;
   width?: number;
@@ -99,8 +100,8 @@ const createSource = (vips: VipsApi, file: File): VipsSource => {
   return source;
 };
 
-const writeJpeg = (image: VipsImage) => {
-  const bytes = image.writeToBuffer('.jpg', { Q: 90, strip: true });
+const writeJpeg = (image: VipsImage, quality = 90) => {
+  const bytes = image.writeToBuffer('.jpg', { Q: Math.max(1, Math.min(100, Math.round(quality))), strip: true });
   return new Uint8Array(bytes).slice().buffer as ArrayBuffer;
 };
 
@@ -139,7 +140,7 @@ self.onmessage = async (event: MessageEvent<RequestMessage>) => {
         image = fullImage.crop(x, y, width, height);
       }
       stage = '写出 JPEG';
-      const buffer = writeJpeg(image);
+      const buffer = writeJpeg(image, request.quality);
       const response: ResponseMessage = {
         id: request.id,
         type: 'result',

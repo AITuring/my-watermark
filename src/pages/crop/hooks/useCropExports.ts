@@ -18,6 +18,7 @@ type UseCropExportsParams = {
     mode: CropMode;
     targetWidth: number;
     targetHeight: number;
+    quality: number;
     navigate: NavigateFunction;
 };
 
@@ -38,6 +39,7 @@ export function useCropExports({
     mode,
     targetWidth,
     targetHeight,
+    quality,
     navigate,
 }: UseCropExportsParams) {
     const [isRoutingExporting, setIsRoutingExporting] = useState(false);
@@ -153,7 +155,7 @@ export function useCropExports({
         try {
             const crop = activeImage.crop;
             const { outputW, outputH } = getOutputSize(crop, mode, targetWidth, targetHeight);
-            const blob = await drawCropToBlob(activeImage, crop, outputW, outputH);
+            const blob = await drawCropToBlob(activeImage, crop, outputW, outputH, quality);
             if (!blob) {
                 toast.error("导出失败");
                 return;
@@ -164,7 +166,7 @@ export function useCropExports({
         } catch (error) {
             toast.error(error instanceof Error ? `导出失败：${error.message}` : "导出失败，请重试");
         }
-    }, [activeImage, mode, targetHeight, targetWidth]);
+    }, [activeImage, mode, targetHeight, targetWidth, quality]);
 
     const saveCurrentCrop = useCallback(async () => {
         if (!activeImage) {
@@ -174,7 +176,7 @@ export function useCropExports({
 
         const crop = activeImage.crop;
         const { outputW, outputH } = getOutputSize(crop, mode, targetWidth, targetHeight);
-        const blob = await drawCropToBlob(activeImage, crop, outputW, outputH);
+        const blob = await drawCropToBlob(activeImage, crop, outputW, outputH, quality);
         if (!blob) {
             toast.error("暂存失败");
             return;
@@ -203,7 +205,7 @@ export function useCropExports({
             },
         ]);
         toast.success(`已暂存 ${activeImage.name} 的第 ${nextIndex} 张裁切图`);
-    }, [activeImage, mode, targetHeight, targetWidth]);
+    }, [activeImage, mode, targetHeight, targetWidth, quality]);
 
     const saveBatchCrops = useCallback(async (images: CropImage[]) => {
         if (!images.length) {
@@ -223,7 +225,7 @@ export function useCropExports({
             setBatchProgress({ completed: processed, total: images.length, currentName: image.name, failed: failures.length });
             try {
                 const { outputW, outputH } = getOutputSize(image.crop, mode, targetWidth, targetHeight);
-                const blob = await drawCropToBlob(image, image.crop, outputW, outputH);
+                const blob = await drawCropToBlob(image, image.crop, outputW, outputH, quality);
                 if (!blob) throw new Error("裁切失败");
                 if (cancelBatchRef.current) break;
                 const sequenceKey = image.name;
@@ -251,7 +253,7 @@ export function useCropExports({
         if (cancelBatchRef.current) toast.info(`已取消批量裁切，已处理 ${processed} 张，成功暂存 ${succeeded} 张`);
         else if (failures.length) toast.warning(`批量裁切完成：成功 ${succeeded} 张，失败 ${failures.length} 张`);
         else toast.success(`已批量暂存 ${succeeded} 张裁切图`);
-    }, [batchProgress, mode, targetHeight, targetWidth]);
+    }, [batchProgress, mode, targetHeight, targetWidth, quality]);
 
     const cancelBatchCrops = useCallback(() => {
         if (batchProgress) cancelBatchRef.current = true;
