@@ -23,7 +23,7 @@ export function routeChunks(id: string): string | undefined {
         || /\/src\/lib\/utils\.ts$/.test(normalized)) {
         return "ui-primitives";
     }
-    if (/\/src\/utils\/(?:download-files|lazy-deps|file-storage|crop-transfer)\.ts$/.test(normalized)
+    if (/\/src\/utils\/(?:download-files|lazy-deps|file-storage|crop-transfer|use-export-size-estimate)\.ts$/.test(normalized)
         || /\/src\/components\/ImagePreview\.tsx$/.test(normalized)) {
         return "image-tool-common";
     }
