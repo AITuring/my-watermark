@@ -1,0 +1,5 @@
+PaddleOCR SDK 0.4.2 and PP-OCRv5 models: Apache-2.0. https://github.com/PaddlePaddle/PaddleOCR
+Model source URLs and SHA-256 checksums: scripts/ocr-models.json in the application source.
+ONNX Runtime Web 1.24.3: MIT. https://github.com/microsoft/onnxruntime
+OpenCV.js (bundled by PaddleOCR): Apache-2.0. https://github.com/opencv/opencv
+LibRaw-Wasm 1.6.0: ISC wrapper; LibRaw has its own LGPL/CDDL licenses. https://github.com/ybouane/LibRaw-Wasm

@@ -1,0 +1,1 @@
+import{r as e}from"./app-runtime-D5Q8YX4Y.js";function r(r){const[t,n]=e.useState(null);return e.useEffect(()=>{if(!r)return;let e=!0;const t=new Image;return t.onload=()=>{e&&n({src:r,image:t})},t.src=r,()=>{e=!1}},[r]),t?.src===r?t.image:null}export{r as u};

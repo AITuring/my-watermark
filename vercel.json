@@ -1,0 +1,203 @@
+{
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": ".",
+  "routes": [
+    {
+      "src": "/(.*)",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-Frame-Options": "SAMEORIGIN"
+      },
+      "continue": true
+    },
+    {
+      "src": "/sw\\.js",
+      "headers": {
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        "CDN-Cache-Control": "no-store",
+        "Cloudflare-CDN-Cache-Control": "no-store",
+        "Service-Worker-Allowed": "/"
+      },
+      "continue": true
+    },
+    {
+      "src": "/ocr-offline-sw\\.js",
+      "headers": {
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        "CDN-Cache-Control": "no-store",
+        "Cloudflare-CDN-Cache-Control": "no-store",
+        "Service-Worker-Allowed": "/ocr"
+      },
+      "continue": true
+    },
+    {
+      "src": "/ocr-offline-manifest\\.json",
+      "headers": {
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        "CDN-Cache-Control": "no-store",
+        "Cloudflare-CDN-Cache-Control": "no-store"
+      },
+      "continue": true
+    },
+    {
+      "src": "/(?:.*\\.html|[^.]*)",
+      "headers": {
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        "CDN-Cache-Control": "no-store",
+        "Cloudflare-CDN-Cache-Control": "no-store"
+      },
+      "continue": true
+    },
+    {
+      "src": "/split(?:/|\\.html|/index\\.html)?",
+      "headers": {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp"
+      },
+      "continue": true
+    },
+    {
+      "src": "/assets/(.*)",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "CDN-Cache-Control": "public, max-age=31536000, immutable",
+        "Cloudflare-CDN-Cache-Control": "public, max-age=31536000, immutable",
+        "Cross-Origin-Resource-Policy": "same-origin"
+      },
+      "continue": true
+    },
+    {
+      "src": "/fonts/watermark/(?:[^/]+-[a-f0-9]{12,16}(?:-[0-9]+)?|[a-f0-9]{16})\\.(?:woff2?|css)",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "CDN-Cache-Control": "public, max-age=31536000, immutable",
+        "Cloudflare-CDN-Cache-Control": "public, max-age=31536000, immutable",
+        "Cross-Origin-Resource-Policy": "same-origin"
+      },
+      "continue": true
+    },
+    {
+      "src": "/wasm-vips/(.*)",
+      "headers": {
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
+        "CDN-Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
+        "Cross-Origin-Resource-Policy": "same-origin"
+      },
+      "continue": true
+    },
+    {
+      "src": "/wenwu/thumbnails/(.*)",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "CDN-Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
+    },
+    {
+      "src": "/(?:wenwu/artifacts|textures|ancient-waves)/(.*)",
+      "headers": {
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
+        "CDN-Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000"
+      },
+      "continue": true
+    },
+    {
+      "src": "/museum-events/(.*)\\.json",
+      "headers": {
+        "Cache-Control": "public, max-age=1800, stale-while-revalidate=86400",
+        "CDN-Cache-Control": "public, max-age=1800, stale-while-revalidate=86400"
+      },
+      "continue": true
+    },
+    {
+      "src": "/relics/(.*)\\.json",
+      "headers": {
+        "Cache-Control": "public, max-age=1800, stale-while-revalidate=86400",
+        "CDN-Cache-Control": "public, max-age=1800, stale-while-revalidate=86400"
+      },
+      "continue": true
+    },
+    {
+      "src": "/weibo-relics/(.*)",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "CDN-Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
+    },
+    {
+      "src": "/manifest\\.webmanifest",
+      "headers": {
+        "Cache-Control": "public, max-age=3600, must-revalidate"
+      },
+      "continue": true
+    },
+    {
+      "src": "/index\\.html",
+      "status": 308,
+      "headers": {
+        "Location": "/"
+      }
+    },
+    {
+      "src": "/split\\.html",
+      "status": 308,
+      "headers": {
+        "Location": "/split"
+      }
+    },
+    {
+      "src": "/song-paintings\\.html",
+      "status": 308,
+      "headers": {
+        "Location": "/song-paintings"
+      }
+    },
+    {
+      "src": "/api/watermark-font/([a-zA-Z0-9_-]+-[a-f0-9]{12,16}(?:-[0-9]+)?\\.woff2)",
+      "dest": "https://fonts-private.aituring.xyz/fonts/watermark/founder/$1",
+      "headers": {
+        "x-vercel-enable-rewrite-caching": "1",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "CDN-Cache-Control": "public, max-age=31536000, immutable",
+        "Vercel-CDN-Cache-Control": "public, max-age=31536000, immutable"
+      }
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/assets/(.*)",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        "CDN-Cache-Control": "no-store",
+        "Cloudflare-CDN-Cache-Control": "no-store"
+      }
+    },
+    {
+      "src": "/(?:sw\\.js|ocr-offline-sw\\.js|ocr-offline-manifest\\.json|manifest\\.webmanifest)",
+      "status": 404,
+      "headers": {
+        "Cache-Control": "no-store, max-age=0, must-revalidate",
+        "CDN-Cache-Control": "no-store",
+        "Cloudflare-CDN-Cache-Control": "no-store"
+      }
+    },
+    {
+      "src": "/split/?",
+      "dest": "/split.html"
+    },
+    {
+      "src": "/song-paintings/?",
+      "dest": "/song-paintings.html"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/app.html"
+    }
+  ]
+}
