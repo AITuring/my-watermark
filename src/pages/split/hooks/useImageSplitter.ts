@@ -436,8 +436,10 @@ export function useImageSplitter() {
   const [hvRatioH, setHvRatioH] = useState<number>(1);
   const [hvCount, setHvCount] = useState<number>(1);
   const [hvCountReduction, setHvCountReduction] = useState<number>(0);
+  const [middleOverlapPercent, setMiddleOverlapPercent] = useState(10);
   const [overlapPercent, setOverlapPercent] = useState<number>(10);
   const [quality, setQuality] = useState(0.95);
+  const axisOverlapPercent = hvMode === 'ratio' ? middleOverlapPercent : overlapPercent;
   const [generatedImages, setGeneratedImages] = useState<SplitImage[]>([]);
   const [generatedMode, setGeneratedMode] = useState<GeneratedResultMode>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -484,12 +486,12 @@ export function useImageSplitter() {
             hvRatioW,
             hvRatioH,
             hvCount,
-            overlapPercent,
+            axisOverlapPercent,
             hvCountReduction,
             sourceFileName
           )
         : null,
-    [activeSource, hvMode, hvRatioW, hvRatioH, hvCount, overlapPercent, hvCountReduction, sourceFileName]
+    [activeSource, hvMode, hvRatioW, hvRatioH, hvCount, axisOverlapPercent, hvCountReduction, sourceFileName]
   );
 
   const baseHorizontalPlan = useMemo(
@@ -503,12 +505,12 @@ export function useImageSplitter() {
             hvRatioW,
             hvRatioH,
             hvCount,
-            overlapPercent,
+            axisOverlapPercent,
             hvCountReduction,
             sourceFileName
           )
         : null,
-    [activeSource, hvMode, hvRatioW, hvRatioH, hvCount, overlapPercent, hvCountReduction, sourceFileName]
+    [activeSource, hvMode, hvRatioW, hvRatioH, hvCount, axisOverlapPercent, hvCountReduction, sourceFileName]
   );
 
   const verticalPlan = useMemo(
@@ -591,7 +593,7 @@ export function useImageSplitter() {
       vertical: null,
       horizontal: null,
     });
-  }, [activeSourceId, hvMode, hvRatioW, hvRatioH, hvCount, hvCountReduction, overlapPercent, sourceItems.length]);
+  }, [activeSourceId, hvMode, hvRatioW, hvRatioH, hvCount, hvCountReduction, axisOverlapPercent, sourceItems.length]);
 
   useEffect(() => {
     generatedImagesRef.current = generatedImages;
@@ -724,7 +726,7 @@ export function useImageSplitter() {
           hvRatioW,
           hvRatioH,
           hvCount,
-          overlapPercent,
+          axisOverlapPercent,
           hvCountReduction,
           item.fileName
         );
@@ -784,6 +786,7 @@ export function useImageSplitter() {
     }
   }, [
     activeSourceId,
+    axisOverlapPercent,
     hvCount,
     hvCountReduction,
     hvMode,
@@ -791,7 +794,6 @@ export function useImageSplitter() {
     hvRatioW,
     manualSliceStarts.horizontal,
     manualSliceStarts.vertical,
-    overlapPercent,
     quality,
     setGeneratedImagesWithCleanup,
     sourceItems,
@@ -916,6 +918,7 @@ export function useImageSplitter() {
     isProcessing,
     isImporting,
     loadingStatus,
+    middleOverlapPercent,
     overlapPercent,
     quality,
     previewIndex,
@@ -931,6 +934,7 @@ export function useImageSplitter() {
     setHvRatioH,
     setHvRatioW,
     setIsPreviewOpen,
+    setMiddleOverlapPercent,
     setOverlapPercent,
     setQuality: changeQuality,
     setPreviewIndex,

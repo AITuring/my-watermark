@@ -27,6 +27,7 @@ interface SplitSettingsCardProps {
   hvRatioH: number;
   hvCount: number;
   hvCountReduction: number;
+  middleOverlapPercent: number;
   overlapPercent: number;
   gridRatioW: number | null;
   gridRatioH: number | null;
@@ -51,6 +52,7 @@ interface SplitSettingsCardProps {
   onHvRatioHChange: (value: number) => void;
   onHvCountChange: (value: number) => void;
   onHvCountReductionChange: (value: number) => void;
+  onMiddleOverlapPercentChange: (value: number) => void;
   onOverlapPercentChange: (value: number) => void;
   onGridRatioWChange: (value: number | null) => void;
   onGridRatioHChange: (value: number | null) => void;
@@ -75,6 +77,7 @@ export function SplitSettingsCard(props: SplitSettingsCardProps) {
     hvRatioH,
     hvCount,
     hvCountReduction,
+    middleOverlapPercent,
     overlapPercent,
     gridRatioW,
     gridRatioH,
@@ -99,6 +102,7 @@ export function SplitSettingsCard(props: SplitSettingsCardProps) {
     onHvRatioHChange,
     onHvCountChange,
     onHvCountReductionChange,
+    onMiddleOverlapPercentChange,
     onOverlapPercentChange,
     onGridRatioWChange,
     onGridRatioHChange,
@@ -123,6 +127,7 @@ export function SplitSettingsCard(props: SplitSettingsCardProps) {
   const [hvRatioWDraft, setHvRatioWDraft] = useState(String(hvRatioW));
   const [hvRatioHDraft, setHvRatioHDraft] = useState(String(hvRatioH));
   const [hvCountDraft, setHvCountDraft] = useState(String(hvCount));
+  const [middleOverlapPercentDraft, setMiddleOverlapPercentDraft] = useState(String(middleOverlapPercent));
   const [overlapPercentDraft, setOverlapPercentDraft] = useState(String(overlapPercent));
   const [gridRatioWDraft, setGridRatioWDraft] = useState(gridRatioW === null ? '' : String(gridRatioW));
   const [gridRatioHDraft, setGridRatioHDraft] = useState(gridRatioH === null ? '' : String(gridRatioH));
@@ -140,6 +145,10 @@ export function SplitSettingsCard(props: SplitSettingsCardProps) {
   useEffect(() => {
     setHvCountDraft(String(hvCount));
   }, [hvCount]);
+
+  useEffect(() => {
+    setMiddleOverlapPercentDraft(String(middleOverlapPercent));
+  }, [middleOverlapPercent]);
 
   useEffect(() => {
     setOverlapPercentDraft(String(overlapPercent));
@@ -520,6 +529,40 @@ export function SplitSettingsCard(props: SplitSettingsCardProps) {
 
                 {hvMode === 'ratio' ? (
                   <div className="space-y-2">
+                    <label className="flex flex-wrap items-center gap-3">
+                      <span className="text-[11px] text-muted-foreground">中间重叠度 (%)</span>
+                      <Input
+                        type="text"
+                        inputMode="text"
+                        pattern="-?[0-9]*"
+                        value={middleOverlapPercentDraft}
+                        disabled={hvCountReduction > 0}
+                        onFocus={handleNumberInputFocus}
+                        onWheel={handleNumberInputWheel}
+                        onBlur={() =>
+                          commitSignedIntegerDraft(
+                            middleOverlapPercentDraft,
+                            setMiddleOverlapPercentDraft,
+                            onMiddleOverlapPercentChange,
+                            { min: -90, max: 90, fallback: 0 }
+                          )
+                        }
+                        onChange={(event) =>
+                          handleSignedIntegerDraftChange(
+                            event.target.value,
+                            setMiddleOverlapPercentDraft,
+                            onMiddleOverlapPercentChange,
+                            { min: -90, max: 90 }
+                          )
+                        }
+                        className={`w-24 ${numberInputClassName}`}
+                      />
+                    </label>
+                    <p className="text-[10px] leading-4 text-muted-foreground">
+                      {hvCountReduction > 0
+                        ? '减少张数时，切片之间留缝。'
+                        : '正数重叠，负数留缝。实际间隙会随原图长度调整。'}
+                    </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[11px] text-muted-foreground">减少张数</span>
                       {[0, 1, 2].map((value) => (

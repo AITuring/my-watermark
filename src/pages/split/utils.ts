@@ -65,7 +65,16 @@ const calculateSlices = (
       ? Math.floor(fixedOtherSize * (rW / rH))
       : Math.floor(fixedOtherSize * (rH / rW));
 
-    if (tileSize >= axisSize) {
+    const targetTileSize = Math.max(1, tileSize);
+    baseNumSlices = Math.ceil(axisSize / targetTileSize);
+    appliedCountReduction = clampValue(
+      Math.floor(countReduction),
+      0,
+      Math.max(0, Math.min(2, baseNumSlices - 1))
+    );
+    const useRequestedGap = ov < 0 && appliedCountReduction === 0;
+
+    if (targetTileSize >= axisSize || (useRequestedGap && axisSize <= 2 * targetTileSize)) {
       return {
         numSlices: 1,
         baseNumSlices: 1,
@@ -77,34 +86,35 @@ const calculateSlices = (
       };
     }
 
-    const targetTileSize = Math.max(1, Math.round(tileSize));
-    baseNumSlices = Math.max(1, Math.ceil(axisSize / targetTileSize));
-    appliedCountReduction = clampValue(
-      Math.floor(countReduction),
-      0,
-      Math.max(0, Math.min(2, baseNumSlices - 1))
-    );
+    tileSize = targetTileSize;
+    const lastStart = axisSize - tileSize;
 
-    if (appliedCountReduction > 0) {
-      numSlices = Math.max(1, baseNumSlices - appliedCountReduction);
-      tileSize = targetTileSize;
+    if (useRequestedGap) {
+      const requestedGap = Math.max(1, Math.round(-ov * tileSize));
+      const maxIntervals = Math.floor(lastStart / (tileSize + 1));
+      // Keep both edges covered and reserve at least one pixel per gap.
+      const intervals = clampValue(Math.round(lastStart / (tileSize + requestedGap)), 1, maxIntervals);
+      baseNumSlices = intervals + 1;
+    }
+
+    if (appliedCountReduction > 0 || useRequestedGap) {
+      numSlices = baseNumSlices - appliedCountReduction;
 
       if (numSlices === 1) {
         step = 0;
         starts = [0];
-        gapSize = axisSize - targetTileSize;
+        gapSize = lastStart;
       } else {
-        const totalGapSpace = Math.max(0, axisSize - numSlices * targetTileSize);
+        const totalGapSpace = Math.max(0, axisSize - numSlices * tileSize);
         gapSize = totalGapSpace / (numSlices - 1);
-        step = targetTileSize + gapSize;
-        const lastStart = Math.max(0, axisSize - targetTileSize);
+        step = tileSize + gapSize;
         starts = Array.from({ length: numSlices }, (_, index) => (
           index === numSlices - 1 ? lastStart : index * step
         ));
       }
     } else {
-      const safeStep = targetTileSize;
-      const lastStart = Math.max(0, axisSize - targetTileSize);
+      const overlapSize = Math.round(tileSize * ov);
+      const safeStep = Math.max(1, tileSize - overlapSize);
       starts = [0];
 
       while (starts[starts.length - 1] < lastStart) {
@@ -118,7 +128,6 @@ const calculateSlices = (
         starts.push(nextStart);
       }
 
-      tileSize = targetTileSize;
       baseNumSlices = starts.length;
       numSlices = starts.length;
       step = safeStep;

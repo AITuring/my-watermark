@@ -24,6 +24,7 @@ const nodeTestSuites = [
     'scripts/test-song-paintings.mjs',
     'scripts/test-song-share-data.mjs',
     'scripts/test-song-statistics.mjs',
+    'scripts/test-split-overlap.mjs',
     'scripts/test-watermark-caption-corrections.mjs',
     'scripts/test-watermark-compact.mjs',
     'scripts/test-watermark-downloads.mjs',

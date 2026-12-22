@@ -39,6 +39,7 @@ const ImageSplitter: React.FC = () => {
     isProcessing,
     isImporting,
     loadingStatus,
+    middleOverlapPercent,
     overlapPercent,
     quality,
     previewIndex,
@@ -54,6 +55,7 @@ const ImageSplitter: React.FC = () => {
     setHvRatioH,
     setHvRatioW,
     setIsPreviewOpen,
+    setMiddleOverlapPercent,
     setOverlapPercent,
     setQuality,
     setPreviewIndex,
@@ -110,6 +112,7 @@ const ImageSplitter: React.FC = () => {
             hvRatioH={hvRatioH}
             hvCount={hvCount}
             hvCountReduction={hvCountReduction}
+            middleOverlapPercent={middleOverlapPercent}
             overlapPercent={overlapPercent}
             gridRatioW={gridRatioW}
             gridRatioH={gridRatioH}
@@ -134,6 +137,7 @@ const ImageSplitter: React.FC = () => {
             onHvRatioHChange={setHvRatioH}
             onHvCountChange={setHvCount}
             onHvCountReductionChange={setHvCountReduction}
+            onMiddleOverlapPercentChange={setMiddleOverlapPercent}
             onOverlapPercentChange={setOverlapPercent}
             onGridRatioWChange={setGridRatioW}
             onGridRatioHChange={setGridRatioH}
