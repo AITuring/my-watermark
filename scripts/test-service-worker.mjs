@@ -437,13 +437,18 @@ test("corrupt offline page entries are removed instead of served", async () => {
     assert.equal(await pages.match(`${origin}/song-paintings`), undefined);
 });
 
-test("split navigation preserves required isolation even in offline fallback", async () => {
+test("split and watermark navigation preserve required isolation even in offline fallback", async () => {
     const environment = workerEnvironment(async () => { throw new TypeError("offline"); });
     await (await environment.caches.open("mytools-pages-v1")).put(`${origin}/split`, html("split page"));
+    await (await environment.caches.open("mytools-pages-v1")).put(`${origin}/watermark`, html("watermark page"));
     const response = await environment.dispatch("fetch", navigate("/split"));
     assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), "same-origin");
     assert.equal(response.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
     assert.equal(await response.text(), "split page");
+    const watermarkResponse = await environment.dispatch("fetch", navigate("/watermark"));
+    assert.equal(watermarkResponse.headers.get("Cross-Origin-Opener-Policy"), "same-origin");
+    assert.equal(watermarkResponse.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
+    assert.equal(await watermarkResponse.text(), "watermark page");
     const uncachedHtml = await environment.dispatch("fetch", navigate("/split.html"));
     assert.equal(uncachedHtml.status, 503);
     assert.equal(uncachedHtml.headers.get("Cross-Origin-Embedder-Policy"), "require-corp");
@@ -630,9 +635,9 @@ test("production cache headers revalidate HTML/SW and retain split isolation", a
         assert.match(headersFor(path)["Cache-Control"], /no-store/, path);
     }
     assert.match(headersFor("/assets/route-deadbeef.js")["Cache-Control"], /immutable/);
-    for (const path of ["/split", "/split/", "/split.html"]) {
-        assert.equal(headersFor(path)["Cross-Origin-Opener-Policy"], "same-origin");
-        assert.equal(headersFor(path)["Cross-Origin-Embedder-Policy"], "require-corp");
+    for (const path of ["/split", "/split/", "/split.html", "/watermark", "/watermark/", "/watermark.html"]) {
+        assert.equal(headersFor(path)["Cross-Origin-Opener-Policy"], "same-origin", path);
+        assert.equal(headersFor(path)["Cross-Origin-Embedder-Policy"], "require-corp", path);
     }
     assert(config.routes.some((rule) => rule.status === 404 && new RegExp(`^(?:${rule.src})$`).test("/assets/missing-deadbeef.js")));
 });

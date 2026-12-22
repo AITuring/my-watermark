@@ -12,7 +12,14 @@ import {
     fitWatermarkPosition,
     getImageOpaqueBounds,
 } from "@/utils/watermark-editor";
-import { compositeLargeImage, getLargeImageAsset } from '@/utils/large-image';
+import {
+    compositeLargeImage,
+    getJpegDimensions,
+    getLargeImageAsset,
+    isLargeImageDimensions,
+} from '@/utils/large-image';
+import { createLargeJpegBrowserPreview } from '@/utils/large-jpeg-browser';
+import type { JpegWasmOverlayLayer } from '@/utils/jpeg-wasm';
 import { TRANSPARENT_WATERMARK_CONTRAST_OPACITY, TRANSPARENT_WATERMARK_OPACITY, TRANSPARENT_WATERMARK_SCALE } from '@/utils/transparent-watermark';
 
 class CanvasPool {
@@ -257,6 +264,17 @@ export async function loadImageData(
                     return { id: uuid(), width: largeAsset.width, height: largeAsset.height,
                         file, previewUrl: largeAsset.previewUrl };
                 }
+                const browserLarge = await createLargeJpegBrowserPreview(file);
+                if (browserLarge) {
+                    previewUrl = browserLarge.previewUrl;
+                    return {
+                        id: uuid(),
+                        width: browserLarge.width,
+                        height: browserLarge.height,
+                        file,
+                        previewUrl: browserLarge.previewUrl,
+                    };
+                }
                 previewUrl = await createPreviewUrl(file);
                 source = await loadImageSource(file);
                 return {
@@ -413,6 +431,143 @@ function drawWatermarkContrastMask(
     ctx.restore();
 }
 
+async function renderPrimaryWatermarkOverlay(
+    imageWidth: number,
+    imageHeight: number,
+    watermarkImage: HTMLImageElement,
+    position: WatermarkPosition,
+    watermarkOpacity: number
+): Promise<{ blob: Blob; x: number; y: number }> {
+    const placement = calculateWatermarkPosition(
+        watermarkImage,
+        imageWidth,
+        imageHeight,
+        position
+    );
+    const radians = (position.rotation * Math.PI) / 180;
+    const overlayWidth = Math.max(
+        1,
+        Math.ceil(
+            Math.abs(placement.width * Math.cos(radians)) +
+                Math.abs(placement.height * Math.sin(radians))
+        )
+    );
+    const overlayHeight = Math.max(
+        1,
+        Math.ceil(
+            Math.abs(placement.width * Math.sin(radians)) +
+                Math.abs(placement.height * Math.cos(radians))
+        )
+    );
+    const primaryLeft = Math.max(
+        0,
+        Math.min(
+            imageWidth - overlayWidth,
+            Math.round(placement.x + (placement.width - overlayWidth) / 2)
+        )
+    );
+    const primaryTop = Math.max(
+        0,
+        Math.min(
+            imageHeight - overlayHeight,
+            Math.round(placement.y + (placement.height - overlayHeight) / 2)
+        )
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = overlayWidth;
+    canvas.height = overlayHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("无法绘制大图水印");
+    ctx.globalAlpha = watermarkOpacity;
+    ctx.translate(overlayWidth / 2, overlayHeight / 2);
+    ctx.rotate(radians);
+    ctx.drawImage(
+        watermarkImage,
+        placement.crop.x,
+        placement.crop.y,
+        placement.crop.width,
+        placement.crop.height,
+        -placement.width / 2,
+        -placement.height / 2,
+        placement.width,
+        placement.height
+    );
+    try {
+        const blob = await new Promise<Blob>((resolve, reject) =>
+            canvas.toBlob(
+                (value) => (value ? resolve(value) : reject(new Error("大图水印图层生成失败"))),
+                "image/png"
+            )
+        );
+        return { blob, x: primaryLeft, y: primaryTop };
+    } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+    }
+}
+
+async function renderProtectionWatermarkOverlay(
+    imageWidth: number,
+    imageHeight: number,
+    transparentWatermark: TransparentWatermarkOptions
+): Promise<{ blob: Blob; x: number; y: number }> {
+    const protectionPlacement = getTransparentWatermarkPlacement(
+        imageWidth,
+        imageHeight,
+        transparentWatermark
+    );
+    const width = Math.max(1, Math.ceil(protectionPlacement.width));
+    const height = Math.max(1, Math.ceil(protectionPlacement.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("无法绘制大图防盗水印");
+    const contrastMask = createWatermarkContrastMask(
+        transparentWatermark.image,
+        protectionPlacement.crop,
+        protectionPlacement.width,
+        protectionPlacement.height
+    );
+    drawWatermarkContrastMask(
+        ctx,
+        contrastMask,
+        0,
+        0,
+        protectionPlacement.width,
+        protectionPlacement.height,
+        protectionPlacement.opacity
+    );
+    if (contrastMask) {
+        contrastMask.width = 0;
+        contrastMask.height = 0;
+    }
+    ctx.globalAlpha = protectionPlacement.opacity;
+    ctx.drawImage(
+        transparentWatermark.image,
+        protectionPlacement.crop.x,
+        protectionPlacement.crop.y,
+        protectionPlacement.crop.width,
+        protectionPlacement.crop.height,
+        0,
+        0,
+        protectionPlacement.width,
+        protectionPlacement.height
+    );
+    try {
+        const blob = await new Promise<Blob>((resolve, reject) =>
+            canvas.toBlob(
+                (value) => (value ? resolve(value) : reject(new Error("大图防盗水印图层生成失败"))),
+                "image/png"
+            )
+        );
+        return { blob, x: protectionPlacement.x, y: protectionPlacement.y };
+    } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+    }
+}
+
 export async function processImage(
     file: File,
     watermarkImage: HTMLImageElement,
@@ -507,6 +662,47 @@ export async function processImage(
         });
         if (!composited) throw new Error('大图水印服务不可用');
         const blob = await applyCopyrightToJpeg(composited, copyrightStatement);
+        onProgress?.(100);
+        return { blob, name: file.name, mimeType: 'image/jpeg' };
+    }
+    const jpegSize = await getJpegDimensions(file);
+    if (jpegSize && isLargeImageDimensions(jpegSize.width, jpegSize.height)) {
+        if (typeof window !== 'undefined' && !window.crossOriginIsolated) {
+            throw new Error('当前页面未启用跨源隔离，请刷新页面后重试导出超大图片。');
+        }
+        onProgress?.(20);
+        const layers: JpegWasmOverlayLayer[] = [];
+        const primaryOverlay = await renderPrimaryWatermarkOverlay(
+            jpegSize.width,
+            jpegSize.height,
+            watermarkImage,
+            position,
+            watermarkOpacity
+        );
+        layers.push({
+            buffer: await primaryOverlay.blob.arrayBuffer(),
+            x: primaryOverlay.x,
+            y: primaryOverlay.y,
+            blur: watermarkBlur,
+        });
+        if (transparentWatermark) {
+            const protectionOverlay = await renderProtectionWatermarkOverlay(
+                jpegSize.width,
+                jpegSize.height,
+                transparentWatermark
+            );
+            layers.push({
+                buffer: await protectionOverlay.blob.arrayBuffer(),
+                x: protectionOverlay.x,
+                y: protectionOverlay.y,
+            });
+        }
+        onProgress?.(50);
+        const { compositeJpegWithWasm } = await import('@/utils/jpeg-wasm');
+        const result = await compositeJpegWithWasm(file, layers, {
+            quality: Math.round(clampExportQuality(quality) * 100),
+        });
+        const blob = await applyCopyrightToJpeg(result.blob, copyrightStatement);
         onProgress?.(100);
         return { blob, name: file.name, mimeType: 'image/jpeg' };
     }

@@ -231,7 +231,7 @@ test("deployed worker and document headers preserve fresh routes and split isola
         assert.match(headersFor(pathname)["Cache-Control"], /no-store/, pathname);
         assert.equal(headersFor(pathname)["Cloudflare-CDN-Cache-Control"], "no-store", pathname);
     }
-    for (const pathname of ["/split", "/split/", "/split.html"]) {
+    for (const pathname of ["/split", "/split/", "/split.html", "/watermark", "/watermark/", "/watermark.html"]) {
         assert.equal(headersFor(pathname)["Cross-Origin-Opener-Policy"], "same-origin", pathname);
         assert.equal(headersFor(pathname)["Cross-Origin-Embedder-Policy"], "require-corp", pathname);
     }
@@ -257,7 +257,7 @@ test("local dev and preview isolation headers only apply to /split routes and CO
     assert.equal(middlewares.length, 2);
 
     for (const middleware of middlewares) {
-        for (const url of ["/split", "/split/", "/split.html", "/split/index.html", "/split?mode=grid"]) {
+        for (const url of ["/split", "/split/", "/split.html", "/split/index.html", "/split?mode=grid", "/watermark", "/watermark/", "/watermark.html", "/watermark/index.html", "/watermark?tab=text"]) {
             const req = { url, headers: { accept: "text/html", "if-none-match": 'W/"abc"' } };
             const headers = {};
             let continued = false;
@@ -278,12 +278,20 @@ test("local dev and preview isolation headers only apply to /split routes and CO
             assert.equal(req.headers["if-modified-since"], undefined, url);
             assert(continued);
         }
-        for (const url of ["/wasm-vips/vips-es6.js?coep=1", "/assets/index-abc12345.js", "/src/workers/jpeg-vips.worker.ts?worker_file"]) {
+        for (const url of ["/assets/index-abc12345.js"]) {
             const headers = {};
             let continued = false;
             middleware({ url, headers: {} }, { setHeader(name, value) { headers[name] = value; } }, () => { continued = true; });
             assert.equal(headers["Cross-Origin-Resource-Policy"], "same-origin", url);
             assert.equal(headers["Cross-Origin-Embedder-Policy"], undefined, url);
+            assert(continued);
+        }
+        for (const url of ["/wasm-vips/vips-es6.js?coep=1", "/src/workers/jpeg-vips.worker.ts?worker_file", "/assets/jpeg-vips.worker-abc12345.js"]) {
+            const headers = {};
+            let continued = false;
+            middleware({ url, headers: {} }, { setHeader(name, value) { headers[name] = value; } }, () => { continued = true; });
+            assert.equal(headers["Cross-Origin-Resource-Policy"], "same-origin", url);
+            assert.equal(headers["Cross-Origin-Embedder-Policy"], "require-corp", url);
             assert(continued);
         }
     }

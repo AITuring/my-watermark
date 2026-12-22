@@ -2,6 +2,9 @@ type VipsImage = {
   width: number;
   height: number;
   crop: (left: number, top: number, width: number, height: number) => VipsImage;
+  gaussblur: (sigma: number) => VipsImage;
+  insert: (sub: VipsImage, x: number, y: number, options?: Record<string, unknown>) => VipsImage;
+  composite2: (overlay: VipsImage, mode: unknown, options?: Record<string, unknown>) => VipsImage;
   writeToBuffer: (format: string, options?: Record<string, unknown>) => Uint8Array;
   delete: () => void;
 };
@@ -13,10 +16,16 @@ type VipsSource = {
 };
 
 type VipsApi = {
+  BlendMode?: { over?: unknown };
   SourceCustom: new () => VipsSource;
   Image: {
     newFromSource: (
       source: VipsSource,
+      options?: string,
+      loadOptions?: Record<string, unknown>
+    ) => VipsImage;
+    newFromBuffer: (
+      buffer: Uint8Array | ArrayBuffer,
       options?: string,
       loadOptions?: Record<string, unknown>
     ) => VipsImage;
@@ -28,16 +37,24 @@ type VipsApi = {
   };
 };
 
+type CompositeLayer = {
+  buffer: ArrayBuffer;
+  x: number;
+  y: number;
+  blur?: boolean;
+};
+
 type RequestMessage = {
   id: number;
-  quality?: number;
-  type: 'preview' | 'tile';
+  type: 'preview' | 'tile' | 'composite';
   file: File;
   width?: number;
   height?: number;
   x?: number;
   y?: number;
   maxDimension?: number;
+  quality?: number;
+  layers?: CompositeLayer[];
 };
 
 type ResponseMessage =
@@ -101,7 +118,8 @@ const createSource = (vips: VipsApi, file: File): VipsSource => {
 };
 
 const writeJpeg = (image: VipsImage, quality = 90) => {
-  const bytes = image.writeToBuffer('.jpg', { Q: Math.max(1, Math.min(100, Math.round(quality))), strip: true });
+  const Q = Math.max(1, Math.min(100, Math.round(quality)));
+  const bytes = image.writeToBuffer('.jpg', { Q, strip: true });
   return new Uint8Array(bytes).slice().buffer as ArrayBuffer;
 };
 
@@ -114,18 +132,64 @@ self.onmessage = async (event: MessageEvent<RequestMessage>) => {
     const vips = await getVips();
     stage = '创建 JPEG 数据源';
     const source = createSource(vips, request.file);
+    const disposables: Array<{ delete: () => void }> = [source];
+    const track = <T extends { delete: () => void }>(item: T): T => {
+      disposables.push(item);
+      return item;
+    };
     let image: VipsImage | null = null;
-    let fullImage: VipsImage | null = null;
     try {
       if (request.type === 'preview') {
         stage = '生成预览';
-        image = vips.Image.thumbnailSource(source, Math.max(320, request.maxDimension ?? 2400), {
+        image = track(vips.Image.thumbnailSource(source, Math.max(320, request.maxDimension ?? 2400), {
           size: 'down',
           // Keep the JPEG's stored coordinate system aligned with the header
           // dimensions used by the split plan. EXIF autorotation would swap
           // crop axes without changing the plan coordinates.
           no_rotate: true,
-        });
+        }));
+      } else if (request.type === 'composite') {
+        stage = '读取原图';
+        const layers = request.layers ?? [];
+        const overMode = vips.BlendMode?.over ?? 'over';
+        let current = track(vips.Image.newFromSource(source, '', { access: 'sequential' }));
+        const baseWidth = current.width;
+        const baseHeight = current.height;
+        stage = '合成水印';
+        for (const layer of layers) {
+          let overlay = track(vips.Image.newFromBuffer(new Uint8Array(layer.buffer)));
+          const x = Math.max(0, Math.min(baseWidth - 1, Math.round(layer.x)));
+          const y = Math.max(0, Math.min(baseHeight - 1, Math.round(layer.y)));
+          const maxWidth = Math.max(1, baseWidth - x);
+          const maxHeight = Math.max(1, baseHeight - y);
+          if (overlay.width > maxWidth || overlay.height > maxHeight) {
+            overlay = track(overlay.crop(0, 0, Math.min(overlay.width, maxWidth), Math.min(overlay.height, maxHeight)));
+          }
+          if (layer.blur) {
+            // Read the small blur patch from an independent sequential source so
+            // the main image keeps a single top-to-bottom streaming pass.
+            const blurSource = createSource(vips, request.file);
+            let blurBase: VipsImage | null = null;
+            let blurCrop: VipsImage | null = null;
+            let blurred: VipsImage | null = null;
+            let patchBytes: Uint8Array;
+            try {
+              blurBase = vips.Image.newFromSource(blurSource, '', { access: 'sequential' });
+              blurCrop = blurBase.crop(x, y, overlay.width, overlay.height);
+              blurred = blurCrop.gaussblur(20);
+              patchBytes = new Uint8Array(blurred.writeToBuffer('.png'));
+            } finally {
+              blurred?.delete();
+              blurCrop?.delete();
+              blurBase?.delete();
+              blurSource.delete();
+            }
+            const patchImage = track(vips.Image.newFromBuffer(patchBytes));
+            current = track(current.insert(patchImage, x, y));
+          }
+          current = track(current.composite2(overlay, overMode, { x, y }));
+        }
+        image = current;
       } else {
         stage = '读取原图';
         const width = Math.max(1, Math.floor(request.width ?? 0));
@@ -135,12 +199,12 @@ self.onmessage = async (event: MessageEvent<RequestMessage>) => {
         // JPEG is decoded top-to-bottom. Sequential access lets libvips keep
         // a bounded scanline cache instead of materialising a random-access
         // image for every tile, which is critical for 300–800MB files.
-        fullImage = vips.Image.newFromSource(source, '', { access: 'sequential' });
+        const fullImage = track(vips.Image.newFromSource(source, '', { access: 'sequential' }));
         stage = '裁切原图';
-        image = fullImage.crop(x, y, width, height);
+        image = track(fullImage.crop(x, y, width, height));
       }
       stage = '写出 JPEG';
-      const buffer = writeJpeg(image, request.quality);
+      const buffer = writeJpeg(image, request.quality ?? 90);
       const response: ResponseMessage = {
         id: request.id,
         type: 'result',
@@ -151,9 +215,13 @@ self.onmessage = async (event: MessageEvent<RequestMessage>) => {
       (self as unknown as { postMessage: (message: ResponseMessage, transfer?: Transferable[]) => void })
         .postMessage(response, [buffer]);
     } finally {
-      image?.delete();
-      fullImage?.delete();
-      source.delete();
+      for (let index = disposables.length - 1; index >= 0; index -= 1) {
+        try {
+          disposables[index].delete();
+        } catch {
+          // Ignore double-delete or teardown errors during cleanup.
+        }
+      }
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message || error.stack || error.name : String(error);

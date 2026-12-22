@@ -7,6 +7,13 @@ export interface JpegWasmRegion {
   height: number;
 }
 
+export interface JpegWasmOverlayLayer {
+  buffer: ArrayBuffer;
+  x: number;
+  y: number;
+  blur?: boolean;
+}
+
 export interface JpegWasmResult {
   blob: Blob;
   width: number;
@@ -23,7 +30,7 @@ type PendingRequest = {
 };
 
 type WorkerRequest = {
-  type: 'preview' | 'tile';
+  type: 'preview' | 'tile' | 'composite';
   file: File;
   width?: number;
   height?: number;
@@ -31,6 +38,7 @@ type WorkerRequest = {
   y?: number;
   maxDimension?: number;
   quality?: number;
+  layers?: JpegWasmOverlayLayer[];
 };
 
 let worker: Worker | null = null;
@@ -127,13 +135,13 @@ const getWorker = async (): Promise<Worker> => {
   return workerPromise;
 };
 
-const request = (message: WorkerRequest) => new Promise<JpegWasmResult>((resolve, reject) => {
+const request = (message: WorkerRequest, transfer: Transferable[] = []) => new Promise<JpegWasmResult>((resolve, reject) => {
   clearIdleTimer();
   const id = ++requestId;
   pending.set(id, { resolve, reject });
   void getWorker().then((activeWorker) => {
     try {
-      activeWorker.postMessage({ ...message, id });
+      activeWorker.postMessage({ ...message, id }, transfer);
     } catch (error) {
       pending.delete(id);
       reject(error instanceof Error ? error : new Error('WASM JPEG 请求失败'));
@@ -156,4 +164,18 @@ export const cropJpegWithWasm = (file: File, region: JpegWasmRegion, quality = 9
   ...region,
   quality,
 });
+
+export const compositeJpegWithWasm = (
+  file: File,
+  layers: JpegWasmOverlayLayer[],
+  options?: { quality?: number }
+) => request(
+  {
+    type: 'composite',
+    file,
+    layers,
+    quality: options?.quality ?? 90,
+  },
+  layers.map((layer) => layer.buffer)
+);
 

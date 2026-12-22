@@ -1,8 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 
-const SPLIT_DOCUMENT_PATH = /^\/split(?:\/|\.html|\/index\.html)?$/;
-const CORP_ASSET_PATH = /^\/(?:assets|wasm-vips|fonts\/watermark|src\/workers)\//;
+const ISOLATED_DOCUMENT_PATH = /^\/(?:split|watermark)(?:\/|\.html|\/index\.html)?$/;
+const ISOLATED_WORKER_PATH = /^(?:\/wasm-vips\/|\/src\/workers\/jpeg-vips\.worker|\/assets\/jpeg-vips\.worker-[^/]+\.js$)/;
+const CORP_ASSET_PATH = /^\/(?:assets|wasm-vips|fonts\/watermark|api\/watermark-font|src\/workers)\//;
 
 function isDocumentRequest(pathname: string, req: Pick<IncomingMessage, "headers">): boolean {
     if (pathname === "/" || pathname.endsWith(".html")) return true;
@@ -16,13 +17,16 @@ export function applySplitIsolationHeaders(
     res: Pick<ServerResponse, "setHeader">,
 ): void {
     const pathname = (req.url || "/").split("?")[0];
-    if (SPLIT_DOCUMENT_PATH.test(pathname)) {
+    if (ISOLATED_DOCUMENT_PATH.test(pathname)) {
         delete req.headers?.["if-none-match"];
         delete req.headers?.["if-modified-since"];
         res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
         res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
     } else if (CORP_ASSET_PATH.test(pathname)) {
         res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+        if (ISOLATED_WORKER_PATH.test(pathname)) {
+            res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+        }
     } else if (isDocumentRequest(pathname, req)) {
         // Prevent 304 Not Modified from retaining stale COOP/COEP headers in
         // browser disk cache, and explicitly reset isolation policies.

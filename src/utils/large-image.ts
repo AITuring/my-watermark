@@ -15,20 +15,28 @@ if (typeof window !== 'undefined') {
   });
 }
 
-async function jpegDimensions(file: File): Promise<{ width: number; height: number } | null> {
+export function isLargeImageDimensions(width: number, height: number): boolean {
+  return width * height > MAX_BROWSER_PIXELS || Math.max(width, height) > MAX_BROWSER_SIDE;
+}
+
+export async function getJpegDimensions(file: File): Promise<{ width: number; height: number } | null> {
   if (!/\.jpe?g$/i.test(file.name) && file.type !== 'image/jpeg') return null;
   const view = new DataView(await file.slice(0, Math.min(file.size, 1024 * 1024)).arrayBuffer());
   if (view.byteLength < 4 || view.getUint16(0) !== 0xffd8) return null;
   let offset = 2;
   while (offset + 9 < view.byteLength) {
     if (view.getUint8(offset) !== 0xff) return null;
-    const marker = view.getUint8(offset + 1);
-    offset += 2;
+    while (offset < view.byteLength && view.getUint8(offset) === 0xff) offset += 1;
+    if (offset >= view.byteLength) return null;
+    const marker = view.getUint8(offset);
+    offset += 1;
     if (marker === 0xd9 || marker === 0xda) break;
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (offset + 2 > view.byteLength) break;
     const length = view.getUint16(offset);
     if (length < 2 || offset + length > view.byteLength) break;
     if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
+      if (offset + 7 > view.byteLength) break;
       return { height: view.getUint16(offset + 3), width: view.getUint16(offset + 5) };
     }
     offset += length;
@@ -42,9 +50,8 @@ export function canUseLocalLargeImageService(): boolean {
 }
 
 export async function isLargeJpeg(file: File): Promise<boolean> {
-  const size = await jpegDimensions(file);
-  return Boolean(size && (size.width * size.height > MAX_BROWSER_PIXELS ||
-    Math.max(size.width, size.height) > MAX_BROWSER_SIDE));
+  const size = await getJpegDimensions(file);
+  return Boolean(size && isLargeImageDimensions(size.width, size.height));
 }
 
 export async function getLargeImageAsset(file: File, preferLocal = false): Promise<LargeImageAsset | null> {

@@ -6,6 +6,7 @@ const PAGE_CACHE = "mytools-pages-v1";
 const ASSET_CACHE = "page-assets-cache";
 const IMAGE_CACHE = "image-assets-cache";
 const HASHED_ASSET = /^\/assets\/.+-[\w-]{8,}\.(?:js|css)$/;
+const ISOLATED_WORKER_ASSET = /^\/assets\/jpeg-vips\.worker-[^/]+\.js$/;
 const IMAGE_FILE = /\.(?:png|jpe?g|webp|avif|svg|ico)$/i;
 const MAX_RESOURCE_BYTES = 10 * 1024 * 1024;
 const NAVIGATION_WAIT_MS = 900;
@@ -18,7 +19,7 @@ function splitResponse(response, url) {
     // Navigation redirects are opaque to the worker (status 0); the browser
     // must follow them, and they cannot be reconstructed with new Response.
     if (response.type === "opaqueredirect" || response.status === 0) return response;
-    if (!/^\/split(?:\/|\.html$|$)/.test(url.pathname)) {
+    if (!/^\/(?:split|watermark)(?:\/|\.html$|$)/.test(url.pathname)) {
         if (!response.headers.has("Cross-Origin-Opener-Policy") && !response.headers.has("Cross-Origin-Embedder-Policy")) {
             return response;
         }
@@ -251,20 +252,36 @@ async function legacyCode(request, kind) {
     return undefined;
 }
 
-async function staticResource(event, cacheName, limit, kind) {
+function ensureIsolatedWorkerHeaders(response, pathname) {
+    if (!ISOLATED_WORKER_ASSET.test(pathname)) return response;
+    if (response.headers.get("Cross-Origin-Embedder-Policy") === "require-corp"
+        && response.headers.get("Cross-Origin-Resource-Policy") === "same-origin") {
+        return response;
+    }
+    const headers = new Headers(response.headers);
+    headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+    headers.set("Cross-Origin-Resource-Policy", "same-origin");
+    return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+    });
+}
+
+async function staticResource(event, cacheName, limit, kind, pathname = "") {
     const cached = await cachedResponse(cacheName, event.request, kind);
-    if (cached) return cached;
+    if (cached) return ensureIsolatedWorkerHeaders(cached, pathname);
     if (kind === "js" || kind === "css") {
         // If quota prevented migration, old open tabs can still load modules
         // from the retained Workbox cache, even after deployment removes them.
         const legacy = await legacyCode(event.request, kind);
-        if (legacy) return legacy;
+        if (legacy) return ensureIsolatedWorkerHeaders(legacy, pathname);
     }
     const response = await fetch(event.request);
     if (validResponse(response, kind)) {
         event.waitUntil(storeResponse(cacheName, event.request, response.clone(), limit));
     }
-    return response;
+    return ensureIsolatedWorkerHeaders(response, pathname);
 }
 
 async function migrateLegacyPrecache() {
@@ -314,8 +331,8 @@ self.addEventListener("fetch", (event) => {
     if (event.request.mode === "navigate") {
         event.respondWith(navigation(event, url));
     } else if (HASHED_ASSET.test(url.pathname)) {
-        event.respondWith(staticResource(event, ASSET_CACHE, 256, url.pathname.endsWith(".css") ? "css" : "js"));
+        event.respondWith(staticResource(event, ASSET_CACHE, 256, url.pathname.endsWith(".css") ? "css" : "js", url.pathname));
     } else if (event.request.destination === "image" && IMAGE_FILE.test(url.pathname)) {
-        event.respondWith(staticResource(event, IMAGE_CACHE, 120, "image"));
+        event.respondWith(staticResource(event, IMAGE_CACHE, 120, "image", url.pathname));
     }
 });

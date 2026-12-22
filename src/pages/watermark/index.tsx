@@ -69,8 +69,6 @@ const DEFAULT_EXPORT_QUALITY = 0.85;
 // Fields that hold the watermark's words. They always belong to the current image only
 // and are remembered per filename.
 const TEXT_CONTENT_KEYS = ['textLine1', 'textLine2', 'singleLineText', 'promoteEra'] as const;
-// Layout direction (横排 / 竖排) depends on each photo's composition and always applies to the current image only.
-const CURRENT_ONLY_STYLE_KEYS = ['layout'] as const;
 /** Changing the title or caption means a hand-typed one-line text must follow them again. */
 function withLineReset(patch: Partial<MixedWatermarkConfig>): Partial<MixedWatermarkConfig> {
     return ('textLine1' in patch || 'textLine2' in patch) && !('singleLineText' in patch) ? {...patch, singleLineText: undefined} : patch;
@@ -187,24 +185,28 @@ const Watermark: React.FC = () => {
             patch = Object.fromEntries(Object.entries(patch).filter(([key]) => !(key in globalFontPatch))) as Partial<MixedWatermarkConfig>;
         }
         if (!currentImg) {setBaseWatermarkConfig(prev=>({...prev,...patch}));return;}
-        // Text content and layout direction (横排/竖排) always belong to the current image only.
-        // Icon follows scopes.mode; remaining layout & appearance follow scopes.style.
+        // Text content is never batch-edited: one typo must not overwrite every caption.
+        // Icon follows scopes.mode; layout (including 横排/竖排 & 精简模式) and appearance follow scopes.style.
         const isText = (key: string) => (TEXT_CONTENT_KEYS as readonly string[]).includes(key);
-        const isCurrentOnlyStyle = (key: string) => (CURRENT_ONLY_STYLE_KEYS as readonly string[]).includes(key);
         const textPatch = Object.fromEntries(Object.entries(patch).filter(([key]) => isText(key))) as Partial<MixedWatermarkConfig>;
-        const currentOnlyStylePatch = Object.fromEntries(Object.entries(patch).filter(([key]) => isCurrentOnlyStyle(key))) as Partial<MixedWatermarkConfig>;
         const iconPatch: Partial<MixedWatermarkConfig> = patch.icon !== undefined ? { icon: patch.icon } : {};
-        const stylePatch = Object.fromEntries(Object.entries(patch).filter(([key]) => !isText(key) && !isCurrentOnlyStyle(key) && key !== 'icon')) as Partial<MixedWatermarkConfig>;
+        const stylePatch = Object.fromEntries(Object.entries(patch).filter(([key]) => !isText(key) && key !== 'icon')) as Partial<MixedWatermarkConfig>;
         const iconTargets = scopes.mode === "all" ? images : [currentImg];
         const styleTargets = scopes.style === "all" ? images : [currentImg];
         const currentId = currentImg.id;
         if (iconPatch.icon !== undefined && scopes.mode === "all") {
             setBaseWatermarkConfig(previous => ({...previous, icon: iconPatch.icon!}));
         }
+        if (scopes.style === "all" && (stylePatch.compactMode !== undefined || stylePatch.compactAuthor !== undefined)) {
+            setBaseWatermarkConfig(previous => ({
+                ...previous,
+                ...(stylePatch.compactMode !== undefined ? { compactMode: stylePatch.compactMode } : {}),
+                ...(stylePatch.compactAuthor !== undefined ? { compactAuthor: stylePatch.compactAuthor } : {}),
+            }));
+        }
         setManualConfigs(prev => {
             let next = Object.keys(stylePatch).length ? applyWatermarkConfigPatch(prev, styleTargets.map(image=>image.id), stylePatch) : prev;
             if (Object.keys(iconPatch).length) next = applyWatermarkConfigPatch(next, iconTargets.map(image=>image.id), iconPatch);
-            if (Object.keys(currentOnlyStylePatch).length) next = applyWatermarkConfigPatch(next, [currentId], currentOnlyStylePatch);
             if (Object.keys(textPatch).length) next = applyWatermarkConfigPatch(next, [currentId], textPatch);
             return next;
         });
@@ -560,7 +562,12 @@ const Watermark: React.FC = () => {
         void Promise.all(images.map(async image => {
             if (!image.previewUrl) return;
             const previewUrl = await recoverPreviewUrl(image.previewUrl, async () => {
-                const { createPreviewUrl } = await import("@/utils/image-loading");
+                const [{ createPreviewUrl }, { createLargeJpegBrowserPreview }] = await Promise.all([
+                    import("@/utils/image-loading"),
+                    import("@/utils/large-jpeg-browser"),
+                ]);
+                const browserLarge = await createLargeJpegBrowserPreview(image.file);
+                if (browserLarge) return browserLarge.previewUrl;
                 return createPreviewUrl(image.file);
             });
             if (!previewUrl) return;

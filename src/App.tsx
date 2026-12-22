@@ -71,7 +71,7 @@ const Landing = lazyWithImportRecovery(
     "route:landing"
 );
 
-const SPLIT_ISOLATION_ROUTE = /^\/split(?:\/|\.html|\/index\.html)?$/;
+const ISOLATED_WASM_ROUTE = /^\/(?:split|watermark)(?:\/|\.html|\/index\.html)?$/;
 const SPLIT_ENTER_RELOAD_KEY = "split-coop-coep-reload";
 const SPLIT_EXIT_RELOAD_KEY = "split-coop-coep-exit-reload";
 
@@ -82,7 +82,7 @@ const SplitIsolationGuard = () => {
         if (typeof window === "undefined") {
             return;
         }
-        const isSplitRoute = SPLIT_ISOLATION_ROUTE.test(location.pathname);
+        const isSplitRoute = ISOLATED_WASM_ROUTE.test(location.pathname);
 
         if (isSplitRoute) {
             if (window.crossOriginIsolated) {
