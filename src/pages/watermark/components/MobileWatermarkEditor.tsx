@@ -3,7 +3,7 @@ import WatermarkLayoutControl from "./WatermarkLayoutControl";
 import WatermarkBlurPreview from "./WatermarkBlurPreview";
 import WatermarkGuideLines from "./WatermarkGuideLines";
 import WatermarkColorControl from "./WatermarkColorControl";
-import ScopeToggle, { type WatermarkEditScope, type WatermarkEditScopes } from "./ScopeToggle";
+import ScopeStatusBar, { type WatermarkSyncOptions } from "./ScopeStatusBar";
 import WatermarkTextInput from "./WatermarkTextInput";
 import { useStableWatermarkImage } from "../hooks/useStableWatermarkImage";
 import React, { useState, useEffect, useRef } from "react";
@@ -51,13 +51,15 @@ interface MobileWatermarkEditorProps {
     onTabChange: (tab: 'transform' | 'watermark') => void;
     showGuideLines: boolean;
     onShowGuideLinesChange: (value: boolean) => void;
-    scopes: WatermarkEditScopes;
-    onScopeChange: (key: keyof WatermarkEditScopes, scope: WatermarkEditScope) => void;
+    totalCount: number;
+    selectedCount: number;
+    onSelectAll: () => void;
+    onSelectOnlyCurrent: () => void;
+    onSyncCurrentToSelected?: (options: WatermarkSyncOptions) => void | Promise<void>;
     imageRotation: ImageRotation;
     onRotateImage: (delta: -90 | 90 | 180 | 0) => void;
     rotatingImage?: boolean;
     batchEditing?: boolean;
-    onBatchEditingChange?: (value:boolean) => void;
     backgroundPreviewUrl: string;
     backgroundOriginalWidth?: number;
     currentWatermarkPosition?: WatermarkPosition;
@@ -123,8 +125,8 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     onTabChange,
     showGuideLines,
     onShowGuideLinesChange,
-    scopes, onScopeChange, imageRotation, onRotateImage, rotatingImage,
-    batchEditing, onBatchEditingChange,
+    totalCount, selectedCount, onSelectAll, onSelectOnlyCurrent, onSyncCurrentToSelected, imageRotation, onRotateImage, rotatingImage,
+    batchEditing,
     backgroundPreviewUrl,
     backgroundOriginalWidth,
     currentWatermarkPosition,
@@ -206,9 +208,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         values[index] = value;
         updateConfig(applyWatermarkLines(lineModel, values));
     };
-    const [localBatch, setLocalBatch] = useState<boolean>(false);
-    const isBatch = batchEditing ?? localBatch;
-    const setIsBatch = (value:boolean) => {setLocalBatch(value);onBatchEditingChange?.(value);};
+    const isBatch = Boolean(batchEditing);
 
     const [backgroundScale, setBackgroundScale] = useState(0.2);
 
@@ -720,11 +720,6 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
         applySelectedPosition(value, true);
     };
 
-    // 处理批量/单独模式切换
-    const handleModeChange = (value: string) => {
-        setIsBatch(value === "batch");
-    };
-
     // 处理切换图片
     const handlePrevImage = () => {
         if (onPrevImage) {
@@ -955,55 +950,46 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
 
             {/* 移动端控制面板 - Tabbed Layout */}
             <div className="bg-white dark:bg-slate-900 border-t dark:border-slate-800 z-20 pb-safe shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                <ScopeStatusBar
+                    compact
+                    totalCount={totalCount}
+                    selectedCount={selectedCount}
+                    onSelectAll={onSelectAll}
+                    onSelectOnlyCurrent={onSelectOnlyCurrent}
+                    onSyncCurrentToSelected={onSyncCurrentToSelected}
+                />
                 {/* Contextual Controls Area */}
                 <div className="flex max-h-[44dvh] min-h-[60px] items-start justify-center overflow-y-auto px-2 py-2">
                     {activeTab === "transform" && (
                         <div className="w-full max-w-[560px] px-2">
                             <div className="flex flex-col gap-2">
-                                {/* 顶部控制组：位置和范围 - 紧凑行 */}
-                                <div className="grid grid-cols-2 gap-2">
-                                    <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                                        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">水印位置</span>
-                                        <Select value={selectedPosition} onValueChange={handlePositionChange}>
-                                            <SelectTrigger className="h-6 w-[80px] bg-transparent border-0 shadow-none p-0 text-xs justify-end focus:ring-0">
-                                                <SelectValue placeholder="位置" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="smart" disabled={isFindingPosition}>
-                                                    {isFindingPosition ? "正在分析图片…" : "智能位置 · 避开复杂区域"}
-                                                </SelectItem>
-                                                <SelectItem value="topLeft">左上</SelectItem>
-                                                <SelectItem value="topCenter">上中</SelectItem>
-                                                <SelectItem value="topRight">右上</SelectItem>
-                                                <SelectItem value="middleLeft">左中</SelectItem>
-                                                <SelectItem value="middleCenter">居中</SelectItem>
-                                                <SelectItem value="middleRight">右中</SelectItem>
-                                                <SelectItem value="bottomLeft">左下</SelectItem>
-                                                <SelectItem value="bottomCenter">下中</SelectItem>
-                                                <SelectItem value="bottomRight">右下</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                    <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                                        <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">位置范围</span>
-                                        <Select value={isBatch ? 'batch' : 'single'} onValueChange={handleModeChange}>
-                                            <SelectTrigger className="h-6 w-[80px] bg-transparent border-0 shadow-none p-0 text-xs justify-end focus:ring-0">
-                                                <SelectValue placeholder="范围" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="batch">全部</SelectItem>
-                                                <SelectItem value="single">当前</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
+                                {/* 顶部控制组：水印位置 */}
+                                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-medium text-gray-600 dark:text-gray-300">水印位置</span>
+                                    <Select value={selectedPosition} onValueChange={handlePositionChange}>
+                                        <SelectTrigger className="h-6 w-[110px] bg-transparent border-0 shadow-none p-0 text-xs justify-end focus:ring-0">
+                                            <SelectValue placeholder="位置" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="smart" disabled={isFindingPosition}>
+                                                {isFindingPosition ? "正在分析图片…" : "智能位置 · 避开复杂区域"}
+                                            </SelectItem>
+                                            <SelectItem value="topLeft">左上</SelectItem>
+                                            <SelectItem value="topCenter">上中</SelectItem>
+                                            <SelectItem value="topRight">右上</SelectItem>
+                                            <SelectItem value="middleLeft">左中</SelectItem>
+                                            <SelectItem value="middleCenter">居中</SelectItem>
+                                            <SelectItem value="middleRight">右中</SelectItem>
+                                            <SelectItem value="bottomLeft">左下</SelectItem>
+                                            <SelectItem value="bottomCenter">下中</SelectItem>
+                                            <SelectItem value="bottomRight">右下</SelectItem>
+                                        </SelectContent>
+                                    </Select>
                                 </div>
 
                                 {/* 图片旋转 */}
                                 <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="text-[11px] font-medium text-gray-600 dark:text-gray-300">图片旋转{imageRotation ? ` ${imageRotation}°` : ""}</span>
-                                        <ScopeToggle label="图片旋转" value={scopes.rotate} onChange={scope => onScopeChange('rotate', scope)} />
-                                    </div>
+                                    <span className="text-[11px] font-medium text-gray-600 dark:text-gray-300">图片旋转{imageRotation ? ` ${imageRotation}°` : ""}</span>
                                     <div className="flex items-center gap-1">
                                         <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={rotatingImage} onClick={() => onRotateImage(-90)} aria-label="向左旋转 90°"><RotateCcw className="h-3.5 w-3.5" /></Button>
                                         <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={rotatingImage} onClick={() => onRotateImage(90)} aria-label="向右旋转 90°"><RotateCw className="h-3.5 w-3.5" /></Button>
@@ -1049,10 +1035,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                     {activeTab === "watermark" && (
                         <div className="w-full flex flex-col gap-4">
                             <div className="space-y-2">
-                                <div className="flex items-center justify-between gap-2">
-                                    <Label>水印模式</Label>
-                                    <ScopeToggle label="水印类型与素材" value={scopes.mode} onChange={scope => onScopeChange('mode', scope)} />
-                                </div>
+                                <Label>水印模式</Label>
                                 <Select value={watermarkMode} onValueChange={(val: "image" | "mixed" | "text") => setWatermarkMode(val)}>
                                     <SelectTrigger aria-label="水印类型">
                                         <SelectValue />
@@ -1099,27 +1082,21 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                         <Label>{field.label}</Label>
                                         <WatermarkTextInput type="text" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" title={field.placeholder} aria-label={field.label} maxLength={240} placeholder={field.placeholder} value={field.value} onValueChange={(value) => editLine(index, value)} />
                                     </div>)}
-                                    <div className="flex items-center justify-between gap-2 pt-1">
-                                        <Label>排版与颜色</Label>
-                                        <ScopeToggle label="排版与外观" value={scopes.style} onChange={scope => onScopeChange('style', scope)} />
-                                    </div>
+                                    <Label className="block pt-1">排版与颜色</Label>
                                     <WatermarkColorControl label="文字颜色" value={mixedWatermarkConfig.color} onAuto={onAutoColor}
                                         onChange={color => updateConfig({color})} />
                                     {watermarkMode === "mixed" && <WatermarkColorControl label="Logo颜色" autoLabel="智能" value={mixedWatermarkConfig.iconColor || mixedWatermarkConfig.color} onAuto={onAutoLogoColor}
                                         onChange={iconColor => updateConfig({iconColor})} />}
-                                    <WatermarkFontPicker scopeNote="所有图片" label={mixedWatermarkConfig.compactMode?'名称字体':'统一字体'} value={mixedWatermarkConfig.fontId} text={[mixedWatermarkConfig.textLine1,mixedWatermarkConfig.textLine2,mixedWatermarkConfig.singleLineText,mixedWatermarkConfig.compactMode&&!mixedWatermarkConfig.authorFontId?(mixedWatermarkConfig.compactAuthor??'笑谈间气吐霓虹'):''].filter(Boolean).join(' · ')}
+                                    <WatermarkFontPicker scopeNote={selectedCount > 1 ? `已选 ${selectedCount} 张` : "当前图片"} label={mixedWatermarkConfig.compactMode?'名称字体':'统一字体'} value={mixedWatermarkConfig.fontId} text={[mixedWatermarkConfig.textLine1,mixedWatermarkConfig.textLine2,mixedWatermarkConfig.singleLineText,mixedWatermarkConfig.compactMode&&!mixedWatermarkConfig.authorFontId?(mixedWatermarkConfig.compactAuthor??'笑谈间气吐霓虹'):''].filter(Boolean).join(' · ')}
                                         onChange={fontId => updateConfig({fontId,captionFontId:fontId})} />
-                                    {mixedWatermarkConfig.compactMode && <WatermarkFontPicker scopeNote="所有图片" label="作者字体" value={mixedWatermarkConfig.authorFontId||mixedWatermarkConfig.fontId} text={mixedWatermarkConfig.compactAuthor??'笑谈间气吐霓虹'} onChange={authorFontId=>updateConfig({authorFontId})}/>}
+                                    {mixedWatermarkConfig.compactMode && <WatermarkFontPicker scopeNote={selectedCount > 1 ? `已选 ${selectedCount} 张` : "当前图片"} label="作者字体" value={mixedWatermarkConfig.authorFontId||mixedWatermarkConfig.fontId} text={mixedWatermarkConfig.compactAuthor??'笑谈间气吐霓虹'} onChange={authorFontId=>updateConfig({authorFontId})}/>}
                                     <label className="flex items-center justify-between rounded-lg border border-input px-3 py-2 text-sm" title="显示图案、时代、名称和作者署名"><span>精简模式</span><Switch aria-label="精简模式" checked={Boolean(mixedWatermarkConfig.compactMode)} onCheckedChange={compactMode=>updateConfig({compactMode})}/></label>
                 {mixedWatermarkConfig.compactMode && <label className="wm-copyright-field"><span className="wm-label">作者名称</span><input aria-label="作者名称" className="wm-text-input" value={mixedWatermarkConfig.compactAuthor??'笑谈间气吐霓虹'} maxLength={120} onChange={event=>updateConfig({compactAuthor:event.target.value})} placeholder="笑谈间气吐霓虹" /></label>}
                                     <WatermarkLayoutControl config={{...mixedWatermarkConfig,textOnly:watermarkMode==='text'}} onChange={updateConfig}/>
                                 </div>
                             )}
                             {transparentWatermarkEnabled && <div className="space-y-3 rounded-xl bg-gray-50 p-3 dark:bg-slate-800/50">
-                                <div className="flex items-center justify-between gap-2">
-                                    <Label>独立透明水印</Label>
-                                    <ScopeToggle label="独立透明水印" value={scopes.transparent} onChange={scope => onScopeChange('transparent', scope)} />
-                                </div>
+                                <Label>独立透明水印</Label>
                                 <WatermarkColorControl label="独立水印颜色" autoLabel="原色" value={transparentWatermarkColor || '#ffffff'} onAuto={() => onTransparentWatermarkColorChange('transparent')} onChange={onTransparentWatermarkColorChange} />
                                 <div className="flex items-center gap-2">
                                     <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">独立水印大小</span>
@@ -1159,9 +1136,9 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                         <Images className="h-3.5 w-3.5" />
                         <span className="text-xs font-medium">水印</span>
                     </Button>
-                    <div className="col-span-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
-                        <label htmlFor="wm-mobile-blur" className="flex items-center gap-1.5">背景模糊<span className="wm-scope-all">全部</span><Switch id="wm-mobile-blur" checked={watermarkBlur} onCheckedChange={setWatermarkBlur}/></label>
-                        <div className="flex items-center gap-1.5"><label htmlFor="wm-mobile-transparent">透明水印</label><ScopeToggle label="独立透明水印" value={scopes.transparent} onChange={scope => onScopeChange('transparent', scope)}/><Switch id="wm-mobile-transparent" checked={transparentWatermarkEnabled} onCheckedChange={setTransparentWatermarkEnabled}/></div>
+                    <div className="col-span-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
+                        <label htmlFor="wm-mobile-blur" className="flex items-center gap-1.5">背景模糊<Switch id="wm-mobile-blur" checked={watermarkBlur} onCheckedChange={setWatermarkBlur}/></label>
+                        <label htmlFor="wm-mobile-transparent" className="flex items-center gap-1.5">透明水印<Switch id="wm-mobile-transparent" checked={transparentWatermarkEnabled} onCheckedChange={setTransparentWatermarkEnabled}/></label>
                     </div>
                 </div>
             </div>

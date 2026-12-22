@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import type { ImageType } from "@/types";
-import { Maximize2, Plus, X } from "lucide-react";
+import { Check, Maximize2, Plus, X } from "lucide-react";
 
 type ImageAssetPickerProps = {
     images: ImageType[];
     selectedId?: string | null;
+    selectedIds?: ReadonlySet<string>;
     layout?: "grid" | "list" | "rows";
     renderDetails?: (image: ImageType) => ReactNode;
     title?: ReactNode;
@@ -26,7 +27,8 @@ type ImageAssetPickerProps = {
     addLabel?: string;
     clearLabel?: string;
     emptyState?: ReactNode;
-    onSelect: (image: ImageType) => void;
+    onSelect: (image: ImageType, event?: React.MouseEvent) => void;
+    onToggleSelect?: (image: ImageType, options: { shiftKey?: boolean }) => void;
     onDelete: (id: string) => void;
     onClear: () => void;
     onUpload: (files: File[]) => Promise<void> | void;
@@ -35,6 +37,7 @@ type ImageAssetPickerProps = {
 export default function ImageAssetPicker({
     images,
     selectedId,
+    selectedIds,
     layout = "grid",
     renderDetails,
     title = "背景图片",
@@ -49,6 +52,7 @@ export default function ImageAssetPicker({
     clearLabel = "清空",
     emptyState,
     onSelect,
+    onToggleSelect,
     onDelete,
     onClear,
     onUpload,
@@ -127,7 +131,11 @@ export default function ImageAssetPicker({
                             itemsClassName
                         )}
                     >
-                        {images.map((image, index) => (
+                        {images.map((image, index) => {
+                            const isChecked = Boolean(selectedIds?.has(image.id));
+                            const showCheckControls = Boolean(selectedIds && onToggleSelect && images.length > 1);
+                            const multiActive = Boolean(selectedIds && selectedIds.size > 1);
+                            return (
                             <div
                                 key={image.id}
                                 style={layout === "list" && image.width > 0 && image.height > 0
@@ -138,13 +146,43 @@ export default function ImageAssetPicker({
                                     layout === "rows" && "flex min-h-16 items-center gap-2 border border-border/60 p-2 pr-16",
                                     selectedId === image.id
                                         ? "ring-2 ring-primary"
-                                        : "hover:ring-1 hover:ring-primary/50",
+                                        : isChecked
+                                            ? "ring-1 ring-primary/60"
+                                            : "hover:ring-1 hover:ring-primary/50",
                                     itemClassName
                                 )}
                                 data-selected={selectedId === image.id}
+                                data-checked={isChecked}
                                 title={image.file.name}
                             >
-                                <button type="button" className="absolute inset-0 z-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-label={`编辑 ${image.file.name}`} aria-pressed={selectedId === image.id} onClick={() => onSelect(image)} />
+                                <button type="button" className="absolute inset-0 z-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" aria-label={`编辑 ${image.file.name}`} aria-pressed={selectedId === image.id} onClick={(event) => onSelect(image, event)} />
+                                {showCheckControls && (
+                                    <button
+                                        type="button"
+                                        aria-label={isChecked ? `取消选中 ${image.file.name}` : `选中 ${image.file.name}`}
+                                        aria-pressed={isChecked}
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            onToggleSelect?.(image, { shiftKey: event.shiftKey });
+                                        }}
+                                        className={cn(
+                                            "absolute left-1.5 top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded border transition-all",
+                                            isChecked
+                                                ? "border-primary bg-primary text-primary-foreground shadow-sm opacity-100"
+                                                : cn(
+                                                    "border-white/80 bg-black/45 text-transparent hover:bg-black/65",
+                                                    multiActive ? "opacity-85" : "opacity-0 group-hover:opacity-100"
+                                                )
+                                        )}
+                                    >
+                                        <Check className="h-3 w-3 stroke-[3]" />
+                                    </button>
+                                )}
+                                {Boolean(image.imageRotation) && layout !== "rows" && (
+                                    <span className="pointer-events-none absolute bottom-1 left-1 z-10 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-medium leading-none text-white">
+                                        {image.imageRotation}°
+                                    </span>
+                                )}
                                 <img
                                     src={image.previewUrl}
                                     alt={image.file.name}
@@ -189,7 +227,8 @@ export default function ImageAssetPicker({
                                     </Button>
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 ) : (
                     <div className="flex min-h-[180px] items-center justify-center p-4 text-center text-sm text-muted-foreground">

@@ -32,7 +32,12 @@ import VerticalCarousel from "@/pages/watermark/components/VerticalCarousel";
 import MobileImageGallery from "@/pages/watermark/components/MobileImageGallery";
 import WatermarkUploadHero from "@/pages/watermark/components/WatermarkUploadHero";
 import DesktopToolbar from "@/pages/watermark/components/DesktopToolbar";
-import { DEFAULT_WATERMARK_SCOPES, type WatermarkEditScope, type WatermarkEditScopes } from "./components/ScopeToggle";
+import ScopeStatusBar, { type WatermarkSyncOptions } from "./components/ScopeStatusBar";
+import {
+    reconcileSelectionAfterDelete,
+    resolveTargetImages,
+    toggleImageSelection,
+} from "./selection-scope";
 import WatermarkExportMenu from "./components/WatermarkExportMenu";
 import CaptionReviewDialog, { type CaptionReviewItem } from "@/pages/watermark/components/CaptionReviewDialog";
 import {
@@ -108,9 +113,14 @@ const Watermark: React.FC = () => {
     const [suggestedColors,setSuggestedColors] = useState<string[]>([]);
     const colorRequest = useRef(0);
     const [settingsPanelOpen,setSettingsPanelOpen] = useState(false);
-    const [scopes, setScopes] = useState<WatermarkEditScopes>(DEFAULT_WATERMARK_SCOPES);
-    const setScope = (key: keyof WatermarkEditScopes, value: WatermarkEditScope) =>
-        setScopes((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+    const selectionAnchorRef = useRef<string | null>(null);
+    const targetImages = useMemo(
+        () => resolveTargetImages(images, selectedIds, currentImg),
+        [images, selectedIds, currentImg]
+    );
+    const isAllSelected = images.length > 0 && targetImages.length >= images.length;
+    const isMultiSelected = targetImages.length > 1;
     const placementRequest = useRef(0);
     const queuedPlacement = useRef<{imageId:string; placement?:string; scale?:number} | null>(null);
     const exportInFlight = useRef(false);
@@ -134,14 +144,16 @@ const Watermark: React.FC = () => {
             ?? (extractWatermarkCaption(image.file.name) ? "mixed" : "image");
     const watermarkMode = currentImg ? resolveImageWatermarkMode(currentImg) : 'image';
 
-    // "All" makes every image, including ones added later, use one type;
-    // "current" only sets the type of the image being edited.
     const handleWatermarkModeChange = (mode: WatermarkMode) => {
-        if (scopes.mode === "all") {
+        if (isAllSelected) {
             setBatchWatermarkMode(mode);
             setWatermarkModes({});
-        } else if (currentImg) {
-            setWatermarkModes(previous => ({...previous, [currentImg.id]: mode}));
+        } else if (targetImages.length) {
+            setWatermarkModes(previous => {
+                const next = { ...previous };
+                targetImages.forEach(image => { next[image.id] = mode; });
+                return next;
+            });
         }
     };
 
@@ -185,28 +197,25 @@ const Watermark: React.FC = () => {
             patch = Object.fromEntries(Object.entries(patch).filter(([key]) => !(key in globalFontPatch))) as Partial<MixedWatermarkConfig>;
         }
         if (!currentImg) {setBaseWatermarkConfig(prev=>({...prev,...patch}));return;}
-        // Text content is never batch-edited: one typo must not overwrite every caption.
-        // Icon follows scopes.mode; layout (including 横排/竖排 & 精简模式) and appearance follow scopes.style.
         const isText = (key: string) => (TEXT_CONTENT_KEYS as readonly string[]).includes(key);
         const textPatch = Object.fromEntries(Object.entries(patch).filter(([key]) => isText(key))) as Partial<MixedWatermarkConfig>;
         const iconPatch: Partial<MixedWatermarkConfig> = patch.icon !== undefined ? { icon: patch.icon } : {};
         const stylePatch = Object.fromEntries(Object.entries(patch).filter(([key]) => !isText(key) && key !== 'icon')) as Partial<MixedWatermarkConfig>;
-        const iconTargets = scopes.mode === "all" ? images : [currentImg];
-        const styleTargets = scopes.style === "all" ? images : [currentImg];
         const currentId = currentImg.id;
-        if (iconPatch.icon !== undefined && scopes.mode === "all") {
+        if (iconPatch.icon !== undefined && isAllSelected) {
             setBaseWatermarkConfig(previous => ({...previous, icon: iconPatch.icon!}));
         }
-        if (scopes.style === "all" && (stylePatch.compactMode !== undefined || stylePatch.compactAuthor !== undefined)) {
+        if (isAllSelected && (stylePatch.compactMode !== undefined || stylePatch.compactAuthor !== undefined)) {
             setBaseWatermarkConfig(previous => ({
                 ...previous,
                 ...(stylePatch.compactMode !== undefined ? { compactMode: stylePatch.compactMode } : {}),
                 ...(stylePatch.compactAuthor !== undefined ? { compactAuthor: stylePatch.compactAuthor } : {}),
             }));
         }
+        const targetIds = targetImages.map(image => image.id);
         setManualConfigs(prev => {
-            let next = Object.keys(stylePatch).length ? applyWatermarkConfigPatch(prev, styleTargets.map(image=>image.id), stylePatch) : prev;
-            if (Object.keys(iconPatch).length) next = applyWatermarkConfigPatch(next, iconTargets.map(image=>image.id), iconPatch);
+            let next = Object.keys(stylePatch).length ? applyWatermarkConfigPatch(prev, targetIds, stylePatch) : prev;
+            if (Object.keys(iconPatch).length) next = applyWatermarkConfigPatch(next, targetIds, iconPatch);
             if (Object.keys(textPatch).length) next = applyWatermarkConfigPatch(next, [currentId], textPatch);
             return next;
         });
@@ -256,11 +265,15 @@ const Watermark: React.FC = () => {
         ? transparentWatermarkEnabledById[currentImg.id] ?? defaultTransparentEnabled
         : defaultTransparentEnabled;
     const updateCurrentTransparentWatermarkEnabled = (value: boolean) => {
-        if (scopes.transparent === "all") {
+        if (isAllSelected) {
             setDefaultTransparentEnabled(value);
             setTransparentWatermarkEnabledById({});
-        } else if (currentImg) {
-            setTransparentWatermarkEnabledById(previous => ({...previous, [currentImg.id]: value}));
+        } else if (targetImages.length) {
+            setTransparentWatermarkEnabledById(previous => {
+                const next = { ...previous };
+                targetImages.forEach(image => { next[image.id] = value; });
+                return next;
+            });
         }
     };
     const currentTransparentWatermarkOpacity = currentImg
@@ -273,27 +286,39 @@ const Watermark: React.FC = () => {
         ? transparentWatermarkPositions[currentImg.id] ?? defaultTransparentPosition
         : defaultTransparentPosition;
     const updateCurrentTransparentWatermarkOpacity = (value: number) => {
-        if (scopes.transparent === "all") {
+        if (isAllSelected) {
             setDefaultTransparentOpacity(value);
             setTransparentWatermarkOpacities({});
-        } else if (currentImg) {
-            setTransparentWatermarkOpacities(previous => ({...previous, [currentImg.id]: value}));
+        } else if (targetImages.length) {
+            setTransparentWatermarkOpacities(previous => {
+                const next = { ...previous };
+                targetImages.forEach(image => { next[image.id] = value; });
+                return next;
+            });
         }
     };
     const updateCurrentTransparentWatermarkScale = (value: number) => {
-        if (scopes.transparent === "all") {
+        if (isAllSelected) {
             setDefaultTransparentScale(value);
             setTransparentWatermarkScales({});
-        } else if (currentImg) {
-            setTransparentWatermarkScales(previous => ({...previous, [currentImg.id]: value}));
+        } else if (targetImages.length) {
+            setTransparentWatermarkScales(previous => {
+                const next = { ...previous };
+                targetImages.forEach(image => { next[image.id] = value; });
+                return next;
+            });
         }
     };
     const updateCurrentTransparentWatermarkPosition = (position: {x: number; y: number}) => {
-        if (scopes.transparent === "all") {
+        if (isAllSelected) {
             setDefaultTransparentPosition(position);
             setTransparentWatermarkPositions({});
-        } else if (currentImg) {
-            setTransparentWatermarkPositions(previous => ({...previous, [currentImg.id]: position}));
+        } else if (targetImages.length) {
+            setTransparentWatermarkPositions(previous => {
+                const next = { ...previous };
+                targetImages.forEach(image => { next[image.id] = position; });
+                return next;
+            });
         }
     };
     const [transparentWatermarkUrl] = useState(DEFAULT_TRANSPARENT_WATERMARK_URL);
@@ -649,11 +674,21 @@ const Watermark: React.FC = () => {
                         ? previous
                         : {...previous, fontId: initialFont, captionFontId: initialFont});
                     setCurrentImg(uploadImages[0]);
+                    setSelectedIds(new Set(uploadImages.map((img) => img.id)));
+                    selectionAnchorRef.current = uploadImages[0].id;
                     setImageUploaderVisible(false);
                     setWatermarkPositions(newPositions);
                     return uploadImages;
                 }
 
+                setSelectedIds((prevSelected) => {
+                    if (prevSelected.size >= prevImages.length) {
+                        const next = new Set(prevSelected);
+                        uploadImages.forEach((img) => next.add(img.id));
+                        return next;
+                    }
+                    return prevSelected;
+                });
                 setWatermarkPositions((prev) => [...prev, ...newPositions]);
                 return [...prevImages, ...uploadImages];
             });
@@ -724,8 +759,66 @@ const Watermark: React.FC = () => {
             : clearFileSession("watermark-images"));
     }, [images, imagesHydrated]);
 
-    const handleTextColorChange = (color: string, batch = scopes.style === "all") => {
-        const targets = batch ? images : currentImg ? [currentImg] : [];
+    const handleSelectImage = (image: ImageType, event?: React.MouseEvent) => {
+        setCurrentImg(image);
+        if (event?.metaKey || event?.ctrlKey || event?.shiftKey) {
+            setSelectedIds((prev) =>
+                toggleImageSelection(images, prev, image.id, selectionAnchorRef.current, {
+                    shiftKey: event.shiftKey,
+                })
+            );
+            selectionAnchorRef.current = image.id;
+            return;
+        }
+        setSelectedIds((prev) => (prev.size <= 1 ? new Set([image.id]) : prev));
+        selectionAnchorRef.current = image.id;
+    };
+
+    const handleToggleImageSelection = (image: ImageType, options: { shiftKey?: boolean }) => {
+        setSelectedIds((prev) =>
+            toggleImageSelection(images, prev, image.id, selectionAnchorRef.current, options)
+        );
+        selectionAnchorRef.current = image.id;
+    };
+
+    const handleSelectAllImages = () => {
+        setSelectedIds(new Set(images.map((img) => img.id)));
+    };
+
+    const handleSelectOnlyCurrent = () => {
+        const id = currentImg?.id ?? images[0]?.id;
+        setSelectedIds(id ? new Set([id]) : new Set());
+        if (id) selectionAnchorRef.current = id;
+    };
+
+    const handleDeleteImage = (id: string) => {
+        const remaining = images.filter((img) => img.id !== id);
+        const nextCurrent = remaining.length === 0
+            ? null
+            : (currentImg?.id === id ? remaining[0] : currentImg);
+        setImages(remaining);
+        setCurrentImg(nextCurrent);
+        if (remaining.length === 0) {
+            setImageUploaderVisible(true);
+            setSelectedIds(new Set());
+            selectionAnchorRef.current = null;
+        } else {
+            setSelectedIds((prev) =>
+                reconcileSelectionAfterDelete(remaining, prev, id, nextCurrent?.id ?? null)
+            );
+        }
+    };
+
+    const handleClearImages = () => {
+        setImages([]);
+        setImageUploaderVisible(true);
+        setCurrentImg(null);
+        setSelectedIds(new Set());
+        selectionAnchorRef.current = null;
+    };
+
+    const handleTextColorChange = (color: string) => {
+        const targets = targetImages;
         setManualConfigs(prev => {
             const next = {...prev};
             for (const image of targets) {
@@ -738,8 +831,8 @@ const Watermark: React.FC = () => {
         });
     };
 
-    const handleLogoColorChange = (color: string, batch = scopes.style === "all") => {
-        const targets = batch ? images : currentImg ? [currentImg] : [];
+    const handleLogoColorChange = (color: string) => {
+        const targets = targetImages;
         setManualConfigs(prev => {
             const next = {...prev};
             for (const image of targets) {
@@ -754,11 +847,15 @@ const Watermark: React.FC = () => {
 
     const handleTransparentWatermarkColorChange = async (color: string) => {
         const applyColor = (nextColor: string) => {
-            if (scopes.transparent === "all") {
+            if (isAllSelected) {
                 setTransparentWatermarkColor(nextColor);
                 setTransparentWatermarkColorsById({});
-            } else if (currentImg) {
-                setTransparentWatermarkColorsById(previous => ({...previous, [currentImg.id]: nextColor}));
+            } else if (targetImages.length) {
+                setTransparentWatermarkColorsById(previous => {
+                    const next = { ...previous };
+                    targetImages.forEach(image => { next[image.id] = nextColor; });
+                    return next;
+                });
             }
         };
         if (color === 'transparent') {
@@ -785,10 +882,10 @@ const Watermark: React.FC = () => {
         return () => {cancelled=true;};
     }, [currentImg?.previewUrl]);
 
-    const changeImageTint = async (color: string, batch = scopes.style === 'all') => {
+    const changeImageTint = async (color: string) => {
         if (!currentImg) return;
         const request = ++colorRequest.current;
-        const targetIds = batch ? images.map(image => image.id) : [currentImg.id];
+        const targetIds = targetImages.map(image => image.id);
         try {
             // Images can carry different materials, so each material is tinted on its own.
             const tinted = new Map<string, string>();
@@ -816,15 +913,27 @@ const Watermark: React.FC = () => {
         reader.onload = (event) => {
             const url = event.target?.result as string;
             if (watermarkMode === "image") {
-                if (scopes.mode === "all" || !currentImg) {
+                if (isAllSelected || !currentImg) {
                     setStoredImageWatermarkUrl(url);
                     setImageWatermarkUrls({});
                 } else {
-                    // A new material drops this image's old tint, as a batch change drops all tints.
-                    const id = currentImg.id;
-                    setImageWatermarkUrls(previous => ({...previous, [id]: url}));
-                    setImageTints(previous => {const next = {...previous}; delete next[id]; return next;});
-                    setWatermarkColorUrls(previous => {const next = {...previous}; delete next[id]; return next;});
+                    // A new material drops target images' old tint, as a batch change drops all tints.
+                    const ids = targetImages.map(image => image.id);
+                    setImageWatermarkUrls(previous => {
+                        const next = { ...previous };
+                        ids.forEach(id => { next[id] = url; });
+                        return next;
+                    });
+                    setImageTints(previous => {
+                        const next = { ...previous };
+                        ids.forEach(id => { delete next[id]; });
+                        return next;
+                    });
+                    setWatermarkColorUrls(previous => {
+                        const next = { ...previous };
+                        ids.forEach(id => { delete next[id]; });
+                        return next;
+                    });
                 }
                 setWatermarkUrl(url);
                 return;
@@ -853,12 +962,17 @@ const Watermark: React.FC = () => {
     const handleAllWatermarkTransform = (
         position: Omit<WatermarkPosition, "id">
     ) => {
-        images.forEach(image => manualPositions.current.add(image.id));
+        const ids = new Set(targetImages.map(image => image.id));
+        targetImages.forEach(image => manualPositions.current.add(image.id));
         setWatermarkPositions((prev) =>
-            prev.map((img) => ({
-                ...position,
-                id: img.id,
-            }))
+            prev.map((img) =>
+                ids.has(img.id)
+                    ? {
+                        ...position,
+                        id: img.id,
+                    }
+                    : img
+            )
         );
     };
 
@@ -879,7 +993,7 @@ const Watermark: React.FC = () => {
         }
         const request = ++placementRequest.current;
         try {
-            const targets = scopes.position === "all" ? images : [currentImg];
+            const targets = targetImages;
             const logos = new Map<string, HTMLImageElement>();
             for (const url of new Set(targets.map(positionWatermarkUrl))) logos.set(url, await loadPositionImage(url));
             if (request !== placementRequest.current) return;
@@ -903,7 +1017,7 @@ const Watermark: React.FC = () => {
                     y:anchor ? anchor[1]*maxY : Math.min(position.y,maxY)};
             }));
         } catch(error) { setSmartError(error instanceof Error ? error.message : "位置设置失败"); }
-    }, [currentImg,watermarkUrl,smartPending,scopes.position,images,watermarkColorUrls,imageWatermarkUrls,storedImageWatermarkUrl,watermarkModes,batchWatermarkMode]);
+    }, [currentImg,watermarkUrl,smartPending,targetImages,watermarkColorUrls,imageWatermarkUrls,storedImageWatermarkUrl,watermarkModes,batchWatermarkMode]);
 
     const handleWatermarkScaleChange = (scale:number) => {
         if (watermarkMode !== 'image') {
@@ -925,7 +1039,7 @@ const Watermark: React.FC = () => {
         batch: boolean,
         scale: number
     ) => {
-        const targets = batch ? images : images.filter((image) => image.id === imageId);
+        const targets = batch ? targetImages : images.filter((image) => image.id === imageId);
         const positions: WatermarkPosition[] = [];
         for (const image of targets) {
             try {
@@ -952,9 +1066,9 @@ const Watermark: React.FC = () => {
 
     const [rotatingImage, setRotatingImage] = useState(false);
 
-    const handleRotateBackground = async (delta: -90 | 90 | 180 | 0) => {
+    const handleRotateBackground = async (delta: -90 | 90 | 180 | 0, absoluteRotation?: ImageType["imageRotation"]) => {
         if (rotatingImage || !images.length) return;
-        const targets = scopes.rotate === "all" ? images : (currentImg ? [currentImg] : []);
+        const targets = targetImages;
         if (!targets.length) return;
 
         setRotatingImage(true);
@@ -975,7 +1089,11 @@ const Watermark: React.FC = () => {
                     rawPreviewUrl = browserLarge ? browserLarge.previewUrl : await createPreviewUrl(image.file);
                 }
                 const currentRotation = image.imageRotation ?? 0;
-                const nextRotation = delta === 0 ? 0 : normalizeImageRotation(currentRotation + delta);
+                const nextRotation = absoluteRotation !== undefined
+                    ? normalizeImageRotation(absoluteRotation)
+                    : delta === 0
+                        ? 0
+                        : normalizeImageRotation(currentRotation + delta);
                 if (nextRotation === currentRotation && image.previewUrl) return;
 
                 let previewUrl: string;
@@ -1016,8 +1134,98 @@ const Watermark: React.FC = () => {
         }
     };
 
+    const handleSyncCurrentToSelected = async (options: WatermarkSyncOptions) => {
+        if (!currentImg || targetImages.length <= 1) return;
+        const targets = targetImages.filter((img) => img.id !== currentImg.id);
+        if (!targets.length) return;
+        const targetIds = targets.map((img) => img.id);
+
+        if (options.mode) {
+            const mode = resolveImageWatermarkMode(currentImg);
+            const material = resolveImageMaterial(currentImg.id);
+            setWatermarkModes((prev) => {
+                const next = { ...prev };
+                targetIds.forEach((id) => { next[id] = mode; });
+                return next;
+            });
+            setImageWatermarkUrls((prev) => {
+                const next = { ...prev };
+                targetIds.forEach((id) => { next[id] = material; });
+                return next;
+            });
+            if (mixedWatermarkConfig.icon) {
+                setManualConfigs((prev) => applyWatermarkConfigPatch(prev, targetIds, { icon: mixedWatermarkConfig.icon }));
+            }
+        }
+
+        if (options.style) {
+            const styleKeys = [
+                'layout', 'horizontalPreset', 'verticalPreset', 'color', 'iconColor',
+                'letterSpacing', 'lineGap', 'textScale', 'textHorizontalScale',
+                'compactMode', 'compactAuthor', 'fontId', 'captionFontId', 'authorFontId',
+            ] as const;
+            const stylePatch: Partial<MixedWatermarkConfig> = {};
+            for (const key of styleKeys) {
+                if (mixedWatermarkConfig[key] !== undefined) {
+                    Object.assign(stylePatch, { [key]: mixedWatermarkConfig[key] });
+                }
+            }
+            if (Object.keys(stylePatch).length) {
+                setManualConfigs((prev) => applyWatermarkConfigPatch(prev, targetIds, stylePatch));
+            }
+            if (imageTint) {
+                await changeImageTint(imageTint);
+            }
+        }
+
+        if (options.position) {
+            const currentPos = watermarkPositions.find((pos) => pos.id === currentImg.id);
+            if (currentPos) {
+                const idSet = new Set(targetIds);
+                targetIds.forEach((id) => manualPositions.current.add(id));
+                setWatermarkPositions((prev) => prev.map((pos) => (
+                    idSet.has(pos.id) ? { ...currentPos, id: pos.id } : pos
+                )));
+            }
+        }
+
+        if (options.transparent) {
+            setTransparentWatermarkEnabledById((prev) => {
+                const next = { ...prev };
+                targetIds.forEach((id) => { next[id] = currentTransparentWatermarkEnabled; });
+                return next;
+            });
+            setTransparentWatermarkOpacities((prev) => {
+                const next = { ...prev };
+                targetIds.forEach((id) => { next[id] = currentTransparentWatermarkOpacity; });
+                return next;
+            });
+            setTransparentWatermarkScales((prev) => {
+                const next = { ...prev };
+                targetIds.forEach((id) => { next[id] = currentTransparentWatermarkScale; });
+                return next;
+            });
+            setTransparentWatermarkPositions((prev) => {
+                const next = { ...prev };
+                targetIds.forEach((id) => { next[id] = currentTransparentWatermarkPosition; });
+                return next;
+            });
+            setTransparentWatermarkColorsById((prev) => {
+                const next = { ...prev };
+                targetIds.forEach((id) => { next[id] = currentTransparentWatermarkColor; });
+                return next;
+            });
+        }
+
+        if (options.rotate) {
+            await handleRotateBackground(0, currentImg.imageRotation ?? 0);
+        }
+
+        toast.success(`已将当前图设置同步到已选 ${targetImages.length} 张图片`);
+    };
+
     const handleApplyWatermark = async (
-        scope: "all" | "current" = "all",
+        scope: "all" | "selected" | "current" = "all",
         exportMode: WatermarkDownloadMode = "zip",
     ) => {
         if (exportInFlight.current || smartPending) return;
@@ -1026,20 +1234,22 @@ const Watermark: React.FC = () => {
             return;
         }
 
-        const targetImages = scope === "current"
+        const exportTargets = scope === "current"
             ? (currentImg ? [currentImg] : [])
-            : images;
-        if (!targetImages.length) {
+            : scope === "selected"
+                ? targetImages
+                : images;
+        if (!exportTargets.length) {
             toast.warning(scope === "current" ? "请先选择要导出的图片。" : "请先上传图片。");
             return;
         }
 
         const { batchSize, globalConcurrency } =
-            adjustBatchSizeAndConcurrency(targetImages);
+            adjustBatchSizeAndConcurrency(exportTargets);
 
         exportInFlight.current = true;
         try {
-            const allImageData = buildImagesWithPositions(targetImages, watermarkPositions);
+            const allImageData = buildImagesWithPositions(exportTargets, watermarkPositions);
 
             await downloadImagesWithWatermarkBatch(
                 allImageData,
@@ -1064,11 +1274,13 @@ const Watermark: React.FC = () => {
             placement={isMobile ? 'bottom' : 'top'}
             className={isMobile ? 'wm-export-menu--mobile' : undefined}
             onExportCurrent={() => void handleApplyWatermark('current', 'files')}
+            onExportSelected={() => void handleApplyWatermark('selected', 'files')}
             onExportAll={() => void handleApplyWatermark('all', 'files')}
             onExportZip={() => void handleApplyWatermark('all', 'zip')}
             loading={loading}
             progress={smoothProgress}
             imageCount={images.length}
+            selectedCount={targetImages.length}
             currentDisabled={!currentImg}
             disabled={busy || exportDisabled}
         />
@@ -1151,13 +1363,15 @@ const Watermark: React.FC = () => {
                             onTransparentWatermarkColorChange={color => void handleTransparentWatermarkColorChange(color)}
                             copyrightStatement={copyrightStatement}
                             setCopyrightStatement={setCopyrightStatement}
-                            scopes={scopes}
-                            onScopeChange={setScope}
+                            totalCount={images.length}
+                            selectedCount={targetImages.length}
+                            onSelectAll={handleSelectAllImages}
+                            onSelectOnlyCurrent={handleSelectOnlyCurrent}
+                            onSyncCurrentToSelected={handleSyncCurrentToSelected}
                             imageRotation={currentImg?.imageRotation ?? 0}
                             onRotateImage={delta => void handleRotateBackground(delta)}
                             rotatingImage={rotatingImage}
-                            batchEditing={scopes.position === "all"}
-                            onBatchEditingChange={batch => setScope("position", batch ? "all" : "current")}
+                            batchEditing={isMultiSelected}
                             watermarkBlur={watermarkBlur}
                             setWatermarkBlur={setWatermarkBlur}
                             quality={quality}
@@ -1178,10 +1392,14 @@ const Watermark: React.FC = () => {
                     ) : (
                         <MobileImageGallery
                             images={images}
-                            setImages={setImages}
-                            setImageUploaderVisible={setImageUploaderVisible}
-                            setCurrentImg={setCurrentImg}
                             currentImageId={currentImg?.id}
+                            selectedIds={selectedIds}
+                            onSelectImage={handleSelectImage}
+                            onToggleSelect={handleToggleImageSelection}
+                            onSelectAll={handleSelectAllImages}
+                            onSelectOnlyCurrent={handleSelectOnlyCurrent}
+                            onDeleteImage={handleDeleteImage}
+                            onClearImages={handleClearImages}
                             onImageSelect={() => setMobileView("editor")}
                             onUpload={async (files) => {
                                 const wasEmpty = images.length === 0;
@@ -1205,6 +1423,13 @@ const Watermark: React.FC = () => {
                         <VerticalCarousel
                             images={images}
                             currentImageId={currentImg?.id}
+                            selectedIds={selectedIds}
+                            onSelectImage={handleSelectImage}
+                            onToggleSelect={handleToggleImageSelection}
+                            onSelectAll={handleSelectAllImages}
+                            onSelectOnlyCurrent={handleSelectOnlyCurrent}
+                            onDeleteImage={handleDeleteImage}
+                            onClearImages={handleClearImages}
                             setImages={setImages}
                             setImageUploaderVisible={setImageUploaderVisible}
                             setCurrentImg={setCurrentImg}
@@ -1231,7 +1456,7 @@ const Watermark: React.FC = () => {
                             }
                             previewZoom={previewZoom}
                             onPreviewZoomChange={setPreviewZoom}
-                            batchEditing={watermarkMode === "image" && scopes.position === "all"}
+                            batchEditing={watermarkMode === "image" && isMultiSelected}
                             watermarkBlur={watermarkBlur}
                             watermarkOpacity={watermarkOpacity}
                             transparentWatermarkEnabled={currentTransparentWatermarkEnabled}
@@ -1245,14 +1470,23 @@ const Watermark: React.FC = () => {
                     )}
                 </div>
 
+                <ScopeStatusBar
+                    totalCount={images.length}
+                    selectedCount={targetImages.length}
+                    currentFilename={currentImg?.file.name}
+                    onSelectAll={handleSelectAllImages}
+                    onSelectOnlyCurrent={handleSelectOnlyCurrent}
+                    onSyncCurrentToSelected={handleSyncCurrentToSelected}
+                />
+
                 <DesktopToolbar
                     imageTint={imageTint}
                     suggestedColors={suggestedColors}
                     onImageTintChange={color=>void changeImageTint(color)}
                     settingsOpen={settingsPanelOpen}
                     onSettingsOpenChange={setSettingsPanelOpen}
-                    scopes={scopes}
-                    onScopeChange={setScope}
+                    selectedCount={targetImages.length}
+                    totalCount={images.length}
                     imageRotation={currentImg?.imageRotation ?? 0}
                     onRotateImage={delta => void handleRotateBackground(delta)}
                     rotatingImage={rotatingImage}
@@ -1260,7 +1494,7 @@ const Watermark: React.FC = () => {
                     onSmartPosition={async () => {
                         if (!currentImg) return;
                         try {
-                            await handleSmartWatermarkPosition(currentImg.id, scopes.position === "all", currentWatermarkPosition?.scaleX || 1);
+                            await handleSmartWatermarkPosition(currentImg.id, isMultiSelected, currentWatermarkPosition?.scaleX || 1);
                         } catch (error) {
                             toast.error(error instanceof Error ? error.message : "智能定位失败，请重试");
                         }
@@ -1276,7 +1510,7 @@ const Watermark: React.FC = () => {
                     smartError={smartError}
                     onResetSmart={() => {
                         if (currentImg) {
-                            const targets = scopes.style === "all" ? images : [currentImg];
+                            const targets = targetImages;
                             const currentId = currentImg.id, filename = currentImg.file.name;
                             targets.forEach(image => manualPositions.current.delete(image.id));
                             setManualConfigs(prev => {

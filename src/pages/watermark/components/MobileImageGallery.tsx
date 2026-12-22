@@ -5,35 +5,31 @@ import type { ImageType } from "@/types";
 
 interface MobileImageGalleryProps {
     images: ImageType[];
-    setImages: React.Dispatch<React.SetStateAction<ImageType[]>>;
-    setImageUploaderVisible: React.Dispatch<React.SetStateAction<boolean>>;
-    setCurrentImg: React.Dispatch<React.SetStateAction<ImageType | null>>;
     currentImageId: string | undefined;
+    selectedIds: ReadonlySet<string>;
+    onSelectImage: (image: ImageType, event?: React.MouseEvent) => void;
+    onToggleSelect: (image: ImageType, options: { shiftKey?: boolean }) => void;
+    onSelectAll: () => void;
+    onSelectOnlyCurrent: () => void;
+    onDeleteImage: (id: string) => void;
+    onClearImages: () => void;
     onImageSelect: () => void;
     onUpload: (files: File[]) => Promise<void>;
 }
 
 const MobileImageGallery: React.FC<MobileImageGalleryProps> = ({
     images,
-    setImages,
-    setImageUploaderVisible,
-    setCurrentImg,
     currentImageId,
+    selectedIds,
+    onSelectImage,
+    onToggleSelect,
+    onSelectAll,
+    onSelectOnlyCurrent,
+    onDeleteImage,
+    onClearImages,
     onImageSelect,
     onUpload,
 }) => {
-    const handleDeleteImage = (id: string) => {
-        const newImages = images.filter((img) => img.id !== id);
-        setImages(newImages);
-
-        if (newImages.length === 0) {
-            setImageUploaderVisible(true);
-            setCurrentImg(null);
-        } else if (id === currentImageId) {
-            setCurrentImg(newImages[0]);
-        }
-    };
-
     const handleImagesUpload = async (files: File[]) => {
         const batchSize = 5;
 
@@ -48,24 +44,35 @@ const MobileImageGallery: React.FC<MobileImageGalleryProps> = ({
     };
 
     return (
-        <ImageAssetPicker
-            images={images}
-            selectedId={currentImageId}
-            layout="grid"
-            title="背景图片"
-            className="h-full dark:bg-slate-950"
-            onSelect={(image) => {
-                setCurrentImg(image);
-                onImageSelect();
-            }}
-            onDelete={handleDeleteImage}
-            onClear={() => {
-                setImages([]);
-                setImageUploaderVisible(true);
-                setCurrentImg(null);
-            }}
-            onUpload={handleImagesUpload}
-        />
+        <div className="flex h-full flex-col dark:bg-slate-950">
+            {images.length > 1 && (
+                <div className="flex items-center justify-between border-b px-3 py-2 text-xs dark:border-slate-800">
+                    <span className="text-muted-foreground">
+                        已选 <strong className="text-foreground">{selectedIds.size}</strong> / {images.length} 张（编辑将同步到已选图片）
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                        <button type="button" className="rounded border px-2 py-0.5 text-xs hover:bg-accent" onClick={onSelectAll}>全选</button>
+                        <button type="button" className="rounded border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent" onClick={onSelectOnlyCurrent}>仅当前</button>
+                    </div>
+                </div>
+            )}
+            <ImageAssetPicker
+                images={images}
+                selectedId={currentImageId}
+                selectedIds={selectedIds}
+                layout="grid"
+                title="背景图片"
+                className="min-h-0 flex-1 dark:bg-slate-950"
+                onSelect={(image, event) => {
+                    onSelectImage(image, event);
+                    onImageSelect();
+                }}
+                onToggleSelect={onToggleSelect}
+                onDelete={onDeleteImage}
+                onClear={onClearImages}
+                onUpload={handleImagesUpload}
+            />
+        </div>
     );
 };
 

@@ -4,11 +4,13 @@ import {ChevronDown, Download} from 'lucide-react';
 
 export interface ImageExportMenuProps {
     onExportCurrent: () => void;
+    onExportSelected?: () => void;
     onExportAll: () => void;
     onExportZip: () => void;
     loading: boolean;
     progress: number;
     imageCount: number;
+    selectedCount?: number;
     disabled?: boolean;
     currentDisabled?: boolean;
     placement?: 'top' | 'bottom';
@@ -17,11 +19,13 @@ export interface ImageExportMenuProps {
 
 export default function ImageExportMenu({
     onExportCurrent,
+    onExportSelected,
     onExportAll,
     onExportZip,
     loading,
     progress,
     imageCount,
+    selectedCount = 0,
     disabled = false,
     currentDisabled = false,
     placement = 'top',
@@ -111,6 +115,16 @@ export default function ImageExportMenu({
                 >
                     导出当前
                 </button>
+                {onExportSelected && selectedCount > 1 && selectedCount < imageCount && (
+                    <button
+                        type="button"
+                        role="menuitem"
+                        disabled={isDisabled}
+                        onClick={() => choose(onExportSelected)}
+                    >
+                        导出已选 <span>{selectedCount} 张</span>
+                    </button>
+                )}
                 <button
                     type="button"
                     role="menuitem"

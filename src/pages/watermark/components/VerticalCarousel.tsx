@@ -13,16 +13,27 @@ interface VerticalCarouselProps {
     setCurrentImg: React.Dispatch<React.SetStateAction<ImageType | null>>;
     height?: number;
     currentImageId?: string;
+    selectedIds: ReadonlySet<string>;
+    onSelectImage: (image: ImageType, event?: React.MouseEvent) => void;
+    onToggleSelect: (image: ImageType, options: { shiftKey?: boolean }) => void;
+    onSelectAll: () => void;
+    onSelectOnlyCurrent: () => void;
+    onDeleteImage: (id: string) => void;
+    onClearImages: () => void;
     /** The page-level loader also creates each image's watermark position. */
     onUpload: (files: File[]) => Promise<void>;
 }
 
 const VerticalCarousel: React.FC<VerticalCarouselProps> = ({
     images,
-    setImages,
-    setImageUploaderVisible,
-    setCurrentImg,
     currentImageId,
+    selectedIds,
+    onSelectImage,
+    onToggleSelect,
+    onSelectAll,
+    onSelectOnlyCurrent,
+    onDeleteImage,
+    onClearImages,
     onUpload,
 }) => {
     const [collapsed, setCollapsed] = useState(false);
@@ -42,24 +53,17 @@ const VerticalCarousel: React.FC<VerticalCarouselProps> = ({
         }
     }, [images, selectedImageId]);
 
-    const handleDeleteImage = (id: string) => {
-        const newImages = images.filter((img) => img.id !== id);
-        setImages(newImages);
-
-        if (newImages.length === 0) {
-            setImageUploaderVisible(true);
-            setCurrentImg(null);
-            setSelectedImageId(null);
-        } else if (id === selectedId) {
-            setSelectedImageId(newImages[0].id);
-            setCurrentImg(newImages[0]);
-        }
-    };
+    const allSelected = images.length > 0 && selectedIds.size >= images.length;
+    const multiSelectable = images.length > 1;
 
     return (
         <aside className={`wm-source-rail ${collapsed ? 'is-collapsed' : ''}`} aria-label="背景图片列表">
             <header className="wm-source-header">
-                {!collapsed && <span className="wm-source-count">图片 <span>{images.length}</span></span>}
+                {!collapsed && (
+                    <span className="wm-source-count">
+                        图片 <span>{multiSelectable ? `${selectedIds.size}/${images.length}` : images.length}</span>
+                    </span>
+                )}
                 <button type="button" className="wm-source-icon" aria-label={collapsed ? '展开图片列表' : '收起图片列表'} aria-expanded={!collapsed} title={collapsed ? '展开图片列表' : '收起图片列表'} onClick={()=>setCollapsed(previous=>!previous)}>
                     {collapsed ? <ChevronRight size={15}/> : <ChevronLeft size={15}/>}
                 </button>
@@ -68,14 +72,19 @@ const VerticalCarousel: React.FC<VerticalCarouselProps> = ({
                 <ImageUploader onUpload={files=>void onUpload(files)} fileType="背景图片" className="wm-source-add">
                     <button type="button" className="wm-source-add-button" aria-label="添加背景图片" title="添加背景图片"><Plus size={15}/>{!collapsed && <span>添加</span>}</button>
                 </ImageUploader>
-                {!collapsed && <button type="button" className="wm-source-add-button wm-source-clear" aria-label="清空图片列表" title="清空图片列表" onClick={()=>{
-                    setImages([]);setImageUploaderVisible(true);setCurrentImg(null);setSelectedImageId(null);
-                }}><Trash2 size={14}/><span>清空</span></button>}
+                {!collapsed && <button type="button" className="wm-source-add-button wm-source-clear" aria-label="清空图片列表" title="清空图片列表" onClick={onClearImages}><Trash2 size={14}/><span>清空</span></button>}
             </div>
-            {collapsed && <span className="wm-source-mini-count" title={`${images.length} 张背景图片`}>{images.length}</span>}
+            {!collapsed && multiSelectable && (
+                <div className="wm-source-select-bar" role="group" aria-label="多选控制">
+                    <button type="button" className={allSelected ? 'is-active' : ''} onClick={onSelectAll}>全选</button>
+                    <button type="button" className={selectedIds.size <= 1 ? 'is-active' : ''} onClick={onSelectOnlyCurrent}>仅当前</button>
+                </div>
+            )}
+            {collapsed && <span className="wm-source-mini-count" title={`已选 ${selectedIds.size} / ${images.length} 张`}>{selectedIds.size}/{images.length}</span>}
             <ImageAssetPicker
                 images={images}
                 selectedId={selectedId}
+                selectedIds={selectedIds}
                 layout="list"
                 title="背景图片"
                 showHeader={false}
@@ -84,17 +93,13 @@ const VerticalCarousel: React.FC<VerticalCarouselProps> = ({
                 itemsClassName="wm-source-items"
                 itemClassName="wm-source-thumb"
                 imageClassName="wm-source-image"
-                onSelect={(image) => {
+                onSelect={(image, event) => {
                     setSelectedImageId(image.id);
-                    setCurrentImg(image);
+                    onSelectImage(image, event);
                 }}
-                onDelete={handleDeleteImage}
-                onClear={() => {
-                    setImages([]);
-                    setImageUploaderVisible(true);
-                    setCurrentImg(null);
-                    setSelectedImageId(null);
-                }}
+                onToggleSelect={onToggleSelect}
+                onDelete={onDeleteImage}
+                onClear={onClearImages}
                 onUpload={onUpload}
             />
         </aside>

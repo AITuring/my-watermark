@@ -506,3 +506,200 @@
 .wm-drawer-position-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;flex:1;min-width:0}
 .wm-drawer-position-grid>button{display:flex;align-items:center;justify-content:center;height:24px;border:1px solid var(--wm-border);border-radius:5px;background:var(--wm-bg);color:var(--wm-muted);cursor:pointer;transition:border-color .12s,color .12s,background-color .12s}
 .wm-drawer-position-grid>button:hover{border-color:var(--wm-accent);color:var(--wm-accent);background:var(--wm-selected)}
+
+/* Plan A: Unified selection-as-scope bar, sidebar multi-select & overall toolbar polish */
+.wm-source-select-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 0 8px 6px;
+}
+.wm-source-select-bar button {
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid var(--wm-border);
+    background: var(--wm-panel);
+    color: var(--wm-muted);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+}
+.wm-source-select-bar button:hover {
+    border-color: var(--wm-accent);
+    color: var(--wm-text);
+}
+.wm-source-select-bar button.is-active {
+    border-color: color-mix(in srgb, var(--wm-accent) 45%, var(--wm-border));
+    background: color-mix(in srgb, var(--wm-accent) 12%, var(--wm-panel));
+    color: var(--wm-accent);
+}
+.wm-source-thumb[data-checked="true"]:not([data-selected="true"]) {
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--wm-accent) 65%, transparent);
+}
+
+.wm-scope-bar {
+    border-top: 1px solid var(--wm-border);
+    background: color-mix(in srgb, var(--wm-panel) 94%, var(--wm-bg));
+    padding: 6px 20px;
+    font-size: 12px;
+    color: var(--wm-text);
+    transition: background-color .18s ease, border-color .18s ease;
+}
+.wm-scope-bar.is-compact {
+    padding: 6px 12px;
+    border-top: 0;
+    border-bottom: 1px solid var(--wm-border);
+}
+.wm-scope-bar[data-scope-state="partial"] {
+    background: color-mix(in srgb, var(--wm-accent) 9%, var(--wm-panel));
+    border-top-color: color-mix(in srgb, var(--wm-accent) 32%, var(--wm-border));
+}
+.wm-scope-bar[data-scope-state="all"] {
+    background: color-mix(in srgb, #c27c38 8%, var(--wm-panel));
+}
+.wm-scope-bar-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.wm-scope-bar-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+.wm-scope-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    background: var(--wm-muted);
+}
+.wm-scope-bar[data-scope-state="partial"] .wm-scope-dot {
+    background: var(--wm-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--wm-accent) 18%, transparent);
+}
+.wm-scope-bar[data-scope-state="all"] .wm-scope-dot {
+    background: #c27c38;
+    box-shadow: 0 0 0 3px rgba(194, 124, 56, 0.16);
+}
+.wm-scope-icon {
+    color: var(--wm-muted);
+    flex-shrink: 0;
+}
+.wm-scope-text {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--wm-text);
+    letter-spacing: 0.01em;
+}
+.wm-scope-bar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.wm-scope-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid var(--wm-border);
+    background: var(--wm-panel);
+    color: var(--wm-text);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+.wm-scope-btn:hover:not(:disabled) {
+    border-color: var(--wm-accent);
+    color: var(--wm-accent);
+}
+.wm-scope-btn.is-active {
+    border-color: var(--wm-accent);
+    background: color-mix(in srgb, var(--wm-accent) 12%, var(--wm-panel));
+    color: var(--wm-accent);
+}
+.wm-scope-btn-muted {
+    color: var(--wm-muted);
+}
+.wm-scope-btn-primary {
+    border-color: var(--wm-accent);
+    background: var(--wm-accent);
+    color: #fff;
+}
+.wm-scope-btn-primary:hover:not(:disabled) {
+    color: #fff;
+    filter: brightness(1.06);
+}
+.wm-scope-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.wm-scope-sync-panel {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--wm-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.wm-scope-sync-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--wm-muted);
+}
+.wm-scope-sync-checks {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.wm-scope-sync-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--wm-text);
+    cursor: pointer;
+}
+.wm-scope-sync-check input {
+    accent-color: var(--wm-accent);
+}
+.wm-scope-sync-buttons {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Overall editorial UI polish for desktop toolbar & settings drawer */
+.wm-drawer-scope-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--wm-accent) 12%, var(--wm-panel));
+    color: var(--wm-accent);
+    font-size: 11px;
+    font-weight: 500;
+}
+.wm-inspector.wm-compact-toolbar {
+    box-shadow: 0 -1px 0 var(--wm-border), 0 -6px 18px rgba(24, 20, 15, 0.04);
+}
+.wm-bottom-rotate {
+    padding-left: 12px;
+    border-left: 1px solid color-mix(in srgb, var(--wm-border) 75%, transparent);
+}
+.wm-bottom-protection {
+    padding-left: 12px;
+    border-left: 1px solid color-mix(in srgb, var(--wm-border) 75%, transparent);
+}

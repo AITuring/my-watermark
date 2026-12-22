@@ -36,6 +36,7 @@ const nodeTestSuites = [
     'scripts/test-watermark-preview-urls.mjs',
     'scripts/test-watermark-preview-zoom.mjs',
     'scripts/test-watermark-rotation.mjs',
+    'scripts/test-watermark-selection.mjs',
     'scripts/test-watermark-typography.mjs',
     'scripts/test-wenwu.mjs',
     'server/usage.test.mjs',
