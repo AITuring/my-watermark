@@ -1,9 +1,15 @@
+type ImageRotation = 0 | 90 | 180 | 270;
+
 interface ImageType {
     id: string;
     file: File;
     previewUrl?: string;
+    rawPreviewUrl?: string;
     width: number;
     height: number;
+    rawWidth?: number;
+    rawHeight?: number;
+    imageRotation?: ImageRotation;
 }
 
 interface WatermarkPosition {
@@ -20,6 +26,7 @@ interface ImgWithPosition {
     id: string;
     file: File;
     position: WatermarkPosition;
+    imageRotation?: ImageRotation;
 }
 
 interface MixedWatermarkConfig {
@@ -65,4 +72,4 @@ interface TextWatermarkConfig {
     gap?: number;
 }
 
-export type { ImageType, WatermarkPosition, ImgWithPosition, MixedWatermarkConfig, TextWatermarkConfig };
+export type { ImageRotation, ImageType, WatermarkPosition, ImgWithPosition, MixedWatermarkConfig, TextWatermarkConfig };

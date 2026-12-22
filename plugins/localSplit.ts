@@ -248,10 +248,14 @@ export function localSplitPlugin(): Plugin {
             const top = Number(url.searchParams.get('y'));
             const quality = Number(url.searchParams.get('quality') || 95);
             const blur = url.searchParams.get('blur') === '1';
+            const rotate = Number(url.searchParams.get('rotate') || 0);
             if (![left, top].every(Number.isInteger) || left < 0 || top < 0 ||
-              !Number.isFinite(quality) || quality < 1 || quality > 100) {
+              !Number.isFinite(quality) || quality < 1 || quality > 100 ||
+              ![0, 90, 180, 270].includes(rotate)) {
               return sendError(400, '水印参数无效');
             }
+            const rotatedWidth = rotate % 180 === 90 ? source.height : source.width;
+            const rotatedHeight = rotate % 180 === 90 ? source.width : source.height;
             const chunks: Buffer[] = [];
             let length = 0;
             for await (const chunk of req) {
@@ -262,19 +266,23 @@ export function localSplitPlugin(): Plugin {
             const overlay = Buffer.concat(chunks);
             const overlayMeta = await sharp(overlay).metadata();
             if (!overlayMeta.width || !overlayMeta.height ||
-              left + overlayMeta.width > source.width || top + overlayMeta.height > source.height) {
+              left + overlayMeta.width > rotatedWidth || top + overlayMeta.height > rotatedHeight) {
               return sendError(400, '水印位置超出原图');
             }
             const layers: Array<{ input: Buffer; left: number; top: number }> = [];
             if (blur) {
-              const patch = await sharp(source.path, { limitInputPixels: false })
+              let blurSource = sharp(source.path, { limitInputPixels: false });
+              if (rotate) blurSource = blurSource.rotate(rotate);
+              const patch = await blurSource
                 .extract({ left, top, width: overlayMeta.width, height: overlayMeta.height })
                 .blur(20).png().toBuffer();
               layers.push({ input: patch, left, top });
             }
             layers.push({ input: overlay, left, top });
             res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
-            await pipeline(sharp(source.path, { limitInputPixels: false })
+            let processor = sharp(source.path, { limitInputPixels: false });
+            if (rotate) processor = processor.rotate(rotate);
+            await pipeline(processor
               .composite(layers).jpeg({ quality, chromaSubsampling: '4:4:4' }), res);
             return;
           }

@@ -124,12 +124,13 @@ export async function processLargeImage(
 
 export async function compositeLargeImage(
   file: File, overlay: Blob,
-  options: { x: number; y: number; quality: number; blur: boolean }
+  options: { x: number; y: number; quality: number; blur: boolean; rotate?: 0 | 90 | 180 | 270 }
 ): Promise<Blob | null> {
   const asset = await getLargeImageAsset(file);
   if (!asset) return null;
   const query = new URLSearchParams({ x: String(options.x), y: String(options.y),
-    quality: String(options.quality), blur: options.blur ? '1' : '0' });
+    quality: String(options.quality), blur: options.blur ? '1' : '0',
+    rotate: String(options.rotate ?? 0) });
   const response = await fetch(`/__local_split/composite/${asset.id}?${query}`, {
     method: 'POST', headers: { 'Content-Type': 'image/png' }, body: overlay,
   });

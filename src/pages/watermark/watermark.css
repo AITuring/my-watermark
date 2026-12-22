@@ -302,7 +302,15 @@
 }
 
 /* Every toolbar field reserves the same label and control rows. */
-.wm-bottom-mode,.wm-material-field,.wm-action-field,.wm-bottom-inputs>label,.wm-bottom-layout,.wm-bottom-blur,.wm-bottom-review{display:grid;grid-template-rows:18px 36px;row-gap:4px;align-items:stretch}
+.wm-bottom-layout,.wm-bottom-blur,.wm-bottom-rotate{flex-shrink:0}
+.wm-bottom-mode,.wm-material-field,.wm-action-field,.wm-bottom-inputs>label,.wm-bottom-layout,.wm-bottom-blur,.wm-bottom-review,.wm-bottom-rotate{display:grid;grid-template-rows:18px 36px;row-gap:4px;align-items:stretch}
+.wm-rotate-group{display:inline-flex;align-items:stretch;height:36px;border:1px solid var(--wm-border);border-radius:7px;background:var(--wm-panel);overflow:hidden;box-sizing:border-box}
+.wm-rotate-group button{border:0;background:transparent;color:var(--wm-text);padding:0 9px;font-size:12px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background-color .15s ease,color .15s ease}
+.wm-rotate-group button+button{border-left:1px solid var(--wm-border)}
+.wm-rotate-group button:hover:not(:disabled){background:color-mix(in srgb,var(--wm-accent) 10%,transparent);color:var(--wm-accent)}
+.wm-rotate-group button:disabled{opacity:.5;cursor:not-allowed}
+.wm-rotate-angle-reset{margin-left:4px;padding:0 4px;border:0;border-radius:4px;background:color-mix(in srgb,var(--wm-accent) 14%,transparent);color:var(--wm-accent);font-size:10px;line-height:14px;cursor:pointer}
+.wm-rotate-angle-reset:hover{background:color-mix(in srgb,var(--wm-accent) 22%,transparent)}
 .wm-label-row{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;white-space:nowrap}
 .wm-heading-with-scope{display:flex;align-items:center;gap:8px;min-width:0}
 .wm-bottom-review{flex-shrink:0}

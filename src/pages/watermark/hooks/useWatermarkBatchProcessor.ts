@@ -211,7 +211,8 @@ export function useWatermarkBatchProcessor({
                                     console.log(
                                         `图片 ${img.id} 处理进度: ${progress}%`
                                     );
-                                }
+                                },
+                                img.imageRotation ?? 0
                             );
 
                             const outputFile = new File([blob],watermarkOutputName(name,mimeType),{type:mimeType});

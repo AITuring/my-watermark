@@ -9,6 +9,8 @@ export interface WatermarkEditScopes {
     style: WatermarkEditScope;
     /** 独立透明水印（开关、位置、大小、透明度、颜色） */
     transparent: WatermarkEditScope;
+    /** 背景图片旋转 */
+    rotate: WatermarkEditScope;
 }
 
 export const DEFAULT_WATERMARK_SCOPES: WatermarkEditScopes = {
@@ -16,6 +18,7 @@ export const DEFAULT_WATERMARK_SCOPES: WatermarkEditScopes = {
     position: 'all',
     style: 'all',
     transparent: 'all',
+    rotate: 'all',
 };
 
 export default function ScopeToggle({

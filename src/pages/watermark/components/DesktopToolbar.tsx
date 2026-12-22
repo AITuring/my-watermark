@@ -1,10 +1,10 @@
 import * as SettingsDialog from "@radix-ui/react-dialog";
 import { useState, type ReactNode } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SlidersHorizontal, RotateCcw, X, ChevronDown, Sparkles, ArrowUpLeft, ArrowUp, ArrowUpRight, ArrowLeft, CircleDot, ArrowRight, ArrowDownLeft, ArrowDown, ArrowDownRight } from "lucide-react";
+import { SlidersHorizontal, RotateCcw, RotateCw, X, ChevronDown, Sparkles, ArrowUpLeft, ArrowUp, ArrowUpRight, ArrowLeft, CircleDot, ArrowRight, ArrowDownLeft, ArrowDown, ArrowDownRight } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import ImageUploader from "@/components/ImageUploader";
-import type { MixedWatermarkConfig } from "@/types";
+import type { ImageRotation, MixedWatermarkConfig } from "@/types";
 import WatermarkContentEditor from "./WatermarkContentEditor";
 import WatermarkColorControl from "./WatermarkColorControl";
 import WatermarkFontPicker from "./WatermarkFontPicker";
@@ -21,6 +21,9 @@ interface DesktopToolbarProps {
     onSettingsOpenChange: (open:boolean) => void;
     scopes: WatermarkEditScopes;
     onScopeChange: (key: keyof WatermarkEditScopes, scope: WatermarkEditScope) => void;
+    imageRotation: ImageRotation;
+    onRotateImage: (delta: -90 | 90 | 180 | 0) => void;
+    rotatingImage?: boolean;
     onPlacementChange: (placement: string) => void;
     onSmartPosition: () => Promise<void>;
     currentFilename: string;
@@ -102,6 +105,17 @@ export default function DesktopToolbar(props: DesktopToolbarProps) {
             {textMode?<div className="wm-bottom-content-field"><span className="wm-label" aria-hidden="true">&nbsp;</span><WatermarkContentEditor key={props.currentFilename} collapsible config={config} onChange={update}/></div>:<div className="wm-bottom-image-note">拖动水印可调整位置</div>}
             {textMode && <div className="wm-bottom-review"><span className="wm-label" aria-hidden="true">&nbsp;</span><CaptionReviewDialog pendingCount={props.captionPendingCount} items={props.captionReviewItems} onSave={props.onSaveCaptionReview} onClear={props.onClearCaptionReview}/></div>}
             {textMode && <div className="wm-bottom-layout"><div className="wm-label-row"><span className="wm-label">排版</span><ScopeToggle label="排版与外观" value={props.scopes.style} onChange={scope=>props.onScopeChange('style',scope)}/></div><WatermarkDirectionSwitch value={config.layout} onChange={layout=>update({layout})}/></div>}
+            <div className="wm-bottom-rotate">
+                <div className="wm-label-row">
+                    <span className="wm-label">旋转{props.imageRotation ? <button type="button" className="wm-rotate-angle-reset" title="点击复原为 0°" onClick={()=>props.onRotateImage(0)}>{props.imageRotation}°</button> : null}</span>
+                    <ScopeToggle label="图片旋转" value={props.scopes.rotate} onChange={scope=>props.onScopeChange('rotate',scope)}/>
+                </div>
+                <div className="wm-rotate-group" role="group" aria-label="旋转背景图片">
+                    <button type="button" title="向左旋转 90°" aria-label="向左旋转 90°" disabled={props.rotatingImage} onClick={()=>props.onRotateImage(-90)}><RotateCcw size={14}/></button>
+                    <button type="button" title="向右旋转 90°" aria-label="向右旋转 90°" disabled={props.rotatingImage} onClick={()=>props.onRotateImage(90)}><RotateCw size={14}/></button>
+                    <button type="button" title="旋转 180°" aria-label="旋转 180°" disabled={props.rotatingImage} onClick={()=>props.onRotateImage(180)}>180°</button>
+                </div>
+            </div>
             <div className="wm-bottom-protection">
                 <div className="wm-bottom-blur"><div className="wm-label-row"><label className="wm-label" htmlFor="wm-bottom-blur" title="背景模糊对所有图片生效">背景模糊<span className="wm-scope-all">全部</span></label></div><div className="wm-bottom-switch-row"><Switch id="wm-bottom-blur" checked={props.watermarkBlur} onCheckedChange={props.setWatermarkBlur}/><span aria-hidden="true">{props.watermarkBlur?'开':'关'}</span></div></div>
                 <div className="wm-bottom-blur"><div className="wm-label-row"><label className="wm-label" htmlFor="wm-bottom-transparent">独立透明水印</label><ScopeToggle label="独立透明水印" value={props.scopes.transparent} onChange={scope=>props.onScopeChange('transparent',scope)}/></div><div className="wm-bottom-switch-row"><Switch id="wm-bottom-transparent" checked={props.transparentWatermarkEnabled} onCheckedChange={props.setTransparentWatermarkEnabled}/><span aria-hidden="true">{props.transparentWatermarkEnabled?'开':'关'}</span></div></div>

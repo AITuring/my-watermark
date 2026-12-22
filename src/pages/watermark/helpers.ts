@@ -56,6 +56,7 @@ export const buildImagesWithPositions = (
     images.map((img) => ({
         id: img.id,
         file: img.file,
+        imageRotation: img.imageRotation ?? 0,
         position:
             watermarkPositions.find((pos) => pos.id === img.id) ||
             createDefaultWatermarkPosition(img.id),

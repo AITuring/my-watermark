@@ -1,6 +1,7 @@
 import { createTextWatermark } from "@/utils/text-watermark";
 import { createBlurredWatermarkBackground, createWatermarkBlurPatch } from "@/utils/watermark-blur";
-import { ImageType, MixedWatermarkConfig, WatermarkPosition } from "@/types";
+import { ImageRotation, ImageType, MixedWatermarkConfig, WatermarkPosition } from "@/types";
+import { getRotatedDimensions, normalizeImageRotation } from "@/utils/image-rotation";
 import {
     createPreviewUrl,
     disposeImageSource,
@@ -577,13 +578,18 @@ export async function processImage(
     watermarkOpacity = 1,
     transparentWatermark?: TransparentWatermarkOptions,
     copyrightStatement = '',
-    onProgress?: (progress: number) => void
+    onProgress?: (progress: number) => void,
+    imageRotation: ImageRotation = 0
 ): Promise<{ blob: Blob; name: string; mimeType: string }> {
+    const normalizedRotation = normalizeImageRotation(imageRotation);
     const largeAsset = await getLargeImageAsset(file);
     if (largeAsset) {
         onProgress?.(20);
+        const { width: targetWidth, height: targetHeight } = getRotatedDimensions(
+            largeAsset.width, largeAsset.height, normalizedRotation
+        );
         const placement = calculateWatermarkPosition(
-            watermarkImage, largeAsset.width, largeAsset.height, position
+            watermarkImage, targetWidth, targetHeight, position
         );
         const radians = (position.rotation * Math.PI) / 180;
         const overlayWidth = Math.max(1, Math.ceil(Math.abs(placement.width * Math.cos(radians)) +
@@ -591,13 +597,13 @@ export async function processImage(
         const overlayHeight = Math.max(1, Math.ceil(Math.abs(placement.width * Math.sin(radians)) +
             Math.abs(placement.height * Math.cos(radians))));
         const protectionPlacement = transparentWatermark
-            ? getTransparentWatermarkPlacement(largeAsset.width, largeAsset.height, transparentWatermark)
+            ? getTransparentWatermarkPlacement(targetWidth, targetHeight, transparentWatermark)
             : null;
         const protectionLeft = protectionPlacement ? protectionPlacement.x : null;
         const protectionTop = protectionPlacement ? protectionPlacement.y : null;
-        const primaryLeft = Math.max(0, Math.min(largeAsset.width - overlayWidth,
+        const primaryLeft = Math.max(0, Math.min(targetWidth - overlayWidth,
             Math.round(placement.x + (placement.width - overlayWidth) / 2)));
-        const primaryTop = Math.max(0, Math.min(largeAsset.height - overlayHeight,
+        const primaryTop = Math.max(0, Math.min(targetHeight - overlayHeight,
             Math.round(placement.y + (placement.height - overlayHeight) / 2)));
         const overlayLeft = protectionLeft !== null ? Math.min(primaryLeft, protectionLeft) : primaryLeft;
         const overlayTop = protectionTop !== null ? Math.min(primaryTop, protectionTop) : primaryTop;
@@ -658,7 +664,7 @@ export async function processImage(
         onProgress?.(55);
         const composited = await compositeLargeImage(file, overlay, {
             x: overlayLeft, y: overlayTop, quality: Math.round(Math.max(0.01, Math.min(1, quality)) * 100),
-            blur: watermarkBlur,
+            blur: watermarkBlur, rotate: normalizedRotation,
         });
         if (!composited) throw new Error('大图水印服务不可用');
         const blob = await applyCopyrightToJpeg(composited, copyrightStatement);
@@ -671,10 +677,13 @@ export async function processImage(
             throw new Error('当前页面未启用跨源隔离，请刷新页面后重试导出超大图片。');
         }
         onProgress?.(20);
+        const { width: targetWidth, height: targetHeight } = getRotatedDimensions(
+            jpegSize.width, jpegSize.height, normalizedRotation
+        );
         const layers: JpegWasmOverlayLayer[] = [];
         const primaryOverlay = await renderPrimaryWatermarkOverlay(
-            jpegSize.width,
-            jpegSize.height,
+            targetWidth,
+            targetHeight,
             watermarkImage,
             position,
             watermarkOpacity
@@ -687,8 +696,8 @@ export async function processImage(
         });
         if (transparentWatermark) {
             const protectionOverlay = await renderProtectionWatermarkOverlay(
-                jpegSize.width,
-                jpegSize.height,
+                targetWidth,
+                targetHeight,
                 transparentWatermark
             );
             layers.push({
@@ -701,6 +710,7 @@ export async function processImage(
         const { compositeJpegWithWasm } = await import('@/utils/jpeg-wasm');
         const result = await compositeJpegWithWasm(file, layers, {
             quality: Math.round(clampExportQuality(quality) * 100),
+            rotate: normalizedRotation,
         });
         const blob = await applyCopyrightToJpeg(result.blob, copyrightStatement);
         onProgress?.(100);
@@ -724,8 +734,13 @@ export async function processImage(
             let exportStarted = false;
 
             try {
-                const { width: imageWidth, height: imageHeight } =
+                const { width: rawWidth, height: rawHeight } =
                     getRenderableImageDimensions(image);
+                const { width: imageWidth, height: imageHeight } = getRotatedDimensions(
+                    rawWidth,
+                    rawHeight,
+                    normalizedRotation
+                );
 
                 canvas = memoryManager.getCanvas();
                 const ctx = canvas.getContext("2d");
@@ -739,7 +754,15 @@ export async function processImage(
                     ctx.fillStyle = "#ffffff";
                     ctx.fillRect(0, 0, imageWidth, imageHeight);
                 }
-                ctx.drawImage(image as CanvasImageSource, 0, 0, imageWidth, imageHeight);
+                if (normalizedRotation !== 0) {
+                    ctx.save();
+                    ctx.translate(imageWidth / 2, imageHeight / 2);
+                    ctx.rotate((normalizedRotation * Math.PI) / 180);
+                    ctx.drawImage(image as CanvasImageSource, -rawWidth / 2, -rawHeight / 2, rawWidth, rawHeight);
+                    ctx.restore();
+                } else {
+                    ctx.drawImage(image as CanvasImageSource, 0, 0, imageWidth, imageHeight);
+                }
 
                 const watermarkPosition = calculateWatermarkPosition(
                     watermarkImage,
@@ -752,7 +775,8 @@ export async function processImage(
                     watermarkPosition;
 
                 if (watermarkBlur) {
-                    tempCanvas = createBlurredWatermarkBackground(image as CanvasImageSource, imageWidth, imageHeight);
+                    const blurSource: CanvasImageSource = normalizedRotation !== 0 ? canvas : (image as CanvasImageSource);
+                    tempCanvas = createBlurredWatermarkBackground(blurSource, imageWidth, imageHeight);
                     const patch = createWatermarkBlurPatch(tempCanvas, {
                         x: watermarkX, y: watermarkY, width: watermarkWidth, height: watermarkHeight,
                     });

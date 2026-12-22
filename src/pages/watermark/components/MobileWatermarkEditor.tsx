@@ -15,7 +15,7 @@ import {
     Transformer,
 } from "react-konva";
 import useImage from "use-image";
-import { WatermarkPosition, MixedWatermarkConfig } from "@/types";
+import { ImageRotation, WatermarkPosition, MixedWatermarkConfig } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
     Select,
@@ -34,6 +34,8 @@ import {
     Upload,
     Move,
     Images,
+    RotateCcw,
+    RotateCw,
 } from "lucide-react";
 import type Konva from "konva";
 import ImageWithFixedWidth from "@/pages/watermark/components/ImageWithFixedWidth";
@@ -51,6 +53,9 @@ interface MobileWatermarkEditorProps {
     onShowGuideLinesChange: (value: boolean) => void;
     scopes: WatermarkEditScopes;
     onScopeChange: (key: keyof WatermarkEditScopes, scope: WatermarkEditScope) => void;
+    imageRotation: ImageRotation;
+    onRotateImage: (delta: -90 | 90 | 180 | 0) => void;
+    rotatingImage?: boolean;
     batchEditing?: boolean;
     onBatchEditingChange?: (value:boolean) => void;
     backgroundPreviewUrl: string;
@@ -118,7 +123,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     onTabChange,
     showGuideLines,
     onShowGuideLinesChange,
-    scopes, onScopeChange,
+    scopes, onScopeChange, imageRotation, onRotateImage, rotatingImage,
     batchEditing, onBatchEditingChange,
     backgroundPreviewUrl,
     backgroundOriginalWidth,
@@ -990,6 +995,20 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                                                 <SelectItem value="single">当前</SelectItem>
                                             </SelectContent>
                                         </Select>
+                                    </div>
+                                </div>
+
+                                {/* 图片旋转 */}
+                                <div className="bg-gray-50 dark:bg-slate-800/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="text-[11px] font-medium text-gray-600 dark:text-gray-300">图片旋转{imageRotation ? ` ${imageRotation}°` : ""}</span>
+                                        <ScopeToggle label="图片旋转" value={scopes.rotate} onChange={scope => onScopeChange('rotate', scope)} />
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={rotatingImage} onClick={() => onRotateImage(-90)} aria-label="向左旋转 90°"><RotateCcw className="h-3.5 w-3.5" /></Button>
+                                        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={rotatingImage} onClick={() => onRotateImage(90)} aria-label="向右旋转 90°"><RotateCw className="h-3.5 w-3.5" /></Button>
+                                        <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={rotatingImage} onClick={() => onRotateImage(180)}>180°</Button>
+                                        {imageRotation !== 0 && <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={rotatingImage} onClick={() => onRotateImage(0)}>复原</Button>}
                                     </div>
                                 </div>
 

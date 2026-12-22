@@ -38,6 +38,7 @@ type WorkerRequest = {
   y?: number;
   maxDimension?: number;
   quality?: number;
+  rotate?: 0 | 90 | 180 | 270;
   layers?: JpegWasmOverlayLayer[];
 };
 
@@ -168,13 +169,14 @@ export const cropJpegWithWasm = (file: File, region: JpegWasmRegion, quality = 9
 export const compositeJpegWithWasm = (
   file: File,
   layers: JpegWasmOverlayLayer[],
-  options?: { quality?: number }
+  options?: { quality?: number; rotate?: 0 | 90 | 180 | 270 }
 ) => request(
   {
     type: 'composite',
     file,
     layers,
     quality: options?.quality ?? 90,
+    rotate: options?.rotate ?? 0,
   },
   layers.map((layer) => layer.buffer)
 );

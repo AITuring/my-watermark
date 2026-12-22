@@ -2,6 +2,9 @@ type VipsImage = {
   width: number;
   height: number;
   crop: (left: number, top: number, width: number, height: number) => VipsImage;
+  rot90: () => VipsImage;
+  rot180: () => VipsImage;
+  rot270: () => VipsImage;
   gaussblur: (sigma: number) => VipsImage;
   insert: (sub: VipsImage, x: number, y: number, options?: Record<string, unknown>) => VipsImage;
   composite2: (overlay: VipsImage, mode: unknown, options?: Record<string, unknown>) => VipsImage;
@@ -54,6 +57,7 @@ type RequestMessage = {
   y?: number;
   maxDimension?: number;
   quality?: number;
+  rotate?: 0 | 90 | 180 | 270;
   layers?: CompositeLayer[];
 };
 
@@ -151,8 +155,19 @@ self.onmessage = async (event: MessageEvent<RequestMessage>) => {
       } else if (request.type === 'composite') {
         stage = '读取原图';
         const layers = request.layers ?? [];
+        const rotate = request.rotate ?? 0;
         const overMode = vips.BlendMode?.over ?? 'over';
-        let current = track(vips.Image.newFromSource(source, '', { access: 'sequential' }));
+        const applyRotate = (img: VipsImage) => {
+          if (rotate === 90) return track(img.rot90());
+          if (rotate === 180) return track(img.rot180());
+          if (rotate === 270) return track(img.rot270());
+          return img;
+        };
+        let current = track(vips.Image.newFromSource(source, '', rotate ? { access: 'random' } : { access: 'sequential' }));
+        if (rotate) {
+          stage = '旋转原图';
+          current = applyRotate(current);
+        }
         const baseWidth = current.width;
         const baseHeight = current.height;
         stage = '合成水印';
@@ -166,21 +181,27 @@ self.onmessage = async (event: MessageEvent<RequestMessage>) => {
             overlay = track(overlay.crop(0, 0, Math.min(overlay.width, maxWidth), Math.min(overlay.height, maxHeight)));
           }
           if (layer.blur) {
-            // Read the small blur patch from an independent sequential source so
-            // the main image keeps a single top-to-bottom streaming pass.
+            // Read the small blur patch from an independent source so
+            // the main image keeps a clean pass.
             const blurSource = createSource(vips, request.file);
             let blurBase: VipsImage | null = null;
+            let blurRotated: VipsImage | null = null;
             let blurCrop: VipsImage | null = null;
             let blurred: VipsImage | null = null;
             let patchBytes: Uint8Array;
             try {
-              blurBase = vips.Image.newFromSource(blurSource, '', { access: 'sequential' });
-              blurCrop = blurBase.crop(x, y, overlay.width, overlay.height);
+              blurBase = vips.Image.newFromSource(blurSource, '', rotate ? { access: 'random' } : { access: 'sequential' });
+              if (rotate === 90) blurRotated = blurBase.rot90();
+              else if (rotate === 180) blurRotated = blurBase.rot180();
+              else if (rotate === 270) blurRotated = blurBase.rot270();
+              const blurTarget = blurRotated ?? blurBase;
+              blurCrop = blurTarget.crop(x, y, overlay.width, overlay.height);
               blurred = blurCrop.gaussblur(20);
               patchBytes = new Uint8Array(blurred.writeToBuffer('.png'));
             } finally {
               blurred?.delete();
               blurCrop?.delete();
+              blurRotated?.delete();
               blurBase?.delete();
               blurSource.delete();
             }

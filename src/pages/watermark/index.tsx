@@ -552,7 +552,14 @@ const Watermark: React.FC = () => {
 
     useEffect(() => {
         const lease = previewUrlLeaseRef.current;
-        lease.retain(images.flatMap(image => image.previewUrl ? [image.previewUrl] : []));
+        lease.retain(images.flatMap(image => {
+            const urls: string[] = [];
+            if (image.previewUrl) urls.push(image.previewUrl);
+            if (image.rawPreviewUrl && image.rawPreviewUrl !== image.previewUrl) {
+                urls.push(image.rawPreviewUrl);
+            }
+            return urls;
+        }));
         return () => lease.release();
     }, [images]);
 
@@ -562,13 +569,20 @@ const Watermark: React.FC = () => {
         void Promise.all(images.map(async image => {
             if (!image.previewUrl) return;
             const previewUrl = await recoverPreviewUrl(image.previewUrl, async () => {
-                const [{ createPreviewUrl }, { createLargeJpegBrowserPreview }] = await Promise.all([
+                const [{ createPreviewUrl }, { createLargeJpegBrowserPreview }, { rotatePreviewUrl }] = await Promise.all([
                     import("@/utils/image-loading"),
                     import("@/utils/large-jpeg-browser"),
+                    import("@/utils/image-rotation"),
                 ]);
                 const browserLarge = await createLargeJpegBrowserPreview(image.file);
-                if (browserLarge) return browserLarge.previewUrl;
-                return createPreviewUrl(image.file);
+                const rawUrl = browserLarge ? browserLarge.previewUrl : await createPreviewUrl(image.file);
+                const rotation = image.imageRotation ?? 0;
+                if (!rotation) return rawUrl;
+                try {
+                    return await rotatePreviewUrl(rawUrl, rotation);
+                } finally {
+                    if (rawUrl.startsWith('blob:')) URL.revokeObjectURL(rawUrl);
+                }
             });
             if (!previewUrl) return;
             if (cancelled) {
@@ -576,7 +590,13 @@ const Watermark: React.FC = () => {
                 return;
             }
             const replace = (candidate: ImageType) => candidate.id === image.id
-                && candidate.previewUrl === image.previewUrl ? { ...candidate, previewUrl } : candidate;
+                && candidate.previewUrl === image.previewUrl
+                ? {
+                    ...candidate,
+                    previewUrl,
+                    rawPreviewUrl: (candidate.imageRotation ?? 0) === 0 ? previewUrl : candidate.rawPreviewUrl,
+                }
+                : candidate;
             setImages(previous => previous.map(replace));
             setCurrentImg(previous => previous ? replace(previous) : previous);
         })).catch(error => {
@@ -930,6 +950,72 @@ const Watermark: React.FC = () => {
         }
     };
 
+    const [rotatingImage, setRotatingImage] = useState(false);
+
+    const handleRotateBackground = async (delta: -90 | 90 | 180 | 0) => {
+        if (rotatingImage || !images.length) return;
+        const targets = scopes.rotate === "all" ? images : (currentImg ? [currentImg] : []);
+        if (!targets.length) return;
+
+        setRotatingImage(true);
+        try {
+            const [{ getRotatedDimensions, normalizeImageRotation, rotatePreviewUrl }, { createPreviewUrl }, { createLargeJpegBrowserPreview }] = await Promise.all([
+                import("@/utils/image-rotation"),
+                import("@/utils/image-loading"),
+                import("@/utils/large-jpeg-browser"),
+            ]);
+
+            const updates = new Map<string, Partial<ImageType>>();
+            await Promise.all(targets.map(async (image) => {
+                const rawWidth = image.rawWidth ?? image.width;
+                const rawHeight = image.rawHeight ?? image.height;
+                let rawPreviewUrl = image.rawPreviewUrl || image.previewUrl || "";
+                if (!rawPreviewUrl) {
+                    const browserLarge = await createLargeJpegBrowserPreview(image.file);
+                    rawPreviewUrl = browserLarge ? browserLarge.previewUrl : await createPreviewUrl(image.file);
+                }
+                const currentRotation = image.imageRotation ?? 0;
+                const nextRotation = delta === 0 ? 0 : normalizeImageRotation(currentRotation + delta);
+                if (nextRotation === currentRotation && image.previewUrl) return;
+
+                let previewUrl: string;
+                try {
+                    previewUrl = await rotatePreviewUrl(rawPreviewUrl, nextRotation);
+                } catch {
+                    const browserLarge = await createLargeJpegBrowserPreview(image.file);
+                    rawPreviewUrl = browserLarge ? browserLarge.previewUrl : await createPreviewUrl(image.file);
+                    previewUrl = await rotatePreviewUrl(rawPreviewUrl, nextRotation);
+                }
+                const { width, height } = getRotatedDimensions(rawWidth, rawHeight, nextRotation);
+                updates.set(image.id, {
+                    rawPreviewUrl,
+                    rawWidth,
+                    rawHeight,
+                    imageRotation: nextRotation,
+                    previewUrl,
+                    width,
+                    height,
+                });
+            }));
+
+            if (updates.size === 0) return;
+            setImages(prev => prev.map(img => {
+                const patch = updates.get(img.id);
+                return patch ? { ...img, ...patch } : img;
+            }));
+            setCurrentImg(prev => {
+                if (!prev) return prev;
+                const patch = updates.get(prev.id);
+                return patch ? { ...prev, ...patch } : prev;
+            });
+        } catch (error) {
+            console.error("旋转图片失败:", error);
+            toast.error(error instanceof Error ? error.message : "旋转图片失败，请重试");
+        } finally {
+            setRotatingImage(false);
+        }
+    };
+
     const handleApplyWatermark = async (
         scope: "all" | "current" = "all",
         exportMode: WatermarkDownloadMode = "zip",
@@ -1067,6 +1153,9 @@ const Watermark: React.FC = () => {
                             setCopyrightStatement={setCopyrightStatement}
                             scopes={scopes}
                             onScopeChange={setScope}
+                            imageRotation={currentImg?.imageRotation ?? 0}
+                            onRotateImage={delta => void handleRotateBackground(delta)}
+                            rotatingImage={rotatingImage}
                             batchEditing={scopes.position === "all"}
                             onBatchEditingChange={batch => setScope("position", batch ? "all" : "current")}
                             watermarkBlur={watermarkBlur}
@@ -1164,6 +1253,9 @@ const Watermark: React.FC = () => {
                     onSettingsOpenChange={setSettingsPanelOpen}
                     scopes={scopes}
                     onScopeChange={setScope}
+                    imageRotation={currentImg?.imageRotation ?? 0}
+                    onRotateImage={delta => void handleRotateBackground(delta)}
+                    rotatingImage={rotatingImage}
                     onPlacementChange={placement => void handlePlacementChange(placement)}
                     onSmartPosition={async () => {
                         if (!currentImg) return;
