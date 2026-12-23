@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, Layers, X } from "lucide-react";
+import { Check, Layers } from "lucide-react";
 
 export interface WatermarkSyncOptions {
     rotate: boolean;
@@ -36,7 +36,6 @@ export default function ScopeStatusBar({
     onSyncCurrentToSelected,
     compact = false,
 }: ScopeStatusBarProps) {
-    const [syncOpen, setSyncOpen] = useState(false);
     const [syncOptions, setSyncOptions] = useState<WatermarkSyncOptions>(DEFAULT_SYNC_OPTIONS);
     const [syncing, setSyncing] = useState(false);
 
@@ -48,9 +47,9 @@ export default function ScopeStatusBar({
     const state = isAll ? "all" : isPartial ? "partial" : "single";
 
     const statusText = isAll
-        ? `全部 ${totalCount} 张 · 接下来的修改将全局同步`
+        ? `全部 ${totalCount} 张 · 修改全局同步`
         : isPartial
-            ? `已选 ${selectedCount} / ${totalCount} 张 · 修改将同步应用到这 ${selectedCount} 张`
+            ? `已选 ${selectedCount} / ${totalCount} 张 · 修改同步生效`
             : compact
                 ? `仅当前 1 张 · 点列表勾选多张`
                 : `仅当前 1 张 · 勾选左侧缩略图可批量调整多张`;
@@ -65,7 +64,6 @@ export default function ScopeStatusBar({
         setSyncing(true);
         try {
             await onSyncCurrentToSelected(syncOptions);
-            setSyncOpen(false);
         } finally {
             setSyncing(false);
         }
@@ -79,19 +77,43 @@ export default function ScopeStatusBar({
                     <Layers size={13} className="wm-scope-icon" aria-hidden="true" />
                     <span className="wm-scope-text">{statusText}</span>
                 </div>
-                <div className="wm-scope-bar-actions">
-                    {!isSingle && onSyncCurrentToSelected && (
+
+                {!isSingle && onSyncCurrentToSelected && (
+                    <div className="wm-scope-sync-inline" role="group" aria-label="同步当前图设置到已选图片">
+                        <span className="wm-scope-sync-label" title={currentFilename ? `从「${currentFilename}」同步到已选 ${selectedCount} 张` : undefined}>
+                            同步当前：
+                        </span>
+                        <div className="wm-scope-sync-checks">
+                            {([
+                                ["rotate", "旋转"],
+                                ["mode", "类型"],
+                                ["style", "排版外观"],
+                                ["position", "位置"],
+                                ["transparent", "透明水印"],
+                            ] as const).map(([key, label]) => (
+                                <label key={key} className="wm-scope-sync-check">
+                                    <input
+                                        type="checkbox"
+                                        checked={syncOptions[key]}
+                                        onChange={() => toggleOption(key)}
+                                    />
+                                    <span>{label}</span>
+                                </label>
+                            ))}
+                        </div>
                         <button
                             type="button"
-                            className={`wm-scope-btn ${syncOpen ? "is-active" : ""}`}
-                            title={currentFilename ? `将「${currentFilename}」的设置同步到已选 ${selectedCount} 张` : "将当前图设置同步到已选图片"}
-                            aria-expanded={syncOpen}
-                            onClick={() => setSyncOpen((open) => !open)}
+                            className="wm-scope-btn wm-scope-btn-primary"
+                            disabled={!anySelectedOption || syncing}
+                            onClick={() => void handleApplySync()}
                         >
-                            <Copy size={12} />
-                            <span>同步当前到已选…</span>
+                            <Check size={12} />
+                            <span>{syncing ? "同步中…" : "应用"}</span>
                         </button>
-                    )}
+                    </div>
+                )}
+
+                <div className="wm-scope-bar-actions">
                     {!isAll && (
                         <button type="button" className="wm-scope-btn" onClick={onSelectAll}>
                             全选 {totalCount} 张
@@ -104,49 +126,6 @@ export default function ScopeStatusBar({
                     )}
                 </div>
             </div>
-
-            {syncOpen && !isSingle && onSyncCurrentToSelected && (
-                <div className="wm-scope-sync-panel" role="group" aria-label="选择要同步的项目">
-                    <span className="wm-scope-sync-label">将当前图设置同步到已选 {selectedCount} 张：</span>
-                    <div className="wm-scope-sync-checks">
-                        {([
-                            ["rotate", "图片旋转"],
-                            ["mode", "类型与素材"],
-                            ["style", "排版与外观"],
-                            ["position", "位置与大小"],
-                            ["transparent", "独立透明水印"],
-                        ] as const).map(([key, label]) => (
-                            <label key={key} className="wm-scope-sync-check">
-                                <input
-                                    type="checkbox"
-                                    checked={syncOptions[key]}
-                                    onChange={() => toggleOption(key)}
-                                />
-                                <span>{label}</span>
-                            </label>
-                        ))}
-                    </div>
-                    <div className="wm-scope-sync-buttons">
-                        <button
-                            type="button"
-                            className="wm-scope-btn wm-scope-btn-primary"
-                            disabled={!anySelectedOption || syncing}
-                            onClick={() => void handleApplySync()}
-                        >
-                            <Check size={12} />
-                            <span>{syncing ? "同步中…" : "应用"}</span>
-                        </button>
-                        <button
-                            type="button"
-                            className="wm-scope-btn wm-scope-btn-muted"
-                            aria-label="关闭同步面板"
-                            onClick={() => setSyncOpen(false)}
-                        >
-                            <X size={12} />
-                        </button>
-                    </div>
-                </div>
-            )}
         </div>
     );
 }

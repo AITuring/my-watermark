@@ -451,6 +451,7 @@ const Watermark: React.FC = () => {
         return {
             id: image.id,
             filename: image.file.name,
+            previewUrl: image.previewUrl,
             analysis,
             textLine1: config.textLine1 || '',
             textLine2: config.textLine2 || '',
