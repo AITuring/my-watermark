@@ -58,11 +58,7 @@ import {
     consumePendingCropTransfer,
     setPendingCropTransfer,
 } from "@/utils/crop-transfer";
-import {
-    clearFileSession,
-    loadFileSession,
-    saveFileSession,
-} from "@/utils/file-storage";
+import { clearFileSession } from "@/utils/file-storage";
 import { importWithRecovery } from "@/utils/import-recovery";
 import { findSmartWatermarkPosition, loadPositionImage } from "./smart-position";
 import { PreviewUrlLease, recoverPreviewUrl } from "@/utils/preview-url-lease";
@@ -360,7 +356,6 @@ const Watermark: React.FC = () => {
     const [mobileShowGuides, setMobileShowGuides] = useState(true);
     const [oversizePrompt, setOversizePrompt] =
         useState<OversizePromptState>(null);
-    const [imagesHydrated, setImagesHydrated] = useState(false);
 
     const dropzoneRef = useRef<HTMLDivElement>(null);
     const previewUrlLeaseRef = useRef(new PreviewUrlLease());
@@ -368,7 +363,6 @@ const Watermark: React.FC = () => {
         ((decision: "download" | "compress" | "cancel") => void) | null
     >(null);
     const restoreStartedRef = useRef(false);
-    const persistedImagesKeyRef = useRef<string | null>(null);
     const {
         loading,
         downloadFinalizing,
@@ -725,19 +719,11 @@ const Watermark: React.FC = () => {
         restoreStartedRef.current = true;
 
         const restoreImages = async () => {
+            void clearFileSession("watermark-images");
             const incomingFiles = await consumePendingCropTransfer("watermark");
-            const files = incomingFiles.length
-                ? incomingFiles
-                : await loadFileSession("watermark-images");
-
-            if (files.length) {
-                const loaded = await handleImagesUpload(files);
-                if (!loaded) {
-                    await saveFileSession("watermark-images", files);
-                }
+            if (incomingFiles.length) {
+                await handleImagesUpload(incomingFiles);
             }
-
-            setImagesHydrated(true);
         };
 
         void restoreImages();
@@ -746,19 +732,6 @@ const Watermark: React.FC = () => {
     useEffect(() => {
         if (watermarkMode !== "image") void restorePrivateFonts().catch(() => []);
     }, [watermarkMode]);
-
-    useEffect(() => {
-        if (!imagesHydrated) return;
-        const files = images.map((image) => image.file);
-        const filesKey = files
-            .map((file) => `${file.name}:${file.size}:${file.lastModified}:${file.type}`)
-            .join("|");
-        if (persistedImagesKeyRef.current === filesKey) return;
-        persistedImagesKeyRef.current = filesKey;
-        void (files.length
-            ? saveFileSession("watermark-images", files)
-            : clearFileSession("watermark-images"));
-    }, [images, imagesHydrated]);
 
     const handleSelectImage = (image: ImageType, event?: React.MouseEvent) => {
         setCurrentImg(image);

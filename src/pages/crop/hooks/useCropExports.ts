@@ -6,10 +6,8 @@ import { buildSavedCropFileName, getOutputSize } from "../helpers";
 import { drawCropToBlob } from "../image-utils";
 import type { CropImage, CropMode, SavedCrop, SavedCropGroup } from "../types";
 import { setPendingCropTransfer, type TransferTarget } from "@/utils/crop-transfer";
-import { clearFileSession, loadFileSession, saveFileSession } from "@/utils/file-storage";
+import { clearFileSession } from "@/utils/file-storage";
 import { downloadFilesIndividually } from "@/utils/download-files";
-
-type SavedCropMetadata = Omit<SavedCrop, "file" | "previewUrl">;
 
 const SAVED_CROPS_METADATA_KEY = "my-watermark:crop-saved-crops";
 
@@ -48,81 +46,18 @@ export function useCropExports({
     const [batchProgress, setBatchProgress] = useState<CropBatchProgress | null>(null);
     const [batchFailures, setBatchFailures] = useState<CropBatchFailure[]>([]);
     const [savedCrops, setSavedCrops] = useState<SavedCrop[]>([]);
-    const [savedCropsHydrated, setSavedCropsHydrated] = useState(false);
     const savedPreviewUrlsRef = useRef<string[]>([]);
     const savedCropSequenceRef = useRef<Record<string, number>>({});
-    const restoreSavedCropsStartedRef = useRef(false);
     const cancelBatchRef = useRef(false);
 
     useEffect(() => {
-        if (restoreSavedCropsStartedRef.current) return;
-        restoreSavedCropsStartedRef.current = true;
-
-        const restoreSavedCrops = async () => {
-            let metadata: SavedCropMetadata[] = [];
-            try {
-                const raw = window.localStorage.getItem(SAVED_CROPS_METADATA_KEY);
-                if (raw) {
-                    const parsed: unknown = JSON.parse(raw);
-                    if (Array.isArray(parsed)) {
-                        metadata = parsed as SavedCropMetadata[];
-                    }
-                }
-            } catch (error) {
-                console.warn("读取裁切暂存列表失败", error);
-            }
-
-            const files = await loadFileSession("crop-saved-crops");
-            const restored = files
-                .map((file, index) => {
-                    const item = metadata[index];
-                    if (!item) return null;
-                    const previewUrl = URL.createObjectURL(file);
-                    savedPreviewUrlsRef.current.push(previewUrl);
-                    savedCropSequenceRef.current[item.sourceName] = Math.max(
-                        savedCropSequenceRef.current[item.sourceName] ?? 0,
-                        item.index
-                    );
-                    return { ...item, file, previewUrl };
-                })
-                .filter((item): item is SavedCrop => Boolean(item));
-
-            setSavedCrops(restored);
-            setSavedCropsHydrated(true);
-        };
-
-        void restoreSavedCrops();
-    }, []);
-
-    useEffect(() => {
-        if (!savedCropsHydrated) return;
-
-        const metadata: SavedCropMetadata[] = savedCrops.map((item) => ({
-            id: item.id,
-            sourceImageId: item.sourceImageId,
-            sourceName: item.sourceName,
-            index: item.index,
-            outputW: item.outputW,
-            outputH: item.outputH,
-        }));
+        void clearFileSession("crop-saved-crops");
         try {
-            if (metadata.length) {
-                window.localStorage.setItem(
-                    SAVED_CROPS_METADATA_KEY,
-                    JSON.stringify(metadata)
-                );
-            } else {
-                window.localStorage.removeItem(SAVED_CROPS_METADATA_KEY);
-            }
-        } catch (error) {
-            console.warn("保存裁切暂存列表失败", error);
+            window.localStorage.removeItem(SAVED_CROPS_METADATA_KEY);
+        } catch {
+            // Ignore storage cleanup errors.
         }
-
-        const files = savedCrops.map((item) => item.file);
-        void (files.length
-            ? saveFileSession("crop-saved-crops", files)
-            : clearFileSession("crop-saved-crops"));
-    }, [savedCrops, savedCropsHydrated]);
+    }, []);
 
     const groupedSavedCrops = useMemo<SavedCropGroup[]>(() => {
         const groups: SavedCropGroup[] = [];

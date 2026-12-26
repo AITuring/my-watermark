@@ -15,8 +15,7 @@ import {
   transformCropForRotation, type CropRect, type Recipe, type WorkbenchItem,
 } from './model';
 import { renderFull, renderPreview } from './render';
-import { restoreWorkbenchSession, saveWorkbenchFiles, saveWorkbenchMetadata,
-  type LogoResource, type SourceResource } from './session';
+import { clearWorkbenchSession, type LogoResource, type SourceResource } from './session';
 
 type Preview = Awaited<ReturnType<typeof renderPreview>>;
 type Scope = 'all' | 'current' | 'selected';
@@ -42,13 +41,9 @@ export default function BatchWorkbenchPage() {
   const [previewError, setPreviewError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [hydrated, setHydrated] = useState(false);
-  const [fileRevision, setFileRevision] = useState(0);
   const sourceResources = useRef<SourceResource[]>([]);
   const watermarkUrls = useRef<LogoResource[]>([]);
   const previewRef = useRef<Preview | null>(null);
-  const sessionSaveRef = useRef<Promise<void>>(Promise.resolve());
-  const savedFileRevision = useRef(0);
   const cropDrag = useRef<DragState | null>(null);
   const watermarkDrag = useRef(false);
 
@@ -79,41 +74,8 @@ export default function BatchWorkbenchPage() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void restoreWorkbenchSession().then(restored => {
-      if (!restored) return;
-      if (cancelled) {
-        restored.sources.forEach(source => { if (source.url.startsWith('blob:')) URL.revokeObjectURL(source.url); });
-        restored.logos.forEach(logo => URL.revokeObjectURL(logo.url));
-        return;
-      }
-      sourceResources.current = restored.sources;
-      watermarkUrls.current = restored.logos;
-      setItems(restored.items);
-      setDefaults(restored.defaults);
-      setActiveId(restored.activeId);
-      setSelectedIds(restored.selectedIds);
-      setScope(restored.items.length ? restored.scope : 'all');
-    }).catch(error => console.warn('恢复工作台会话失败', error))
-      .finally(() => { if (!cancelled) setHydrated(true); });
-    return () => { cancelled = true; };
+    void clearWorkbenchSession();
   }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    const timer = window.setTimeout(() => {
-      const sources = [...sourceResources.current];
-      const logos = [...watermarkUrls.current];
-      sessionSaveRef.current = sessionSaveRef.current.then(async () => {
-        if (fileRevision !== savedFileRevision.current) {
-          await saveWorkbenchFiles(sources, logos);
-          savedFileRevision.current = fileRevision;
-        }
-        saveWorkbenchMetadata({ items, defaults, activeId, selectedIds, scope, sources, logos });
-      }).catch(error => console.warn('保存工作台会话失败', error));
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [hydrated, items, defaults, activeId, selectedIds, scope, fileRevision]);
 
   useEffect(() => {
     if (!active) { setPreview(previous => { releasePreview(previous); return null; }); return; }
@@ -130,7 +92,6 @@ export default function BatchWorkbenchPage() {
   }, [active, activeRecipe]);
 
   const appendFiles = useCallback(async (files: File[]) => {
-    if (!hydrated) return;
     const added: WorkbenchItem[] = [];
     for (const file of files) {
       try {
@@ -146,10 +107,9 @@ export default function BatchWorkbenchPage() {
     if (added.length) {
       setItems(previous => [...previous, ...added]);
       setActiveId(previous => previous ?? added[0].id);
-      setFileRevision(previous => previous + 1);
       toast.success(`已添加 ${added.length} 张图片`);
     }
-  }, [hydrated]);
+  }, []);
 
   const onDrop = useCallback((files: File[]) => { void appendFiles(files); }, [appendFiles]);
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
@@ -275,7 +235,6 @@ export default function BatchWorkbenchPage() {
       sourceResources.current = sourceResources.current.filter(resource => resource.file !== target.file);
       if (target.previewUrl.startsWith('blob:')) URL.revokeObjectURL(target.previewUrl);
       void releaseLargeImage(target.file);
-      setFileRevision(previous => previous + 1);
     }
   };
   const duplicateActive = () => {
@@ -326,7 +285,6 @@ export default function BatchWorkbenchPage() {
     if (!file) return;
     const url = URL.createObjectURL(file);
     watermarkUrls.current.push({ file, url });
-    setFileRevision(previous => previous + 1);
     patchRecipe('watermarkImageUrl', url);
     patchRecipe('watermarkMode', 'image');
   };
@@ -346,14 +304,14 @@ export default function BatchWorkbenchPage() {
   return <div {...getRootProps()} className={`flex h-screen flex-col gap-3 overflow-hidden bg-muted/20 p-3 ${isDragActive ? 'ring-4 ring-inset ring-primary/40' : ''}`}>
     <input {...getInputProps()} />
     <ImageWorkbenchHeader title="图片工作台" description="批量设置，逐张修正；从原图一次完成旋转、裁切和水印。"
-      actions={<><Button variant="outline" size="sm" onClick={open} disabled={!hydrated}><ImagePlus className="mr-1 h-4 w-4"/>添加图片</Button>
+      actions={<><Button variant="outline" size="sm" onClick={open}><ImagePlus className="mr-1 h-4 w-4"/>添加图片</Button>
         <Button size="sm" disabled={!items.length || exporting} onClick={() => void exportItems(items, 'zip')}>
           <Download className="mr-1 h-4 w-4"/>{exporting ? `${progress.done}/${progress.total}` : '导出全部 ZIP'}</Button></>} />
     {isDragActive && <div className="rounded-lg border-2 border-dashed border-primary bg-primary/10 p-3 text-center text-sm">松开以添加图片</div>}
     <ImageWorkbenchPanels activePanel={panel} onPanelChange={setPanel} imageCount={items.length}
       images={<Card className="flex min-h-0 flex-1 flex-col"><CardHeader className="pb-2"><CardTitle className="text-base">图片与版本</CardTitle></CardHeader>
         <CardContent className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-          {!items.length && <button type="button" onClick={open} disabled={!hydrated} className="rounded-lg border border-dashed p-7 text-center text-sm text-muted-foreground">{hydrated ? '拖入图片，或点击添加图片' : '正在恢复工作台…'}</button>}
+          {!items.length && <button type="button" onClick={open} className="rounded-lg border border-dashed p-7 text-center text-sm text-muted-foreground">拖入图片，或点击添加图片</button>}
           {items.map(item => <div key={item.id} className={`flex items-center gap-2 rounded-lg border p-1.5 ${item.id === active?.id ? 'border-primary bg-primary/5' : 'border-border'}`}>
             <input type="checkbox" aria-label={`选择 ${item.file.name} 版本 ${item.version}`} checked={selectedIds.includes(item.id)}
               onChange={event => setSelectedIds(previous => event.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id))}/>

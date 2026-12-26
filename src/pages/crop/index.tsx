@@ -10,7 +10,6 @@ import {
     clamp,
     createCenteredCrop,
     createCenteredFreeCrop,
-    fitBoxInImage,
     getDefaultCrop,
 } from "./helpers";
 import { createEditorPreviewAsset, transformImageAsset } from "./image-utils";
@@ -27,7 +26,7 @@ import type {
 } from "./types";
 import { ratioOptions } from "./types";
 import { consumePendingCropTransfer } from "@/utils/crop-transfer";
-import { estimateFileStorage, loadFileSession, saveFileSession, type FileStorageEstimate } from "@/utils/file-storage";
+import { clearFileSession, estimateFileStorage, type FileStorageEstimate } from "@/utils/file-storage";
 import { useExportSizeEstimate } from "@/utils/use-export-size-estimate";
 import { getOutputSize } from "./helpers";
 
@@ -36,47 +35,6 @@ const DEFAULT_VIEWPORT_SIZE: ViewportSize = { width: 0, height: 0 };
 const EMPTY_STORAGE_ESTIMATE: FileStorageEstimate = { fileBytes: 0, quotaBytes: null };
 const CROP_SESSION_WARNING_BYTES = 80 * 1024 * 1024;
 const CROP_SESSION_KEY = "my-watermark:crop-session";
-const CROP_SESSION_VERSION = 1;
-
-type CropSessionImage = {
-    name: string;
-    crop: CropImage["crop"];
-};
-
-type CropSessionState = {
-    version: number;
-    images: CropSessionImage[];
-    activeIndex: number | null;
-    selectedIndexes: number[];
-    mode: CropMode;
-    targetWidth: number;
-    targetHeight: number;
-    ratioPreset: string;
-    customRatioW: number;
-    customRatioH: number;
-    customAngle: number;
-};
-
-const readCropSession = (): CropSessionState | null => {
-    try {
-        const raw = window.localStorage.getItem(CROP_SESSION_KEY);
-        if (!raw) return null;
-        const parsed: unknown = JSON.parse(raw);
-        if (!parsed || typeof parsed !== "object") return null;
-        const state = parsed as Partial<CropSessionState>;
-        if (
-            state.version !== CROP_SESSION_VERSION ||
-            !Array.isArray(state.images) ||
-            !["fixed", "ratio", "free"].includes(state.mode ?? "")
-        ) {
-            return null;
-        }
-        return state as CropSessionState;
-    } catch (error) {
-        console.warn("读取裁切会话失败", error);
-        return null;
-    }
-};
 
 export default function ImageCropper() {
     const navigate = useNavigate();
@@ -93,7 +51,6 @@ export default function ImageCropper() {
     const [zoom, setZoom] = useState(1);
     const [viewportRect, setViewportRect] = useState<ViewportRect>(DEFAULT_VIEWPORT_RECT);
     const [viewportSize, setViewportSize] = useState<ViewportSize>(DEFAULT_VIEWPORT_SIZE);
-    const [imagesHydrated, setImagesHydrated] = useState(false);
     const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);
     const [selectedSavedCropIds, setSelectedSavedCropIds] = useState<string[]>([]);
     const [storageEstimate, setStorageEstimate] = useState<FileStorageEstimate>(EMPTY_STORAGE_ESTIMATE);
@@ -103,7 +60,6 @@ export default function ImageCropper() {
     const viewportRef = useRef<HTMLDivElement | null>(null);
     const objectUrlsRef = useRef<string[]>([]);
     const restoreStartedRef = useRef(false);
-    const persistedImagesKeyRef = useRef<string | null>(null);
     const dragDepthRef = useRef(0);
 
     const selectedRatio = useMemo<number | null>(() => {
@@ -256,11 +212,11 @@ export default function ImageCropper() {
         };
     }, [activeId]);
 
-    const loadFiles = async (files: File[], restoredImages: CropSessionImage[] = []): Promise<CropImage[]> => {
+    const loadFiles = async (files: File[]): Promise<CropImage[]> => {
         if (!files.length) return [];
 
         const loaded = await Promise.all(
-            files.map(async (file, index) => {
+            files.map(async (file) => {
                     try {
                         const largeAsset = await getLargeImageAsset(file);
                         if (largeAsset) {
@@ -270,12 +226,9 @@ export default function ImageCropper() {
                                 preview.onerror = () => reject(new Error('大图预览读取失败'));
                                 preview.src = largeAsset.previewUrl;
                             });
-                            const restoredCrop = restoredImages[index]?.crop;
-                            const crop = restoredCrop
-                                ? fitBoxInImage(restoredCrop, largeAsset.width, largeAsset.height)
-                                : mode === 'free'
-                                  ? createCenteredFreeCrop(largeAsset.width, largeAsset.height)
-                                  : createCenteredCrop(largeAsset.width, largeAsset.height, selectedRatio ?? 1);
+                            const crop = mode === 'free'
+                                ? createCenteredFreeCrop(largeAsset.width, largeAsset.height)
+                                : createCenteredCrop(largeAsset.width, largeAsset.height, selectedRatio ?? 1);
                             return {
                                 id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
                                 name: file.name.replace(/\.[^/.]+$/, '') || 'image',
@@ -299,12 +252,9 @@ export default function ImageCropper() {
                             if (preview.url !== url) {
                                 objectUrlsRef.current.push(preview.url);
                             }
-                            const restoredCrop = restoredImages[index]?.crop;
-                            const crop = restoredCrop
-                                ? fitBoxInImage(restoredCrop, img.width, img.height)
-                                : mode === "free"
-                                  ? createCenteredFreeCrop(img.width, img.height)
-                                  : createCenteredCrop(img.width, img.height, selectedRatio ?? 1);
+                            const crop = mode === "free"
+                                ? createCenteredFreeCrop(img.width, img.height)
+                                : createCenteredCrop(img.width, img.height, selectedRatio ?? 1);
                             resolve({
                                 id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
                                 name: file.name.replace(/\.[^/.]+$/, "") || "image",
@@ -338,7 +288,7 @@ export default function ImageCropper() {
         );
         const nextImages = valid.map((item, index) => ({
             ...item,
-            name: restoredImages[index]?.name || uniqueNames[index],
+            name: uniqueNames[index],
         }));
 
         setImages((prev) => [...prev, ...nextImages]);
@@ -353,90 +303,20 @@ export default function ImageCropper() {
         restoreStartedRef.current = true;
 
         const restoreImages = async () => {
+            void clearFileSession("crop-images");
+            try {
+                window.localStorage.removeItem(CROP_SESSION_KEY);
+            } catch {
+                // Ignore storage cleanup errors.
+            }
             const incomingFiles = await consumePendingCropTransfer("crop");
-            const files = incomingFiles.length
-                ? incomingFiles
-                : await loadFileSession("crop-images");
-            const session = incomingFiles.length ? null : readCropSession();
-
-            if (session) {
-                setMode(session.mode);
-                setTargetWidth(session.targetWidth);
-                setTargetHeight(session.targetHeight);
-                setRatioPreset(session.ratioPreset);
-                setCustomRatioW(session.customRatioW);
-                setCustomRatioH(session.customRatioH);
-                setCustomAngle(session.customAngle);
+            if (incomingFiles.length) {
+                await loadFiles(incomingFiles);
             }
-
-            if (files.length) {
-                const restored = await loadFiles(files, session?.images);
-                if (session) {
-                    const selected = session.selectedIndexes
-                        .map((index) => restored[index]?.id)
-                        .filter((id): id is string => Boolean(id));
-                    setSelectedImageIds(selected.length ? selected : restored.map((item) => item.id));
-                    setActiveId(restored[session.activeIndex ?? 0]?.id ?? restored[0]?.id ?? null);
-                }
-            }
-
-            setImagesHydrated(true);
         };
 
         void restoreImages();
     }, []);
-
-    useEffect(() => {
-        if (!imagesHydrated) return;
-        const files = images.map((image) => image.file);
-        const filesKey = files
-            .map((file) => `${file.name}:${file.size}:${file.lastModified}:${file.type}`)
-            .join("|");
-        if (persistedImagesKeyRef.current === filesKey) return;
-        persistedImagesKeyRef.current = filesKey;
-        void saveFileSession("crop-images", files);
-    }, [images, imagesHydrated]);
-
-    useEffect(() => {
-        if (!imagesHydrated) return;
-        const timer = window.setTimeout(() => {
-            const activeIndex = activeId ? images.findIndex((item) => item.id === activeId) : -1;
-            const session: CropSessionState = {
-                version: CROP_SESSION_VERSION,
-                images: images.map((item) => ({ name: item.name, crop: item.crop })),
-                activeIndex: activeIndex >= 0 ? activeIndex : null,
-                selectedIndexes: images.reduce<number[]>((indexes, item, index) => {
-                    if (selectedImageIds.includes(item.id)) indexes.push(index);
-                    return indexes;
-                }, []),
-                mode,
-                targetWidth,
-                targetHeight,
-                ratioPreset,
-                customRatioW,
-                customRatioH,
-                customAngle,
-            };
-            try {
-                window.localStorage.setItem(CROP_SESSION_KEY, JSON.stringify(session));
-            } catch (error) {
-                console.warn("保存裁切会话失败", error);
-            }
-        }, 180);
-        return () => window.clearTimeout(timer);
-    }, [
-        activeId,
-        customAngle,
-        customRatioH,
-        customRatioW,
-        images,
-        imagesHydrated,
-        mode,
-        ratioPreset,
-        selectedImageIds,
-        targetHeight,
-        targetWidth,
-    ]);
 
     const releaseUrl = (url: string) => {
         URL.revokeObjectURL(url);
@@ -512,10 +392,9 @@ export default function ImageCropper() {
     });
 
     useEffect(() => {
-        if (!imagesHydrated) return;
         const files = [...images.map((image) => image.file), ...savedCrops.map((item) => item.file)];
         void estimateFileStorage(files).then(setStorageEstimate);
-    }, [images, imagesHydrated, savedCrops]);
+    }, [images, savedCrops]);
 
     useEffect(() => {
         setSelectedSavedCropIds((previous) => {
