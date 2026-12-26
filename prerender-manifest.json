@@ -1,0 +1,45 @@
+{
+  "/": {
+    "scripts": [
+      "assets/index-Bvb876yS.js",
+      "assets/app-runtime-D5Q8YX4Y.js",
+      "assets/ui-primitives-BscPtFkA.js",
+      "assets/landing-dF6mPbCB.js",
+      "assets/index-D4QqG0Sl.js"
+    ],
+    "styles": [
+      "assets/index-C5ixyf2j.css",
+      "assets/landing-Bb9IOxgj.css"
+    ]
+  },
+  "/split": {
+    "scripts": [
+      "assets/index-Bvb876yS.js",
+      "assets/app-runtime-D5Q8YX4Y.js",
+      "assets/ui-primitives-BscPtFkA.js",
+      "assets/split-CeUj1Y-P.js",
+      "assets/image-tool-common-D5Ml35vP.js",
+      "assets/ui-controls--ACw41G3.js",
+      "assets/useImageExport-DYCUNJi3.js",
+      "assets/ImageExportMenu-DUoUMHQf.js"
+    ],
+    "styles": [
+      "assets/index-C5ixyf2j.css",
+      "assets/ImageExportMenu-B9GDddiT.css",
+      "assets/split-CjpzambN.css"
+    ]
+  },
+  "/song-paintings": {
+    "scripts": [
+      "assets/index-Bvb876yS.js",
+      "assets/app-runtime-D5Q8YX4Y.js",
+      "assets/ui-primitives-BscPtFkA.js",
+      "assets/index-Cu0ox9Ky.js",
+      "assets/asset-url-B3sudRdq.js"
+    ],
+    "styles": [
+      "assets/index-C5ixyf2j.css",
+      "assets/index-BxoZzdJ0.css"
+    ]
+  }
+}
