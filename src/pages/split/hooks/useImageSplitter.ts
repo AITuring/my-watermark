@@ -24,7 +24,7 @@ import {
 } from '@/pages/split/utils';
 import { setPendingCropTransfer } from '@/utils/crop-transfer';
 import { createJpegWasmPreview, cropJpegWithWasm } from '@/utils/jpeg-wasm';
-import { createJpegNativePreview, cropJpegNatively } from '@/utils/jpeg-native';
+import { createJpegNativePreview, cropJpegNativelyWithPreview } from '@/utils/jpeg-native';
 
 interface SourceImageItem extends SplitSourceItemSummary {
   image: HTMLImageElement;
@@ -61,10 +61,12 @@ const MAX_BROWSER_IMAGE_SIDE = 16_384;
 const LOCAL_SPLIT_REQUEST_TIMEOUT_MS = 15_000;
 const BROWSER_IMAGE_LOAD_TIMEOUT_MS = 30_000;
 const WASM_PREVIEW_MAX_DIMENSION = 2400;
-// Keep each browser-side WASM crop below a conservative pixel budget. A JPEG
-// tile needs decoded RGB memory plus libvips and Blob output buffers, so the
-// compressed file size alone is not a useful safety limit.
-const WASM_MAX_TILE_PIXELS = 48_000_000;
+// Keep each browser-side tile below a pixel budget appropriate for its decoder
+// so common high-res slices (e.g. 7548x7548 ~= 57MP) stay intact instead of
+// being unexpectedly subdivided, while still guarding against OOM on 1-tile
+// multi-hundred-megapixel crops.
+const NATIVE_MAX_TILE_PIXELS = 128_000_000;
+const WASM_MAX_TILE_PIXELS = 96_000_000;
 const MAX_BROWSER_TILE_SIDE = 16_384;
 
 const canUseLocalSplitService = () => {
@@ -359,17 +361,46 @@ const buildNativeSplitImages = async (
   onProgress?: (completed: number, total: number) => void,
   quality = 0.95
 ): Promise<SplitImage[]> => {
-  const images: SplitImage[] = [];
-  try {
-    for (const [index, region] of regions.entries()) {
-      const blob = await cropJpegNatively(file, region, quality);
-      const url = URL.createObjectURL(blob);
-      images.push({ id: index, url, previewUrl: url, blob, fileName: region.fileName });
-      onProgress?.(index + 1, regions.length);
+  if (regions.length === 0) return [];
+  const results = new Array<SplitImage | undefined>(regions.length);
+  const maxTilePixels = regions.reduce((max, region) => Math.max(max, region.width * region.height), 0);
+  const hardwareThreads = typeof navigator !== 'undefined' && navigator.hardwareConcurrency
+    ? navigator.hardwareConcurrency
+    : 2;
+  const maxConcurrency = maxTilePixels > 80_000_000 ? 1 : maxTilePixels > 24_000_000 ? 2 : 3;
+  const concurrency = Math.max(1, Math.min(regions.length, maxConcurrency, hardwareThreads));
+
+  let nextIndex = 0;
+  let completed = 0;
+  let firstError: unknown = null;
+
+  const runWorker = async () => {
+    while (firstError === null) {
+      const currentIndex = nextIndex;
+      if (currentIndex >= regions.length) return;
+      nextIndex += 1;
+      const region = regions[currentIndex];
+      try {
+        const { blob, previewBlob } = await cropJpegNativelyWithPreview(file, region, quality);
+        if (firstError !== null) return;
+        const url = URL.createObjectURL(blob);
+        const previewUrl = previewBlob ? URL.createObjectURL(previewBlob) : url;
+        results[currentIndex] = { id: currentIndex, url, previewUrl, blob, fileName: region.fileName };
+        completed += 1;
+        onProgress?.(completed, regions.length);
+      } catch (error) {
+        if (firstError === null) firstError = error;
+        return;
+      }
     }
-    return images;
+  };
+
+  try {
+    await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+    if (firstError !== null) throw firstError;
+    return results.filter((item): item is SplitImage => Boolean(item));
   } catch (error) {
-    revokeGeneratedImageUrls(images);
+    revokeGeneratedImageUrls(results.filter((item): item is SplitImage => Boolean(item)));
     throw error;
   }
 };
@@ -392,13 +423,17 @@ const appendWasmPartSuffix = (fileName: string, part: number, total: number) => 
 };
 
 /** Keep each browser canvas below both its side and pixel budgets. */
-const splitWasmRegions = (regions: WasmRegion[], orientation?: Orientation): WasmRegion[] => {
+const splitWasmRegions = (
+  regions: WasmRegion[],
+  orientation?: Orientation,
+  maxTilePixels = WASM_MAX_TILE_PIXELS
+): WasmRegion[] => {
   const result: WasmRegion[] = [];
   for (const region of regions) {
     const splitOrientation = orientation ?? (region.width >= region.height ? 'vertical' : 'horizontal');
     let columns = Math.max(1, Math.ceil(region.width / MAX_BROWSER_TILE_SIDE));
     let rows = Math.max(1, Math.ceil(region.height / MAX_BROWSER_TILE_SIDE));
-    while (Math.ceil(region.width / columns) * Math.ceil(region.height / rows) > WASM_MAX_TILE_PIXELS) {
+    while (Math.ceil(region.width / columns) * Math.ceil(region.height / rows) > maxTilePixels) {
       if (splitOrientation === 'vertical') columns += 1;
       else rows += 1;
     }
@@ -754,8 +789,9 @@ export function useImageSplitter() {
         // boundary cannot accidentally send an oversized crop down the
         // single-tile path.
         const isBrowserLarge = Boolean(item.file && !item.localSourceId);
+        const maxTilePixels = item.nativeSource ? NATIVE_MAX_TILE_PIXELS : WASM_MAX_TILE_PIXELS;
         const regions = isBrowserLarge
-          ? splitWasmRegions(requestedRegions, orientation)
+          ? splitWasmRegions(requestedRegions, orientation, maxTilePixels)
           : requestedRegions;
         const autoSubdivided = regions.length !== requestedRegions.length;
         const onProgress = (completed: number, total: number) => setLoadingStatus({
@@ -829,7 +865,8 @@ export function useImageSplitter() {
                   fileName: region.fileName,
                 }));
         const isBrowserLarge = Boolean(item.file && !item.localSourceId);
-        const browserRegions = isBrowserLarge ? splitWasmRegions(regions) : regions;
+        const maxTilePixels = item.nativeSource ? NATIVE_MAX_TILE_PIXELS : WASM_MAX_TILE_PIXELS;
+        const browserRegions = isBrowserLarge ? splitWasmRegions(regions, undefined, maxTilePixels) : regions;
         const autoSubdivided = browserRegions.length !== regions.length;
         const onProgress = (completed: number, total: number) => setLoadingStatus({
           title: '正在生成网格切片',
@@ -884,6 +921,7 @@ export function useImageSplitter() {
     if (generatedImages.length === 0) return;
 
     await setPendingCropTransfer('watermark', buildTransferFiles(generatedImages));
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     navigate('/watermark');
   }, [generatedImages, navigate]);
 
