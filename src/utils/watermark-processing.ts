@@ -172,9 +172,9 @@ function canvasToBlob(
 
 async function applyCopyrightToJpeg(blob: Blob, copyright: string): Promise<Blob> {
     const value = copyright.trim();
-    if (!value || blob.type !== 'image/jpeg') return blob;
-    const source = new Uint8Array(await blob.arrayBuffer());
-    if (source.length < 2 || source[0] !== 0xff || source[1] !== 0xd8) return blob;
+    if (!value || blob.type !== 'image/jpeg' || blob.size < 2) return blob;
+    const header = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+    if (header.length < 2 || header[0] !== 0xff || header[1] !== 0xd8) return blob;
     const text = new TextEncoder().encode(value);
     const count = text.length + 1;
     const tiffLength = 26 + count;
@@ -197,7 +197,8 @@ async function applyCopyrightToJpeg(blob: Blob, copyright: string): Promise<Blob
     const app1 = new Uint8Array(4 + exifPayload.length);
     app1.set([0xff, 0xe1, segmentLength >> 8, segmentLength & 0xff], 0);
     app1.set(exifPayload, 4);
-    return new Blob([source.slice(0, 2), app1, source.slice(2)], {type: 'image/jpeg'});
+    // Slice the Blob directly to stay zero-copy on multi-hundred-MB / 1GB+ JPEGs.
+    return new Blob([header, app1, blob.slice(2)], {type: 'image/jpeg'});
 }
 
 async function exportCanvasWithSizeBudget(

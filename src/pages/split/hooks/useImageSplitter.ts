@@ -25,6 +25,7 @@ import {
 import { setPendingCropTransfer } from '@/utils/crop-transfer';
 import { createJpegWasmPreview, cropJpegWithWasm } from '@/utils/jpeg-wasm';
 import { createJpegNativePreview, cropJpegNativelyWithPreview } from '@/utils/jpeg-native';
+import { getJpegDimensions } from '@/utils/large-image';
 
 interface SourceImageItem extends SplitSourceItemSummary {
   image: HTMLImageElement;
@@ -68,33 +69,15 @@ const WASM_PREVIEW_MAX_DIMENSION = 2400;
 const NATIVE_MAX_TILE_PIXELS = 128_000_000;
 const WASM_MAX_TILE_PIXELS = 96_000_000;
 const MAX_BROWSER_TILE_SIDE = 16_384;
+// Above 512MB compressed JPEG, prefer streaming libvips WASM first (when
+// cross-origin isolated) to avoid native full-file decode memory spikes.
+const STREAM_WASM_FIRST_FILE_BYTES = 512 * 1024 * 1024;
+const PREVIEW_THUMB_MAX_DIMENSION = 960;
 
 const canUseLocalSplitService = () => {
   if (typeof window === 'undefined') return false;
   // localSplitPlugin is injected by Vite's dev server; deployed builds must stay client-only.
   return import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(window.location.hostname);
-};
-
-const readJpegSize = async (file: File): Promise<{ width: number; height: number } | null> => {
-  if (!/\.(jpe?g)$/i.test(file.name) && file.type !== 'image/jpeg') return null;
-  const bytes = new DataView(await file.slice(0, Math.min(file.size, 1024 * 1024)).arrayBuffer());
-  if (bytes.byteLength < 4 || bytes.getUint16(0) !== 0xffd8) return null;
-  let offset = 2;
-  while (offset + 9 < bytes.byteLength) {
-    if (bytes.getUint8(offset) !== 0xff) return null;
-    const marker = bytes.getUint8(offset + 1);
-    offset += 2;
-    if (marker === 0xd9 || marker === 0xda) break;
-    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
-    if (offset + 2 > bytes.byteLength) break;
-    const length = bytes.getUint16(offset);
-    if (length < 2 || offset + length > bytes.byteLength) break;
-    if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
-      return { height: bytes.getUint16(offset + 3), width: bytes.getUint16(offset + 5) };
-    }
-    offset += length;
-  }
-  return null;
 };
 
 const loadImage = (url: string): Promise<HTMLImageElement> => new Promise((resolve, reject) => {
@@ -253,7 +236,7 @@ const loadLargeJpegNatively = async (
 };
 
 const loadSourceImageItem = async (file: File, index: number, onStatus: (status: SplitLoadingStatus) => void): Promise<SourceImageItem> => {
-  const jpegSize = await readJpegSize(file);
+  const jpegSize = await getJpegDimensions(file);
   const oversize = jpegSize && (
     jpegSize.width * jpegSize.height > MAX_BROWSER_IMAGE_PIXELS ||
     Math.max(jpegSize.width, jpegSize.height) > MAX_BROWSER_IMAGE_SIDE
@@ -267,6 +250,17 @@ const loadSourceImageItem = async (file: File, index: number, onStatus: (status:
     }
   }
   if (oversize) {
+    const preferStreamingWasm = file.size > STREAM_WASM_FIRST_FILE_BYTES
+      && typeof window !== 'undefined'
+      && window.crossOriginIsolated;
+
+    if (preferStreamingWasm) {
+      try {
+        return await loadLargeJpegWithWasm(file, index, jpegSize!, onStatus);
+      } catch (error) {
+        console.warn('Streaming WASM preview failed for >512MB JPEG; trying native decoder.', error);
+      }
+    }
     if (typeof createImageBitmap === 'function') {
       try {
         return await loadLargeJpegNatively(file, index, jpegSize!, onStatus);
@@ -339,10 +333,20 @@ const buildWasmSplitImages = async (
         height: region.height,
       }, Math.round(quality * 100));
       const url = URL.createObjectURL(result.blob);
+      let previewUrl = url;
+      if (typeof createImageBitmap === 'function' && Math.max(result.width, result.height) > PREVIEW_THUMB_MAX_DIMENSION) {
+        try {
+          const thumbFile = new File([result.blob], region.fileName, { type: 'image/jpeg' });
+          const thumbBlob = await createJpegNativePreview(thumbFile, result.width, result.height, PREVIEW_THUMB_MAX_DIMENSION);
+          previewUrl = URL.createObjectURL(thumbBlob);
+        } catch {
+          // Fall back to full-res blob URL if thumbnail downscale fails.
+        }
+      }
       images.push({
         id: index,
         url,
-        previewUrl: url,
+        previewUrl,
         blob: result.blob,
         fileName: region.fileName,
       });
@@ -367,7 +371,11 @@ const buildNativeSplitImages = async (
   const hardwareThreads = typeof navigator !== 'undefined' && navigator.hardwareConcurrency
     ? navigator.hardwareConcurrency
     : 2;
-  const maxConcurrency = maxTilePixels > 80_000_000 ? 1 : maxTilePixels > 24_000_000 ? 2 : 3;
+  const maxConcurrency = (file.size > 250 * 1024 * 1024 || maxTilePixels > 80_000_000)
+    ? 1
+    : (file.size > 100 * 1024 * 1024 || maxTilePixels > 24_000_000)
+      ? 2
+      : 3;
   const concurrency = Math.max(1, Math.min(regions.length, maxConcurrency, hardwareThreads));
 
   let nextIndex = 0;
@@ -802,13 +810,28 @@ export function useImageSplitter() {
           completed, total,
         });
         onProgress(0, regions.length);
-        const itemImages = item.localSourceId
-          ? await buildLocalSplitImages(item.localSourceId, regions, onProgress, quality)
-          : item.nativeSource && item.file
-            ? await buildNativeSplitImages(item.file, regions, onProgress, quality)
-          : isBrowserLarge && item.file
-            ? await buildWasmSplitImages(item.file, regions, onProgress, quality)
-            : await buildAxisSplitImages(item.image, canvasRef.current, orientation, plan, onProgress, quality);
+        let finalRegions = regions;
+        let itemImages: SplitImage[];
+        if (item.localSourceId) {
+          itemImages = await buildLocalSplitImages(item.localSourceId, regions, onProgress, quality);
+        } else if (item.nativeSource && item.file) {
+          try {
+            itemImages = await buildNativeSplitImages(item.file, regions, onProgress, quality);
+          } catch (nativeError) {
+            if (typeof window === 'undefined' || !window.crossOriginIsolated) throw nativeError;
+            console.warn('Native JPEG split failed; falling back to streaming WASM.', nativeError);
+            finalRegions = splitWasmRegions(requestedRegions, orientation, WASM_MAX_TILE_PIXELS);
+            onProgress(0, finalRegions.length);
+            itemImages = await buildWasmSplitImages(item.file, finalRegions, onProgress, quality);
+          }
+        } else if (isBrowserLarge && item.file) {
+          itemImages = await buildWasmSplitImages(item.file, regions, onProgress, quality);
+        } else {
+          itemImages = await buildAxisSplitImages(item.image, canvasRef.current, orientation, plan, onProgress, quality);
+        }
+        if (finalRegions.length !== requestedRegions.length) {
+          toast.info(`单张切片超出浏览器画布上限，已自动细分为 ${finalRegions.length} 张以保证完整清晰度`);
+        }
         nextImages.push(...itemImages.map((image) => ({ ...image, id: nextId++ })));
       }
 
@@ -876,24 +899,39 @@ export function useImageSplitter() {
           completed, total,
         });
         onProgress(0, browserRegions.length);
-        const itemImages = item.localSourceId
-          ? await buildLocalSplitImages(item.localSourceId, regions, onProgress, quality)
-            : item.nativeSource && item.file
-            ? await buildNativeSplitImages(item.file, browserRegions, onProgress, quality)
-            : isBrowserLarge && item.file
-            ? await buildWasmSplitImages(item.file, browserRegions, onProgress, quality)
-            : await buildGridSplitImages(
-              item.image,
-              canvasRef.current,
-              cols,
-              rows,
-              gridRatioW,
-              gridRatioH,
-              overlapPercent,
-              item.fileName,
-              onProgress,
-              quality
-            );
+        let finalRegions = browserRegions;
+        let itemImages: SplitImage[];
+        if (item.localSourceId) {
+          itemImages = await buildLocalSplitImages(item.localSourceId, regions, onProgress, quality);
+        } else if (item.nativeSource && item.file) {
+          try {
+            itemImages = await buildNativeSplitImages(item.file, browserRegions, onProgress, quality);
+          } catch (nativeError) {
+            if (typeof window === 'undefined' || !window.crossOriginIsolated) throw nativeError;
+            console.warn('Native JPEG grid split failed; falling back to streaming WASM.', nativeError);
+            finalRegions = splitWasmRegions(regions, undefined, WASM_MAX_TILE_PIXELS);
+            onProgress(0, finalRegions.length);
+            itemImages = await buildWasmSplitImages(item.file, finalRegions, onProgress, quality);
+          }
+        } else if (isBrowserLarge && item.file) {
+          itemImages = await buildWasmSplitImages(item.file, browserRegions, onProgress, quality);
+        } else {
+          itemImages = await buildGridSplitImages(
+            item.image,
+            canvasRef.current,
+            cols,
+            rows,
+            gridRatioW,
+            gridRatioH,
+            overlapPercent,
+            item.fileName,
+            onProgress,
+            quality
+          );
+        }
+        if (finalRegions.length !== regions.length) {
+          toast.info(`单张切片超出浏览器画布上限，已自动细分为 ${finalRegions.length} 张以保证完整清晰度`);
+        }
         nextImages.push(...itemImages.map((image) => ({ ...image, id: nextId++ })));
       }
 

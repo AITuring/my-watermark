@@ -19,27 +19,40 @@ export function isLargeImageDimensions(width: number, height: number): boolean {
   return width * height > MAX_BROWSER_PIXELS || Math.max(width, height) > MAX_BROWSER_SIDE;
 }
 
-export async function getJpegDimensions(file: File): Promise<{ width: number; height: number } | null> {
-  if (!/\.jpe?g$/i.test(file.name) && file.type !== 'image/jpeg') return null;
-  const view = new DataView(await file.slice(0, Math.min(file.size, 1024 * 1024)).arrayBuffer());
+const JPEG_HEADER_SCAN_WINDOWS = [256 * 1024, 2 * 1024 * 1024, 16 * 1024 * 1024];
+
+function parseJpegDimensionsFromView(view: DataView): { width: number; height: number } | 'truncated' | null {
   if (view.byteLength < 4 || view.getUint16(0) !== 0xffd8) return null;
   let offset = 2;
-  while (offset + 9 < view.byteLength) {
+  while (offset + 2 <= view.byteLength) {
     if (view.getUint8(offset) !== 0xff) return null;
     while (offset < view.byteLength && view.getUint8(offset) === 0xff) offset += 1;
-    if (offset >= view.byteLength) return null;
+    if (offset >= view.byteLength) return 'truncated';
     const marker = view.getUint8(offset);
     offset += 1;
-    if (marker === 0xd9 || marker === 0xda) break;
+    if (marker === 0xd9 || marker === 0xda) return null;
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
-    if (offset + 2 > view.byteLength) break;
+    if (offset + 2 > view.byteLength) return 'truncated';
     const length = view.getUint16(offset);
-    if (length < 2 || offset + length > view.byteLength) break;
+    if (length < 2) return null;
+    if (offset + length > view.byteLength) return 'truncated';
     if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
-      if (offset + 7 > view.byteLength) break;
+      if (offset + 7 > view.byteLength) return 'truncated';
       return { height: view.getUint16(offset + 3), width: view.getUint16(offset + 5) };
     }
     offset += length;
+  }
+  return 'truncated';
+}
+
+export async function getJpegDimensions(file: File): Promise<{ width: number; height: number } | null> {
+  if (!/\.jpe?g$/i.test(file.name) && file.type !== 'image/jpeg') return null;
+  for (const windowSize of JPEG_HEADER_SCAN_WINDOWS) {
+    const sliceEnd = Math.min(file.size, windowSize);
+    const view = new DataView(await file.slice(0, sliceEnd).arrayBuffer());
+    const parsed = parseJpegDimensionsFromView(view);
+    if (parsed !== 'truncated') return parsed;
+    if (sliceEnd >= file.size) return null;
   }
   return null;
 }

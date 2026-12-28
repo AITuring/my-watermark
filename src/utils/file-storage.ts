@@ -54,6 +54,9 @@ function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 const memorySessions = new Map<string, File[]>();
+// Avoid blocking SPA transfers or blowing browser quota when passing
+// multi-hundred-MB / 1GB+ batches between /split and /watermark.
+const MAX_IDB_SESSION_BYTES = 128 * 1024 * 1024;
 
 export const formatBytes = (bytes: number) => {
     if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -85,6 +88,20 @@ export async function estimateFileStorage(files: File[]): Promise<FileStorageEst
 export async function saveFileSession(key: string, files: File[]): Promise<void> {
     const snapshot = [...files];
     memorySessions.set(key, snapshot);
+
+    const totalBytes = snapshot.reduce((sum, file) => sum + file.size, 0);
+    if (totalBytes > MAX_IDB_SESSION_BYTES) {
+        // Keep the in-memory copy for instant SPA transfer, and remove any
+        // stale persisted session so a reload won't restore outdated files.
+        try {
+            const database = await openDatabase();
+            const transaction = database.transaction(FILE_SESSIONS_STORE, "readwrite");
+            transaction.objectStore(FILE_SESSIONS_STORE).delete(key);
+        } catch {
+            // Memory session is already set.
+        }
+        return;
+    }
 
     try {
         const database = await openDatabase();
