@@ -3,7 +3,7 @@ import WatermarkLayoutControl from "./WatermarkLayoutControl";
 import WatermarkBlurPreview from "./WatermarkBlurPreview";
 import WatermarkGuideLines from "./WatermarkGuideLines";
 import WatermarkColorControl from "./WatermarkColorControl";
-import ScopeStatusBar, { type WatermarkSyncOptions } from "./ScopeStatusBar";
+import ScopeStatusBar, { type SyncControls, type WatermarkSyncOptions } from "./ScopeStatusBar";
 import WatermarkTextInput from "./WatermarkTextInput";
 import { useStableWatermarkImage } from "../hooks/useStableWatermarkImage";
 import React, { useState, useEffect, useRef } from "react";
@@ -45,7 +45,7 @@ import {
 import { TRANSPARENT_WATERMARK_CONTRAST_OPACITY } from "@/utils/transparent-watermark";
 import { applyWatermarkLines, getWatermarkLineModel } from "../watermark-lines";
 
-interface MobileWatermarkEditorProps {
+interface MobileWatermarkEditorProps extends SyncControls {
     previewKey: string;
     previewStatus: string;
     watermarkUrl: string;
@@ -129,7 +129,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     onTabChange,
     showGuideLines,
     onShowGuideLinesChange,
-    totalCount, selectedCount, onSelectAll, onSelectOnlyCurrent, onSyncCurrentToSelected, imageRotation, onRotateImage, rotatingImage,
+    totalCount, selectedCount, onSelectAll, onSelectOnlyCurrent, onSyncCurrentToSelected, syncOptions, onSyncOptionsChange, imageRotation, onRotateImage, rotatingImage,
     batchEditing,
     backgroundPreviewUrl,
     backgroundOriginalWidth,
@@ -957,6 +957,8 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
             <div className="bg-white dark:bg-slate-900 border-t dark:border-slate-800 z-20 pb-safe shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
                 <ScopeStatusBar
                     compact
+                    syncOptions={syncOptions}
+                    onSyncOptionsChange={onSyncOptionsChange}
                     totalCount={totalCount}
                     selectedCount={selectedCount}
                     onSelectAll={onSelectAll}

@@ -32,7 +32,7 @@ import VerticalCarousel from "@/pages/watermark/components/VerticalCarousel";
 import MobileImageGallery from "@/pages/watermark/components/MobileImageGallery";
 import WatermarkUploadHero from "@/pages/watermark/components/WatermarkUploadHero";
 import DesktopToolbar from "@/pages/watermark/components/DesktopToolbar";
-import ScopeStatusBar, { type WatermarkSyncOptions } from "./components/ScopeStatusBar";
+import ScopeStatusBar, { DEFAULT_SYNC_OPTIONS, type WatermarkSyncOptions } from "./components/ScopeStatusBar";
 import {
     reconcileSelectionAfterDelete,
     resolveTargetImages,
@@ -114,6 +114,7 @@ const Watermark: React.FC = () => {
         () => resolveTargetImages(images, selectedIds, currentImg),
         [images, selectedIds, currentImg]
     );
+    const [syncOptions, setSyncOptions] = useState(DEFAULT_SYNC_OPTIONS);
     const isAllSelected = images.length > 0 && targetImages.length >= images.length;
     const isMultiSelected = targetImages.length > 1;
     const placementRequest = useRef(0);
@@ -312,7 +313,10 @@ const Watermark: React.FC = () => {
         }
     };
     const updateCurrentTransparentWatermarkPosition = (position: {x: number; y: number}) => {
-        if (isAllSelected) {
+        if (!currentImg) return;
+        if (!syncOptions.transparentPosition || (!isAllSelected && !isMultiSelected)) {
+            setTransparentWatermarkPositions(previous => ({...previous, [currentImg.id]: position}));
+        } else if (isAllSelected) {
             setDefaultTransparentPosition(position);
             setTransparentWatermarkPositions({});
         } else if (targetImages.length) {
@@ -1185,16 +1189,15 @@ const Watermark: React.FC = () => {
                 targetIds.forEach((id) => { next[id] = currentTransparentWatermarkScale; });
                 return next;
             });
-            setTransparentWatermarkPositions((prev) => {
-                const next = { ...prev };
-                targetIds.forEach((id) => { next[id] = currentTransparentWatermarkPosition; });
-                return next;
-            });
             setTransparentWatermarkColorsById((prev) => {
                 const next = { ...prev };
                 targetIds.forEach((id) => { next[id] = currentTransparentWatermarkColor; });
                 return next;
             });
+        }
+
+        if (options.transparentPosition) {
+            updateCurrentTransparentWatermarkPosition(currentTransparentWatermarkPosition);
         }
 
         if (options.rotate) {
@@ -1349,6 +1352,8 @@ const Watermark: React.FC = () => {
                             selectedCount={targetImages.length}
                             onSelectAll={handleSelectAllImages}
                             onSelectOnlyCurrent={handleSelectOnlyCurrent}
+                            syncOptions={syncOptions}
+                            onSyncOptionsChange={setSyncOptions}
                             onSyncCurrentToSelected={handleSyncCurrentToSelected}
                             imageRotation={currentImg?.imageRotation ?? 0}
                             onRotateImage={delta => void handleRotateBackground(delta)}
@@ -1460,6 +1465,8 @@ const Watermark: React.FC = () => {
                     currentFilename={currentImg?.file.name}
                     onSelectAll={handleSelectAllImages}
                     onSelectOnlyCurrent={handleSelectOnlyCurrent}
+                    syncOptions={syncOptions}
+                    onSyncOptionsChange={setSyncOptions}
                     onSyncCurrentToSelected={handleSyncCurrentToSelected}
                 />
 

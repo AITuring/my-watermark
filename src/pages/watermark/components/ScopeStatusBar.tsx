@@ -7,17 +7,24 @@ export interface WatermarkSyncOptions {
     style: boolean;
     position: boolean;
     transparent: boolean;
+    transparentPosition: boolean;
 }
 
-const DEFAULT_SYNC_OPTIONS: WatermarkSyncOptions = {
+export const DEFAULT_SYNC_OPTIONS: WatermarkSyncOptions = {
     rotate: true,
     mode: true,
     style: true,
     position: true,
     transparent: true,
+    transparentPosition: true,
 };
 
-interface ScopeStatusBarProps {
+export interface SyncControls {
+    syncOptions: WatermarkSyncOptions;
+    onSyncOptionsChange: (options: WatermarkSyncOptions) => void;
+}
+
+interface ScopeStatusBarProps extends SyncControls {
     totalCount: number;
     selectedCount: number;
     currentFilename?: string;
@@ -34,9 +41,10 @@ export default function ScopeStatusBar({
     onSelectAll,
     onSelectOnlyCurrent,
     onSyncCurrentToSelected,
+    syncOptions,
+    onSyncOptionsChange,
     compact = false,
 }: ScopeStatusBarProps) {
-    const [syncOptions, setSyncOptions] = useState<WatermarkSyncOptions>(DEFAULT_SYNC_OPTIONS);
     const [syncing, setSyncing] = useState(false);
 
     if (totalCount <= 1) return null;
@@ -46,16 +54,17 @@ export default function ScopeStatusBar({
     const isSingle = selectedCount <= 1;
     const state = isAll ? "all" : isPartial ? "partial" : "single";
 
+    const scopeHint = syncOptions.transparentPosition ? '透明水印位置同步' : '透明水印位置独立';
     const statusText = isAll
-        ? `全部 ${totalCount} 张 · 修改全局同步`
+        ? `全部 ${totalCount} 张 · ${scopeHint}`
         : isPartial
-            ? `已选 ${selectedCount} / ${totalCount} 张 · 修改同步生效`
+            ? `已选 ${selectedCount} / ${totalCount} 张 · ${scopeHint}`
             : compact
                 ? `仅当前 1 张 · 点列表勾选多张`
                 : `仅当前 1 张 · 勾选左侧缩略图可批量调整多张`;
 
     const toggleOption = (key: keyof WatermarkSyncOptions) =>
-        setSyncOptions((prev) => ({ ...prev, [key]: !prev[key] }));
+        onSyncOptionsChange({ ...syncOptions, [key]: !syncOptions[key] });
 
     const anySelectedOption = Object.values(syncOptions).some(Boolean);
 
@@ -90,8 +99,11 @@ export default function ScopeStatusBar({
                                 ["style", "排版外观"],
                                 ["position", "位置"],
                                 ["transparent", "透明水印"],
+                                ["transparentPosition", "透明水印位置"],
                             ] as const).map(([key, label]) => (
-                                <label key={key} className="wm-scope-sync-check">
+                                <label key={key} className="wm-scope-sync-check"
+                                    title={key === "transparentPosition" ? "勾选后，拖动或点击应用会同步位置到已选图片。取消勾选后，每张图片单独保存位置。"
+                                        : key === "transparent" ? "同步开关、颜色、大小和透明度" : undefined}>
                                     <input
                                         type="checkbox"
                                         checked={syncOptions[key]}
