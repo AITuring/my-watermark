@@ -46,6 +46,8 @@ import { TRANSPARENT_WATERMARK_CONTRAST_OPACITY } from "@/utils/transparent-wate
 import { applyWatermarkLines, getWatermarkLineModel } from "../watermark-lines";
 
 interface MobileWatermarkEditorProps {
+    previewKey: string;
+    previewStatus: string;
     watermarkUrl: string;
     activeTab: 'transform' | 'watermark';
     onTabChange: (tab: 'transform' | 'watermark') => void;
@@ -120,6 +122,8 @@ interface MobileWatermarkEditorProps {
 }
 
 const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
+    previewKey,
+    previewStatus,
     watermarkUrl,
     activeTab,
     onTabChange,
@@ -179,7 +183,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
     });
 
     // 水印相关设置
-    const watermarkImage = useStableWatermarkImage(watermarkUrl);
+    const watermarkImage = useStableWatermarkImage(watermarkUrl, previewKey);
     const transparentWatermarkImage = useStableWatermarkImage(transparentWatermarkUrl);
     const [position, setPosition] = useState<WatermarkPosition>(() => {
         if (currentWatermarkPosition) {
@@ -788,6 +792,7 @@ const MobileWatermarkEditor: React.FC<MobileWatermarkEditorProps> = ({
                 </div>
             )}
             <div ref={previewAreaRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-gray-100 dark:bg-slate-950">
+                {previewStatus && <div role="status" className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-xs text-white">{previewStatus}</div>}
                 {/* 左右切换按钮 - Increased Z-Index */}
                 {totalImages > 1 && (
                     <>

@@ -84,14 +84,21 @@ export const fontFamily = (id = DEFAULT_FONT_ID) => id === 'system-song'
 export const fontName = (id = DEFAULT_FONT_ID) => allFontsSnapshot.find(font => font.id === id)?.name
     || (id === DEFAULT_FONT_ID ? '方正细金陵简体' : '系统宋体');
 
+// Layout candidates and the final render query the same CJK subset descriptors.
+const parsedRanges = new Map<string, [number, number][]>();
 export function unicodeRangeIncludes(range: string, character: string) {
+    let intervals = parsedRanges.get(range);
+    if (!intervals) {
+        intervals = range.split(',').map(part => {
+            const value = part.trim().replace(/^U\+/i,'');
+            const bounds = value.includes('?') ? [value.replaceAll('?','0'),value.replaceAll('?','F')] : value.split('-');
+            return [parseInt(bounds[0],16), parseInt(bounds[1] || bounds[0],16)];
+        });
+        if (parsedRanges.size >= 512) parsedRanges.clear();
+        parsedRanges.set(range, intervals);
+    }
     const code = character.codePointAt(0)!;
-    return range.split(',').some(part => {
-        const value = part.trim().replace(/^U\+/i,'');
-        const bounds = value.includes('?') ? [value.replaceAll('?','0'),value.replaceAll('?','F')] : value.split('-');
-        const low = parseInt(bounds[0],16), high = parseInt(bounds[1] || bounds[0],16);
-        return code >= low && code <= high;
-    });
+    return intervals.some(([low, high]) => code >= low && code <= high);
 }
 
 /** Register faces without downloading every CJK subset. FontFaceSet loads only the needed characters. */
@@ -205,12 +212,12 @@ export async function restorePrivateFonts(): Promise<WatermarkFont[]> {
 
 async function getFontFaces(id: string, metadataOnly=false): Promise<FontFace[]> {
     if (id === 'system-song') return [];
-    if (!hasWatermarkFont(id)) {
+    // The bundled descriptor lets the default face load alongside the catalog.
+    let font = allFontsSnapshot.find(item => item.id === id);
+    if (!font && id === DEFAULT_FONT_ID) font = getDefaultPrivateFontFallback();
+    if (!font) {
         await restorePrivateFonts();
-    }
-    let font=allFontsSnapshot.find(item=>item.id===id);
-    if (!font && id === DEFAULT_FONT_ID) {
-        font = getDefaultPrivateFontFallback();
+        font = allFontsSnapshot.find(item => item.id === id);
     }
     if (!font) {
         if (lastPrivateCatalogError) throw new Error(lastPrivateCatalogError);

@@ -146,11 +146,11 @@ test('visible R2 choices prepare same-origin metadata without downloading glyphs
     const {api,state,calls,resourceCalls}=environment({privateBase:base,privateCatalog:[font]});
     state.css='@font-face {src:url("https://fonts-private.aituring.xyz/founder/glyphs.woff2");unicode-range:U+4E00-9FFF;}';
     await Promise.all([api.prepareWatermarkFontMetadata(font.id),api.prepareWatermarkFontMetadata(font.id)]);
-    assert.equal(calls.length,2);
-    assert.equal(calls[1].url,extendedMetadata[`${base}${font.cssUrl}`]);
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].url,extendedMetadata[`${base}${font.cssUrl}`]);
     assert.equal(resourceCalls.length,0);
     await api.ensureWatermarkFont(font.id,'江山');
-    assert.equal(calls.length,2);
+    assert.equal(calls.length,1);
     assert.equal(resourceCalls.length,1);
     assert.equal(resourceCalls[0].urls[0],`${base}/founder/glyphs.woff2`);
 });
@@ -169,8 +169,8 @@ test('R2 metadata remains a fallback if the local descriptor mirror is unavailab
     const {api,state,calls}=environment({privateBase:base,privateCatalog:[font]});
     state.failedUrls.add(extendedMetadata[`${base}${font.cssUrl}`]);
     await api.ensureWatermarkFont(font.id,'江山');
-    assert.equal(calls[1].url,extendedMetadata[`${base}${font.cssUrl}`]);
-    assert.equal(calls[2].url,`${base}${font.cssUrl}`);
+    assert.equal(calls[0].url,extendedMetadata[`${base}${font.cssUrl}`]);
+    assert.equal(calls[1].url,`${base}${font.cssUrl}`);
 });
 
 test('a failed extended catalog can be retried while bundled fonts remain usable',async()=>{
@@ -187,15 +187,15 @@ test('a failed extended catalog can be retried while bundled fonts remain usable
     assert.equal(calls.filter(call=>call.url.endsWith('/catalog.json')).length,3);
 });
 
-test('default Song falls back to local extended metadata when catalog.json fails',async()=>{
+test('default Song loads from local metadata without waiting for the catalog',async()=>{
     const base='https://fonts-private.aituring.xyz';
     const {api,state,calls,resourceCalls}=environment({privateBase:base,privateCatalog:[]});
     state.catalogStatus=503;
     state.css='@font-face {src:url("https://fonts-private.aituring.xyz/founder/glyphs.woff2");unicode-range:U+4E00-9FFF;}';
     const family=await api.ensureWatermarkFont(api.DEFAULT_FONT_ID,'江山');
     assert.ok(family.includes('WM_fzxijinljw'));
-    assert.equal(calls[0].url,`${base}/catalog.json`);
-    assert.equal(calls[1].url,extendedMetadata[`${base}/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css`]);
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].url,extendedMetadata[`${base}/fonts/watermark/founder/fzxijinljw-7d6f54fc26b0.css`]);
     assert.equal(resourceCalls.length,1);
 });
 

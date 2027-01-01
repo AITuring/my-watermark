@@ -16,6 +16,8 @@ import ImageWithFixedWidth from "@/pages/watermark/components/ImageWithFixedWidt
 import "../watermark.css";
 
 interface WatermarkEditorProps {
+    previewKey: string;
+    previewStatus: string;
     watermarkUrl: string;
     textConfig?: MixedWatermarkConfig;
     onTextChange?: (patch: Partial<MixedWatermarkConfig>) => void;
@@ -40,6 +42,8 @@ interface WatermarkEditorProps {
 }
 
 const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
+    previewKey,
+    previewStatus,
     watermarkUrl,
     batchEditing = true, previewZoom, onPreviewZoomChange,
     backgroundPreviewUrl,
@@ -75,9 +79,8 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
     const isBatch = batchEditing;
 
     // 水印相关设置
-    const [coloredWatermarkUrl, setColoredWatermarkUrl] =
-        useState(watermarkUrl);
-    const watermarkImage = useStableWatermarkImage(coloredWatermarkUrl);
+    const coloredWatermarkUrl = watermarkColor || watermarkUrl;
+    const watermarkImage = useStableWatermarkImage(coloredWatermarkUrl, previewKey);
     const transparentWatermarkImage = useStableWatermarkImage(transparentWatermarkUrl);
     const [position, setPosition] = useState<WatermarkPosition>(
         currentWatermarkPosition || {
@@ -110,16 +113,6 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
     }, [previewScale]);
 
     const containerRef = useRef<HTMLDivElement>(null);
-
-    // 当水印URL改变时，重置彩色水印URL
-    useEffect(() => {
-        setColoredWatermarkUrl(watermarkUrl);
-    }, [watermarkUrl]);
-
-    // 父组件保存的是已着色的水印图片 URL，直接用于预览。
-    useEffect(() => {
-        setColoredWatermarkUrl(watermarkColor || watermarkUrl);
-    }, [watermarkColor, watermarkUrl]);
 
     useLayoutEffect(() => {
         const container = containerRef.current;
@@ -333,6 +326,7 @@ const WatermarkEditor: React.FC<WatermarkEditorProps> = ({
                 ref={containerRef}
                 className="wm-preview-viewport relative min-h-0 flex-1 rounded-2xl overflow-hidden bg-stone-200/50 dark:bg-slate-900/70 border border-slate-200/50 shadow-inner"
             >
+                {previewStatus && <div role="status" className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-xs text-white">{previewStatus}</div>}
                 <Stage
                     style={{position: 'absolute', inset: 0}}
                     width={previewBounds.width}

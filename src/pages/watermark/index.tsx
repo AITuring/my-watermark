@@ -90,8 +90,7 @@ const Watermark: React.FC = () => {
     const editorHeight = isMobile ? window.innerHeight * 0.6 : Math.max(200,window.innerHeight - 300);
 
     const [currentImg, setCurrentImg] = useState<ImageType | null>(null);
-    const [watermarkUrl, setWatermarkUrl] =
-        useState<string>(DEFAULT_WATERMARK_URL);
+    const [generatedPreview, setGeneratedPreview] = useState<{key: string; url: string}>();
     // Per-image choices made while scopes.mode is "current".
     const [watermarkModes, setWatermarkModes] = useState<Record<string, WatermarkMode>>({});
     // The one type chosen while scopes.mode is "all"; null keeps the filename-based default.
@@ -139,6 +138,13 @@ const Watermark: React.FC = () => {
             ?? batchWatermarkMode
             ?? (extractWatermarkCaption(image.file.name) ? "mixed" : "image");
     const watermarkMode = currentImg ? resolveImageWatermarkMode(currentImg) : 'image';
+
+    const previewKey = `${currentImg?.id}:${watermarkMode}`;
+    const watermarkUrl = watermarkMode === 'image' ? currentImageMaterial
+        : generatedPreview?.key === previewKey ? generatedPreview.url : '';
+    const previewStatus = watermarkMode !== 'image' && !watermarkUrl
+        ? smartError || (smartPending ? (watermarkMode === 'mixed' ? '正在生成图文水印…' : '正在生成文字水印…') : '')
+        : '';
 
     const handleWatermarkModeChange = (mode: WatermarkMode) => {
         if (isAllSelected) {
@@ -499,7 +505,7 @@ const Watermark: React.FC = () => {
         setSmartError("");
         if (watermarkMode === "image") {
             setSmartPending(false);
-            setWatermarkUrl(currentImageMaterial);
+            setGeneratedPreview(undefined);
             if (currentImg) void loadPositionImage(currentImageMaterial).then(logo=>{
                 if(cancelled) return;
                 setWatermarkMaxScale(getWatermarkMaximumScale(currentImg.width,currentImg.height,logo));
@@ -527,7 +533,7 @@ const Watermark: React.FC = () => {
                 const url = result ? result.url : sized?sized.url:await createMixedWatermark(config);
                 const logo = url ? await loadPositionImage(url) : null;
                 if (!cancelled) {
-                    setWatermarkUrl(url);
+                    setGeneratedPreview({key: previewKey, url});
                     const missing = missingFontCharacters(config.fontId || DEFAULT_FONT_ID,config.textLine1 + (config.singleLineText ?? ''))
                         + missingFontCharacters(config.captionFontId || DEFAULT_FONT_ID,config.textLine2);
                     setFontNotice(missing ? `所选字体缺少「${[...new Set(Array.from(missing))].join("")}」，这些字使用系统宋体补齐。` : "");
@@ -566,7 +572,7 @@ const Watermark: React.FC = () => {
             } finally {
                 if (!cancelled) setSmartPending(false);
             }
-        }, 100);
+        }, generatedPreview?.key === previewKey ? 100 : 0);
         return () => { cancelled = true; window.clearTimeout(timer); };
     }, [watermarkMode, desiredConfig, currentImageMaterial, smartEnabled, currentImg, manualConfigs]);
 
@@ -909,7 +915,6 @@ const Watermark: React.FC = () => {
                         return next;
                     });
                 }
-                setWatermarkUrl(url);
                 return;
             }
 
@@ -956,7 +961,7 @@ const Watermark: React.FC = () => {
         : watermarkUrl;
 
     const handlePlacementChange = React.useCallback(async (placement?: string, scale?: number) => {
-        if (!currentImg || !watermarkUrl) return;
+        if (!currentImg) return;
         if (smartPending) {
             queuedPlacement.current = {
                 ...(queuedPlacement.current?.imageId === currentImg.id ? queuedPlacement.current : {}),
@@ -965,6 +970,7 @@ const Watermark: React.FC = () => {
             };
             return;
         }
+        if (!watermarkUrl) return;
         const request = ++placementRequest.current;
         try {
             const targets = targetImages;
@@ -1294,6 +1300,8 @@ const Watermark: React.FC = () => {
                         <div className="flex h-full min-h-0 flex-col">
                         {watermarkMode !== "image" && <div className="px-2 pt-1"><CaptionReviewDialog pendingCount={captionPendingCount} items={captionReviewItems} onSave={saveCaptionReview} onClear={clearCaptionReview}/></div>}
                         <MobileWatermarkEditor
+                            previewKey={previewKey}
+                            previewStatus={previewStatus}
                             watermarkUrl={watermarkUrl}
                             activeTab={mobileEditorTab}
                             onTabChange={setMobileEditorTab}
@@ -1415,6 +1423,8 @@ const Watermark: React.FC = () => {
                     )}
                     {currentImg && (
                         <WatermarkEditor
+                            previewKey={previewKey}
+                            previewStatus={previewStatus}
                             watermarkUrl={watermarkUrl}
                             textConfig={watermarkMode === 'image' ? undefined : {...mixedWatermarkConfig, textOnly: watermarkMode === 'text'}}
                             onTextChange={patchWatermarkConfig}

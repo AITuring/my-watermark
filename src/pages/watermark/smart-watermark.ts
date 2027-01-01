@@ -38,7 +38,7 @@ export async function createSmartWatermark(
     const context = sample.getContext('2d', {willReadFrequently: true});
     if (!context) throw new Error('无法分析图片');
     context.drawImage(photo, 0, 0, sample.width, sample.height);
-    let best: (SmartWatermarkResult & {score: number}) | undefined;
+    let best: (Omit<SmartWatermarkResult, "url"> & {score: number}) | undefined;
     const chosenDirection=overrides.layout||(overrides.horizontalPreset?'horizontal':overrides.verticalPreset?'vertical':undefined);
     const layouts = chosenDirection ? [chosenDirection] : ['horizontal', 'vertical'] as const;
     for (const layout of layouts) {
@@ -91,9 +91,9 @@ export async function createSmartWatermark(
             // automatic logo color for the generated preview and export.
             const iconColor = overrides.iconColor || config.iconColor || colorAnalysis.color;
             const finalConfig = {...renderConfig,color,iconColor};
-            best = {url:await createTextWatermark(finalConfig),config:finalConfig,position,score};
+            best = {config:finalConfig,position,score};
         }
     }
     if (!best) throw new Error('无法生成智能水印');
-    return best;
+    return {config: best.config, position: best.position, url: await createTextWatermark(best.config)};
 }

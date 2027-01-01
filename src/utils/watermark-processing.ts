@@ -278,6 +278,12 @@ export async function loadImageData(
                     };
                 }
                 previewUrl = await createPreviewUrl(file);
+                // Reuse the editor's blob URL and EXIF-aware dimensions. A separate
+                // full-resolution ImageBitmap just for sizing can cost hundreds of MB.
+                if (file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name)) {
+                    const preview = await loadImage(previewUrl);
+                    return {id: uuid(), width: preview.naturalWidth, height: preview.naturalHeight, file, previewUrl};
+                }
                 source = await loadImageSource(file);
                 return {
                     id: uuid(),
